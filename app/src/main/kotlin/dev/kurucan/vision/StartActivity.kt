@@ -159,7 +159,7 @@ class StartActivity : ComponentActivity() {
 
         list.addView(label("DeX Lab (experimental): no menu Apps, use DeX Lab para testar um monitor virtual Android 16+. O sistema Samsung decide se abre o desktop.", 14f, 400, 0.8f), params(top = 8))
         list.addView(button("Abrir Minerva VR", true) { enter(true) }, params(top = 10))
-        list.addView(label("Primeiro uso: abra Lentes no menu VR, ajuste a imagem conforme seu headset e teste a nitidez antes de abrir aplicativos. Interrompa se sentir desconforto.", 13f, 400, 0.8f), params(top = 8))
+        list.addView(label("Primeiro uso: abra Lentes no menu VR. Geometria ajusta IPD, distância e distorção. Leitura compara filtros, brilho visual e tom quente. Faça pausas e interrompa se sentir desconforto.", 13f, 400, 0.8f), params(top = 8))
         list.addView(button("Desktop sem óculos", false) { enter(false) }, params(top = 10))
         list.addView(label("Para sair, use o ícone de saída ou o gesto de voltar na tela inicial.", 13f, 400, 0.7f).apply {
             gravity = Gravity.CENTER

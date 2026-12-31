@@ -34,6 +34,9 @@ class Prefs(context: Context) {
     }
     var adaptiveMonitors by bool("adaptiveMonitors", isS24Fe)
     var showDiagnostics by bool("showDiagnostics", false)
+    var visualMode by int("visualMode", 0, 0..2)
+    var visualBrightness by int("visualBrightness", 100, 65..100)
+    var visualWarmth by int("visualWarmth", 0, 0..20)
     fun workspace(slot: Int): List<WindowPlacement> = WorkspaceCodec.decode(store.getString("workspace_" + slot.coerceIn(0, 1), null))
     fun saveWorkspace(slot: Int, entries: List<WindowPlacement>) {
         store.edit().putString("workspace_" + slot.coerceIn(0, 1), WorkspaceCodec.encode(entries)).apply()

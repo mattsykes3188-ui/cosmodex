@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Conforto visual RC14
+
+Lentes > Geometria mantém os ajustes de IPD, distância e distorção. Lentes > Leitura (também acessível pelo menu contextual) oferece amostras de texto em tamanhos diferentes e três filtros: Auto (uma amostra quando escala <=100%, quatro acima), Leitura (prioriza amostra central acima de 100%) e Suave (quatro amostras). Todas as amostras finais são confinadas ao olho correto. Brilho visual 65–100% e tom quente 0–20% modificam apenas a composição estereoscópica, não o brilho físico nem as configurações do sistema. Restaurar visual não altera calibração óptica. Não é teste clínico, não aumenta a resolução física e não garante conforto. Faça pausas e retire o headset se houver desconforto. As metas térmicas RC13 permanecem.
+
 ## Desempenho por monitor RC13
 
 Economia por monitor (padrão no S24 FE) limita a frequência de aquisição de novas texturas dos monitores secundários: intervalos de 33/50/67 ms conforme calor e pressão de RAM; janelas escondidas 67/100 ms. Monitor ativo, sob cursor ou em interação e cinema não têm esse limite. Todos os displays continuam conectados e a textura pendente continua sendo consumida periodicamente. Isso não limita o FPS interno do app, nem comprova redução de RAM ou temperatura. Dock > Janelas > Desempenho e RAM mostra memória disponível do sistema (ActivityManager), atualizações de textura por segundo e estimativa de três buffers RGBA por display, não memória do aplicativo. Atualize para consultar as leituras. O HUD térmico indica baixa memória. Nenhum encerramento automático novo por pressão de memória; proteção térmica e detecção de display sem conteúdo permanecem.

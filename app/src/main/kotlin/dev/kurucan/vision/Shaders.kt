@@ -182,14 +182,31 @@ void main(){ vUv=aUv; gl_Position=vec4(aPos,0.0,1.0); }"""
     const val LENS_F = """#version 300 es
 precision highp float;
 in vec3 vUv; out vec4 o; uniform sampler2D uTex;
+uniform float uCenterWeight; uniform float uVisualBrightness; uniform float uVisualWarmth;
+vec3 sampleEye(vec2 t, vec2 lo, vec2 hi){
+  return texture(uTex,clamp(t,lo,hi)).rgb;
+}
 void main(){
-  vec2 uv = clamp(vUv.xy,0.001,0.999);
-  // Both eyes sit side by side in one texture; z carries which eye it is.
-  vec2 t = vec2((uv.x+vUv.z)*0.5,uv.y);
-  // 4 samples per screen pixel: the oversized render shrinks smoothly without aliasing.
-  vec2 dx = dFdx(t)*0.25, dy = dFdy(t)*0.25;
-  vec3 c = texture(uTex,t+dx+dy).rgb+texture(uTex,t-dx-dy).rgb+texture(uTex,t+dx-dy).rgb+texture(uTex,t-dx+dy).rgb;
-  o = vec4(c*0.25,1.0);
+  vec2 px = 1.0 / vec2(textureSize(uTex,0));
+  float eye = step(0.5,vUv.z);
+  vec2 lo=vec2(eye*0.5+px.x*0.5,px.y*0.5);
+  vec2 hi=vec2(eye*0.5+0.5-px.x*0.5,1.0-px.y*0.5);
+  vec2 uv = clamp(vUv.xy,0.0,1.0);
+  vec2 t = vec2((uv.x+eye)*0.5,uv.y);
+  // Uniform branch: direct sampling when render resolution is already reduced.
+  vec3 c;
+  if(uCenterWeight>=0.999){
+    c=sampleEye(t,lo,hi);
+  }else{
+    // Keep derivative offsets bounded even near the stereo seam.
+    vec2 dx=clamp(dFdx(t)*0.25,-px*1.25,px*1.25);
+    vec2 dy=clamp(dFdy(t)*0.25,-px*1.25,px*1.25);
+    vec3 smoothColor=(sampleEye(t+dx+dy,lo,hi)+sampleEye(t-dx-dy,lo,hi)+
+      sampleEye(t+dx-dy,lo,hi)+sampleEye(t-dx+dy,lo,hi))*0.25;
+    c=uCenterWeight>0.0 ? mix(smoothColor,sampleEye(t,lo,hi),uCenterWeight) : smoothColor;
+  }
+  c*=uVisualBrightness*vec3(1.0,1.0-uVisualWarmth*0.35,1.0-uVisualWarmth);
+  o=vec4(c,1.0);
 }"""
 
     /** Environments are fully procedural; rendered into a texture once, then free per frame. */

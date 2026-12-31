@@ -655,6 +655,7 @@ class Scene(
             "ChatGPT · abrir" to { buildChatOptions() },
             "Aplicativos" to { dismissOptions(); setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) },
             "Configurações" to { dismissOptions(); setHome(true); show(Tab.SETTINGS) },
+            "Leitura e lentes" to { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) },
             "Fechar menu" to { dismissOptions() }
         ))
     }
@@ -789,22 +790,30 @@ class Scene(
         performanceLabel = label(home, performanceText, 0f, -0.49f, 0.033f, 600, 35f)
     }
 
+    private var readingCalibration=false
+
     private fun buildCalibration() {
         home.add(Element(0f, -0.02f, 1.55f, 1.12f, Shaders.SOLID).apply {
             radius = 0.055f; color = floatArrayOf(0.025f,0.04f,0.06f,0.96f)
         })
+        launcherChip("Geometria",-.32f,.43f,.48f,!readingCalibration) { readingCalibration=false; buildHome() }
+        launcherChip("Leitura",.32f,.43f,.48f,readingCalibration) { readingCalibration=true; buildHome() }
+        if(readingCalibration) {
+            buildReadingCalibration()
+            return
+        }
         // A stationary geometric reference; does not estimate the user's physical IPD.
         for (i in -5..5) {
-            home.add(Element(i * 0.115f, 0.18f, 0.0025f, 0.43f, Shaders.SOLID).apply {
+            home.add(Element(i * 0.115f, 0.14f, 0.0025f, 0.35f, Shaders.SOLID).apply {
                 color = floatArrayOf(0.65f,0.85f,0.95f, if (i == 0) 0.95f else 0.32f); z = 0.008f
             })
         }
         for (i in -2..2) {
-            home.add(Element(0f, 0.18f+i*0.105f, 1.16f, 0.0025f, Shaders.SOLID).apply {
+            home.add(Element(0f, 0.14f+i*0.085f, 1.16f, 0.0025f, Shaders.SOLID).apply {
                 color = floatArrayOf(0.65f,0.85f,0.95f, if (i == 0) 0.95f else 0.32f); z = 0.008f
             })
         }
-        home.add(Element(0f, 0.18f, 0.025f, 0.025f, Shaders.SOLID).apply {
+        home.add(Element(0f, 0.14f, 0.025f, 0.025f, Shaders.SOLID).apply {
             radius = 0.0125f; color = floatArrayOf(1f,1f,1f,1f); z = 0.012f
         })
         fun adjust(name: String, value: String, y: Float, change: (Int) -> Unit) {
@@ -821,6 +830,32 @@ class Scene(
             host.settingsChanged(); buildHome()
         }
         launcherChip("Centralizar", 0.34f, -0.49f, 0.44f, false) { host.recenter() }
+    }
+
+    private fun buildReadingCalibration() {
+        // Real rendered glyphs of progressively smaller angular size, not an acuity test.
+        label(home,"Minerva · ChatGPT · 0123456789",0f,.29f,.048f,650,40f)
+        label(home,"Pesquisa, código e revisão de texto",0f,.205f,.036f,500,40f)
+        label(home,"Aa Bb Cc · 0 O 1 l I · <> / {}",0f,.14f,.027f,500,40f)
+        label(home,"Aa 0123 · texto pequeno",0f,.09f,.020f,500,40f)
+        for((i,name) in listOf("Auto","Leitura","Suave").withIndex()) {
+            launcherChip(name,-.48f+.48f*i,-.02f,.40f,prefs.visualMode==i) {
+                prefs.visualMode=i; buildHome()
+            }
+        }
+        fun adjust(name:String,value:String,y:Float,change:(Int)->Unit) {
+            label(home,name,-.64f,y,.035f,600,align=-1f)
+            button(home,Glyph.MINUS,.14f,y,.09f,glass=true) { change(-1); buildHome() }
+            label(home,value,.34f,y,.035f,650)
+            button(home,Glyph.PLUS,.56f,y,.09f,glass=true) { change(1); buildHome() }
+        }
+        adjust("Brilho visual","${prefs.visualBrightness}%",-.16f) { prefs.visualBrightness+=it*5 }
+        adjust("Tom quente","${prefs.visualWarmth}%",-.28f) { prefs.visualWarmth+=it*5 }
+        launcherChip("Restaurar visual",-.35f,-.44f,.57f,false) {
+            prefs.visualMode=0; prefs.visualBrightness=100; prefs.visualWarmth=0; buildHome()
+        }
+        launcherChip("Centralizar",.35f,-.44f,.48f,false) { host.recenter() }
+        label(home,"Ajuste apenas se confortável · somente VR",0f,-.54f,.026f,500,42f)
     }
 
     fun cameraUnavailable(message: String) {
