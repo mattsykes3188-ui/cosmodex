@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Movimentação RC41
+
+Arraste a pequena alça abaixo da barra de apps para mover o dock independentemente dos monitores; a posição é mantida durante a sessão. Ctrl+Alt+J ou buscar Trazer barra de aplicativos recupera a barra. Centralizar visão restaura a posição padrão. Janelas têm barra superior e alça inferior sempre disponível, inclusive inativas; arraste uma delas para mover. Grupo conectado continua se movendo junto. Em ambiente virtual, arraste individual preserva escala e orientação relativa; encaixe magnético conserva a escala. Sala mapeada mantém restrições de parede. Ctrl+Alt+L recupera a tela ativa; pelo menu contextual Trazer janela para cá é possível reposicionar individualmente. Sem mudanças no conteúdo dos aplicativos. Teste físico necessário.
+
 ## Adaptive UI RC40
 
 Janelas estreitas usam barra compacta com Voltar, Cinema e Ajustes. As cinco ações de rotação/desktop, tamanho e distância continuam no submenu da janela. Janelas largas mantêm sete controles diretos. A escolha ocorre na reconstrução da janela por tamanho/orientação, não por movimento de cabeça ou cursor. Os alvos preservam o tamanho local, e a reserva de espaço do alinhamento considera a barra real, título e alça externa. Distância continua usando a escala espacial existente; a RC40 não altera automaticamente a escala óptica nem os pixels do aplicativo. Testar no headset.

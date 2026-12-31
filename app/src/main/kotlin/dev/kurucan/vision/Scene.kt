@@ -62,7 +62,14 @@ class Scene(
     private val home = Panel(dist = 2f)
     private val tabs = Panel(yaw = 29f, dist = 2f)
     private val status = Panel(pitch = 19.5f, dist = 2f)
-    private val dock = Panel(pitch = -25f, dist = 1.65f)
+    private val dock = Panel(pitch = DragPlacement.DOCK_DEFAULT_PITCH, dist = 1.65f)
+    private var dockCustomized=false
+    private var dockStartCustom=false
+    private var dockStartYaw=0f
+    private var dockStartPitch=DragPlacement.DOCK_DEFAULT_PITCH
+    private var grabStartScale=1f
+    private var grabFacingYaw=0f
+    private var grabFacingPitch=0f
     private val options = Panel(dist = 1.5f)
     private var paletteOpen=false
     private var paletteQuery=""
@@ -403,6 +410,13 @@ class Scene(
         dockTile(total-3,Glyph.IMMERSE,if(focusMode) "Voltar" else "Foco",focusMode) { toggleFocusMode() }
         dockTile(total-2,Glyph.ARRANGE,"Janelas") { showMonitorManager() }
         dockTile(total-1,Glyph.SETTINGS,"Central",centerOpen) { toggleControlCenter() }
+        // A separate grip cannot intercept app tile clicks.
+        dock.add(Element(0f,-.184f,.37f,.082f,Shaders.SOLID).apply {
+            radius=.034f; color=SpatialStyle.surface(); grab=true; z=.008f
+        })
+        dock.add(Element(0f,-.184f,.145f,.012f,Shaders.SOLID).apply {
+            radius=.006f; color=SpatialStyle.accent(); z=.014f
+        })
         if (dockQuick) {
             val actions = listOf(
                 Triple(Glyph.ARRANGE, "Reunir") { gather() },
@@ -865,7 +879,7 @@ class Scene(
     }
 
     private fun buildLayoutOptions() {
-        optionRows("LAYOUT E ESPAÇOS",DesktopMenu.layout(arcMode).map(::desktopRow),::buildOrganizeOptions)
+        optionRows("LAYOUT E ESPAÇOS",DesktopMenu.layout(arcMode).map(::desktopRow)+("Trazer barra de apps" to { recallDock() }),::buildOrganizeOptions)
     }
 
     private fun buildBringOptions() {
@@ -1497,7 +1511,9 @@ class Scene(
         clearSnap()
         if(snap!=null) {
             val d=footprint(w).distance
+            val old=footprint(w); val p=w.panel; val scale=p.targetScale; val yaw=p.targetYaw; val pitch=p.targetPitch
             place(w,snap.yaw,snap.pitch,d)
+            p.targetScale=scale; p.targetYaw=DragPlacement.windowFacing(yaw,old.yaw,snap.yaw); p.targetPitch=DragPlacement.windowPitch(pitch,old.pitch,snap.pitch)
             w.movedByUser=true
         }
     }
@@ -1578,7 +1594,6 @@ class Scene(
                 button(p,item.first,WindowChrome.controlX(i),y,.105f,selected=item.second) { item.third() }
             }
         }
-        p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = SpatialStyle.muted(); grab = true; hitPad = 0.035f })
         // A large dedicated drag handle, outside the content and above the toolbar.
         val cx = WindowChrome.cornerX(w)
         val cy = -h / 2 + 0.022f
@@ -1596,6 +1611,13 @@ class Scene(
             p.elements[i].secondaryChrome=true
             p.elements[i].alpha=if(win===focused || win===cinema) 1f else 0f
         }
+        // Always available, even on an inactive monitor. No hit area overlaps the app or toolbar.
+        p.add(Element(0f,y-.105f,.25f,.052f,Shaders.SOLID).apply {
+            radius=.022f; color=SpatialStyle.surface(); grab=true; hitPad=.008f; z=.008f
+        })
+        p.add(Element(0f,y-.105f,.135f,.010f,Shaders.SOLID).apply {
+            radius=.005f; color=SpatialStyle.muted(); z=.014f
+        })
     }
 
     private fun buildWindowActions(win:AppWindow) {
@@ -1681,6 +1703,8 @@ class Scene(
         exitCinema(true)
         if (windows.isEmpty()) return
         val yaw = deg(atan2(headNow[8], headNow[10]))
+        dockCustomized=false
+        dock.targetYaw=yaw; dock.targetPitch=DragPlacement.DOCK_DEFAULT_PITCH
         for (p in listOf(home, status)) { p.yaw = yaw; p.targetYaw = yaw }
         tabs.yaw = yaw + 29f; tabs.targetYaw = tabs.yaw
         windows.filterNot { it.minimized }.forEach { it.movedByUser = false }
@@ -2108,7 +2132,7 @@ class Scene(
             return true
         }
         if(command && repeat==0 && !scanning) {
-            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F,KeyEvent.KEYCODE_B)) cancelPress()
+            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F,KeyEvent.KEYCODE_B,KeyEvent.KEYCODE_J)) cancelPress()
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
@@ -2119,6 +2143,7 @@ class Scene(
                 KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
                 KeyEvent.KEYCODE_B -> { showClipboard(); true }
                 KeyEvent.KEYCODE_L -> { recallFocused(); true }
+                KeyEvent.KEYCODE_J -> { recallDock(); true }
                 KeyEvent.KEYCODE_P -> { showPresetOptions(); true }
                 KeyEvent.KEYCODE_T -> { showRecentOptions(); true }
                 KeyEvent.KEYCODE_R -> { switchPrevious(); true }
@@ -2217,6 +2242,7 @@ class Scene(
             addCommand("performance","Desempenho e RAM","memória aquisição monitores") { openOptions(); buildPerformanceOptions() }
             addCommand("diagnostic","Diagnóstico de sessão","testes mouse teclado fps estabilidade") { openOptions(); buildSessionDiagnostics() }
             addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
+            addCommand("dockRecall","Trazer barra de aplicativos","dock recuperar menu barra inferior") { recallDock() }
             addCommand("chat","ChatGPT · estação de trabalho","ia chat produção navegador pesquisa revisão") { openOptions(true) }
             addCommand("chatRoutes","ChatGPT · abrir outra tela","nova sessão navegador aplicativo") { openOptions(); buildChatRoutes() }
             addCommand("clipboard","Área de transferência","copiar colar texto produção clipboard") { showClipboard() }
@@ -2440,6 +2466,14 @@ class Scene(
     private fun directionOf(w:AppWindow):SpatialNavigation.Direction {
         val b=SpatialNavigation.bearing(poseOf(w,true).pos,viewer())
         return SpatialNavigation.direction(b.yaw,b.pitch,headYawNow(),headPitchNow())
+    }
+
+    private fun recallDock() {
+        if(scanning) return
+        cancelPress(); dismissOptions()
+        dockCustomized=true
+        dock.targetYaw=headYawNow(); dock.targetPitch=DragPlacement.DOCK_DEFAULT_PITCH
+        toast("Barra de apps recuperada")
     }
 
     private fun recallFocused() {
@@ -2882,6 +2916,9 @@ class Scene(
         finishGroupDrag(restore=true)
         clearSnap()
         val p = pressed
+        if(p?.panel===dock && p.element?.grab==true) {
+            dockCustomized=dockStartCustom; dock.targetYaw=dockStartYaw; dock.targetPitch=dockStartPitch
+        }
         pressed = null
         isDown = false
         handPressed = false
@@ -2928,8 +2965,14 @@ class Scene(
         grabPitch = rayPitch()
         if (e?.grab == true) {
             clearSnap()
-            beginGroupDrag()
-            windows.firstOrNull { it.panel === h.panel }?.let(::focus)
+            if(h.panel===dock) {
+                dockStartCustom=dockCustomized; dockStartYaw=dock.yaw; dockStartPitch=dock.pitch
+                dockCustomized=true; dock.targetYaw=dock.yaw; dock.targetPitch=dock.pitch
+            } else {
+                beginGroupDrag()
+                windows.firstOrNull { it.panel === h.panel }?.let(::focus)
+            }
+            grabStartScale=h.panel.scale; grabFacingYaw=h.panel.yaw; grabFacingPitch=h.panel.pitch
             // Direction and distance of the window center as seen from the head.
             val to = FloatArray(3) { h.panel.pos[it] - eye[it] }
             grabDistance = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.3f)
@@ -3054,24 +3097,35 @@ class Scene(
                 }
             }
             e?.grab == true -> {
-                val w = windows.firstOrNull { it.panel === p.panel } ?: return
                 val reach = if (handPressed && depthAtPress > 0.05f) handDepth / depthAtPress else 1f
                 val yawDelta = angle(rayYaw() - pressYaw)
                 val pitchDelta = rayPitch() - pressPitch
                 if (!gestureMoved && !SpatialGesture.intentionalMove(yawDelta, pitchDelta, reach, handPressed)) return
                 gestureMoved = true
+                val zone=if(handPressed) 1.5f else .6f
+                if(p.panel===dock) {
+                    val next=DragPlacement.dock(dockStartYaw,dockStartPitch,SpatialGesture.deadZone(yawDelta,zone),SpatialGesture.deadZone(pitchDelta,zone))
+                    dock.targetYaw=next.yaw; dock.targetPitch=next.pitch
+                    dock.update(1f,eye,opacityEase=0f)
+                    return
+                }
+                val w=windows.firstOrNull { it.panel===p.panel && !it.closed } ?: return
                 if(groupStart.isNotEmpty()) {
-                    val zone=if(handPressed) 1.5f else .6f
                     moveGroup(SpatialGesture.deadZone(yawDelta,zone),SpatialGesture.deadZone(pitchDelta,zone))
                     return
                 }
                 arcMode = false
                 w.movedByUser = true
                 val factor = SpatialGesture.reachFactor(reach)
-                val zone = if (handPressed) 1.5f else 0.6f
-                place(w, grabInitialYaw + SpatialGesture.deadZone(yawDelta, zone),
-                    (grabInitialPitch + SpatialGesture.deadZone(pitchDelta, zone)).coerceIn(-60f, 60f),
-                    grabStartDistance * factor)
+                val yaw=grabInitialYaw+SpatialGesture.deadZone(yawDelta,zone)
+                val pitch=(grabInitialPitch+SpatialGesture.deadZone(pitchDelta,zone)).coerceIn(-60f,60f)
+                place(w,yaw,pitch,grabStartDistance*factor)
+                if(!room.active) {
+                    w.panel.targetScale=grabStartScale
+                    w.panel.targetYaw=DragPlacement.windowFacing(grabFacingYaw,grabInitialYaw,yaw)
+                    w.panel.targetPitch=DragPlacement.windowPitch(grabFacingPitch,grabInitialPitch,pitch)
+                    w.panel.settle(); w.panel.update(1f,eye,opacityEase=0f)
+                }
                 previewSnap(w)
                 if (room.active || factor != 1f) showDistance(w)
             }
@@ -3107,6 +3161,9 @@ class Scene(
             }
             buildWindow(w)
             if (arcMode && cinema == null) layoutArc()
+        }
+        else if(e.grab && p.panel===dock) {
+            if(!gestureMoved) { dockCustomized=dockStartCustom; dock.targetYaw=dockStartYaw; dock.targetPitch=dockStartPitch }
         }
         else if(e.grab && gestureMoved) {
             if(groupStart.isNotEmpty()) finishGroupDrag(restore=false)
@@ -3278,15 +3335,17 @@ class Scene(
         tabs.visible = home.visible
         status.visible = home.visible || voiceStatus.isNotEmpty()
         dock.visible = (prefs.desktopDock || focusMode) && !homeVisible && !scanning && cinema == null && windows.isNotEmpty()
-        dock.targetYaw = home.targetYaw
+        if(!dockCustomized) { dock.targetYaw=home.targetYaw; dock.targetPitch=DragPlacement.DOCK_DEFAULT_PITCH }
         if (dock.visible && dockDirty && !(isDown && pressed?.panel===dock)) { buildDock(); dockDirty = false }
-        val grabbing = isDown && pressed?.element?.grab == true
+        val grabbing = isDown && pressed?.element?.grab == true && pressed?.panel!==dock
         wallAlpha += ((if (scanning) 1f else if (grabbing) 0.8f else 0f) - wallAlpha) * ease
         if (wrist.visible) {
             if (hit?.panel === wrist) wristUntil = maxOf(wristUntil, now + 2000)
             if (now > wristUntil || scanning) wrist.visible = false
         }
-        for (p in listOf(home, tabs, status, toast, scan, wrist, dock)) p.update(ease, eye)
+        for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
+        val dockHeld=isDown && pressed?.panel===dock
+        dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
             val captured=isDown && pressed?.panel===w.panel
