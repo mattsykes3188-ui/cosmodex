@@ -148,7 +148,8 @@ class StartActivity : ComponentActivity() {
             addView(label("Utiliza uma voz em português instalada no Android, sem enviar o texto a um serviço de voz online.", 13f, 400, 0.7f))
         }
 
-        list.addView(button("Entrar em VR", true) { enter(true) }, params(top = 10))
+        list.addView(button("Modo vestível · fones", true) { startActivity(Intent(this, WearableActivity::class.java)) }, params(top = 10))
+        list.addView(button("Entrar em VR", false) { enter(true) }, params(top = 10))
         list.addView(button("Testar sem óculos", false) { enter(false) }, params(top = 10))
         list.addView(label("Para sair, use o ícone de saída ou o gesto de voltar na tela inicial.", 13f, 400, 0.7f).apply {
             gravity = Gravity.CENTER

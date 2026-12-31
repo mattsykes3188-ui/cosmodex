@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /** Foreground-only playback. Uses only voices advertised as offline by the installed TTS engine.
@@ -15,6 +16,18 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
     private var ready = false
     private var closed = false
     private var initializationFailed = false
+    val isReady get() = ready && !closed
+    private var serial = 0L
+    private var currentId: String? = null
+    private var completion: (() -> Unit)? = null
+
+    private fun finish(id: String?) {
+        if (id == null || id != currentId) return
+        currentId = null
+        val callback = completion
+        completion = null
+        callback?.invoke()
+    }
 
     init {
         engine = runCatching {
@@ -23,24 +36,33 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
                     if (!closed) {
                         ready = status == TextToSpeech.SUCCESS
                         initializationFailed = !ready
-                        if (ready) engine?.setAudioAttributes(AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        if (ready) {
+                            engine?.setAudioAttributes(AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                override fun onStart(utteranceId: String?) = Unit
+                                override fun onDone(utteranceId: String?) { main.post { finish(utteranceId) } }
+                                override fun onError(utteranceId: String?) { main.post { finish(utteranceId) } }
+                            })
+                        }
                     }
                 }
             }
         }.getOrElse { initializationFailed = true; null }
     }
 
-    fun speak(raw: String, ratePercent: Int) {
-        if (closed) return
+    fun speak(raw: String, ratePercent: Int, onFinished: (() -> Unit)? = null) {
+        stop()
+        if (closed) { onFinished?.invoke(); return }
         if (!ready) {
             feedback(if (initializationFailed) "Motor de voz indisponível" else "Motor de voz iniciando. Tente reproduzir novamente")
+            onFinished?.invoke()
             return
         }
-        val tts = engine ?: return
+        val tts = engine ?: run { onFinished?.invoke(); return }
         val text = raw.trim().take(minOf(2200, TextToSpeech.getMaxSpeechInputLength()))
-        if (text.isEmpty()) return
+        if (text.isEmpty()) { onFinished?.invoke(); return }
         try {
             val voice = tts.voices.orEmpty()
                 .filter { !it.isNetworkConnectionRequired && it.locale.language == "pt" &&
@@ -49,17 +71,24 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
                     .thenByDescending { it.quality }).firstOrNull()
             if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS) {
                 feedback("Instale uma voz portuguesa offline nos ajustes de síntese de voz do Android")
+                onFinished?.invoke()
                 return
             }
             tts.setSpeechRate(ratePercent.coerceIn(75, 125) / 100f)
-            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cosmodex-answer") == TextToSpeech.ERROR)
+            val id = "cosmodex-" + (++serial)
+            currentId = id
+            completion = onFinished
+            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
                 feedback("Não foi possível reproduzir a resposta")
+                finish(id)
+            }
         } catch (_: Exception) {
             feedback("Voz indisponível. Confira os ajustes de síntese de voz")
+            if (currentId != null) finish(currentId) else onFinished?.invoke()
         }
     }
 
-    fun stop() { runCatching { engine?.stop() } }
+    fun stop() { currentId = null; completion = null; runCatching { engine?.stop() } }
     fun close() {
         closed = true
         stop()

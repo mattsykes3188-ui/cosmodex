@@ -1,0 +1,208 @@
+package dev.kurucan.vision
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+object WearableSession {
+    @Volatile var active = false
+    @Volatile var status = ""
+    @Volatile var answer = ""
+}
+
+/** One explicitly initiated foreground session. No persistent hotword or boot receiver. */
+class WearableService : Service() {
+    companion object {
+        const val START = "com.cosmonex.cosmodex.WEARABLE_START"
+        const val STOP = "com.cosmonex.cosmodex.WEARABLE_STOP"
+        private const val CHANNEL = "wearable_voice"
+        private const val ID = 82
+    }
+    private val main = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+    private var recognizer: SpeechRecognizer? = null
+    private var speaker: AssistantSpeech? = null
+    private var session = false
+    private var finished = false
+    private var deadline = 0L
+    private var job: java.util.concurrent.Future<*>? = null
+    private val overallTimeout = Runnable { end("Sessão encerrada por tempo limite") }
+    private val listenTimeout = Runnable { end("Nenhum comando recebido. Inicie outra sessão.") }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP) { end("Sessão encerrada"); return START_NOT_STICKY }
+        if (intent?.action != START || finished) { stopSelf(); return START_NOT_STICKY }
+        if (session) return START_NOT_STICKY
+        val manager = getSystemService(NotificationManager::class.java)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ||
+            !manager.areNotificationsEnabled()) {
+            WearableSession.status = "Microfone e notificações precisam estar autorizados"
+            stopSelf(); return START_NOT_STICKY
+        }
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Sessões de voz Link", NotificationManager.IMPORTANCE_LOW))
+        if (manager.getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) {
+            WearableSession.status = "Ative o canal Sessões de voz Link nas notificações"
+            stopSelf(); return START_NOT_STICKY
+        }
+        try {
+            startForeground(ID, notification("Iniciando microfone"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } catch (_: Exception) {
+            WearableSession.status = "Inicie o modo vestível com a tela aberta"
+            stopSelf(); return START_NOT_STICKY
+        }
+        session = true
+        WearableSession.active = true
+        WearableSession.answer = ""
+        deadline = SystemClock.uptimeMillis() + 90_000L
+        main.postDelayed(overallTimeout, 90_000L)
+        speaker = AssistantSpeech(this) { message -> if (!finished) publish(message) }
+        beginRecognition()
+        return START_NOT_STICKY
+    }
+
+    private fun notification(message: String): Notification {
+        val open = PendingIntent.getActivity(this, 1, Intent(this, WearableActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop = PendingIntent.getService(this, 2, Intent(this, WearableService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Cosmodex · Link")
+            .setContentText(message).setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "Parar", stop).build())
+            .build()
+    }
+    private fun publish(message: String, notificationMessage: String = message) {
+        WearableSession.status = message
+        if (session && !finished) getSystemService(NotificationManager::class.java).notify(ID, notification(notificationMessage))
+    }
+    private fun releaseMic() {
+        main.removeCallbacks(listenTimeout)
+        val current = recognizer
+        recognizer = null
+        current?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+    }
+    private fun beginRecognition() {
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) { end("Reconhecimento local indisponível"); return }
+        try {
+            val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === r) publish("Microfone ativo · fale agora") }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                override fun onError(error: Int) { if (recognizer === r) end("Voz indisponível ou não reconhecida ($error)") }
+                override fun onResults(results: Bundle?) {
+                    if (recognizer !== r) return
+                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    releaseMic()
+                    if (phrase.isNullOrBlank()) end("Nenhum comando recebido") else handle(phrase)
+                }
+            })
+            publish("Iniciando microfone")
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1))
+            main.postDelayed(listenTimeout, 15_000L)
+        } catch (_: Exception) { end("Não foi possível iniciar o reconhecimento local") }
+    }
+
+    private fun handle(phrase: String) {
+        val q = AssistantQuestion.extract(phrase)
+        if (q != null) {
+            if (q.isBlank()) { respond("Diga: pergunte à IA, seguido da pergunta."); return }
+            val config = AssistantClient.config(this)
+            if (config == null) { respond("IA desativada. Configure o servidor na tela inicial."); return }
+            publish("Consultando IA · microfone desligado")
+            job = executor.submit {
+                val reply = AssistantClient.ask(config, q)
+                main.post { if (!finished) respond(reply) }
+            }
+            return
+        }
+        val locale = Locale.forLanguageTag("pt-BR")
+        when (WearableCommand.parse(phrase)) {
+            WearableCommand.Kind.TIME -> respond("Agora são " + DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date()))
+            WearableCommand.Kind.DATE -> respond(DateFormat.getDateInstance(DateFormat.FULL, locale).format(Date()))
+            WearableCommand.Kind.BATTERY -> {
+                val pct = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                respond(if (pct in 0..100) "Bateria em $pct por cento." else "Bateria indisponível.")
+            }
+            WearableCommand.Kind.VOLUME -> {
+                val audio = getSystemService(AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                respond("Volume em " + (100 * audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max) + " por cento.")
+            }
+            WearableCommand.Kind.HELP -> respond("Você pode perguntar as horas, a data, a bateria ou o volume. Para outras perguntas diga: pergunte à IA.")
+            WearableCommand.Kind.STOP -> end("Sessão encerrada")
+            WearableCommand.Kind.UNKNOWN -> respond("Comando não reconhecido no modo vestível.")
+        }
+    }
+
+    private fun respond(answer: String) {
+        if (finished) return
+        WearableSession.answer = answer
+        publish("Preparando resposta · microfone desligado")
+        val readyUntil = minOf(deadline, SystemClock.uptimeMillis() + 5000L)
+        fun play() {
+            if (finished) return
+            val tts = speaker
+            if (tts == null) { end("Resposta disponível na tela"); return }
+            if (!tts.isReady && SystemClock.uptimeMillis() < readyUntil) { main.postDelayed({ play() }, 250L); return }
+            try {
+                startForeground(ID, notification("Reproduzindo resposta · microfone desligado"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } catch (_: Exception) { end("Resposta disponível na tela"); return }
+            publish("Reproduzindo resposta · microfone desligado")
+            tts.speak(answer, Prefs(this).speechRate) { if (!finished) end("Sessão concluída · resposta disponível") }
+        }
+        play()
+    }
+
+    private fun end(message: String) {
+        if (finished) return
+        finished = true
+        main.removeCallbacksAndMessages(null)
+        releaseMic()
+        job?.cancel(true)
+        speaker?.close()
+        speaker = null
+        WearableSession.status = message
+        WearableSession.active = false
+        if (session) stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) { end("Sessão encerrada"); super.onTaskRemoved(rootIntent) }
+    override fun onDestroy() {
+        if (!finished) end("Sessão encerrada")
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}
