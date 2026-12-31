@@ -152,6 +152,7 @@ class Scene(
 
     private val windows = ArrayList<AppWindow>()
     private var focused: AppWindow? = null
+    private val recentMonitors=RecentMonitors<AppWindow>()
     private var homeVisible = true
     private var waiting: AppEntry? = null
 
@@ -642,7 +643,7 @@ class Scene(
         } else { resetArcDepth(); arcBend=-1; arcTilt=0f }
         val target=windows.firstOrNull { it.monitorSlot==snapshot.focusedSlot && !it.minimized }
             ?:windows.lastOrNull { !it.minimized }
-        if(target!=null) focus(target) else { releaseKeyboard(); focused=null }
+        focus(target)
         dockDirty=true
         setHome(windows.all { it.minimized } && !prefs.desktopDock)
         toast("Layout restaurado · apps existentes preservados")
@@ -770,6 +771,7 @@ class Scene(
         optionRows("MINERVA · Opções",listOf(
             "Buscar comandos" to { buildCommandPalette() },
             "Central de controle" to { buildControlCenter() },
+            "Tarefas recentes" to { buildRecentOptions() },
             "Presets de trabalho" to { buildPresetOptions() },
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
@@ -1265,7 +1267,7 @@ class Scene(
 
     private fun arrange() {
         if (arcMode) {
-            if (focused !in windows || focused?.minimized==true) focused=windows.lastOrNull { !it.minimized }
+            if (focused !in windows || focused?.minimized==true) focus(recentMonitors.ordered(windows).firstOrNull { !it.closed && !it.minimized })
             layoutArc(); dockDirty=true; return
         }
         val center = home.yaw
@@ -1280,7 +1282,7 @@ class Scene(
             taken += yaw
             place(w, yaw, 0f, 2f)
         }
-        if (focused !in visible) focused = visible.lastOrNull()
+        if (focused !in visible) focus(recentMonitors.ordered(windows).firstOrNull { !it.closed && !it.minimized })
         dockDirty = true
     }
 
@@ -1550,7 +1552,7 @@ class Scene(
         arcBend=before.bend; arcTilt=before.tilt; arcLayoutDistance=before.radius; arcLayoutScale=before.scale
         val target=before.selected?.takeIf { it in live && !it.minimized }
             ?:live.firstOrNull { !it.minimized }
-        if(target!=null) focus(target) else { releaseKeyboard(); focused=null }
+        focus(target)
         focusMode=before.focusedMode && target!=null
         presetUndo=null; dockDirty=true
         setHome(false)
@@ -1713,7 +1715,7 @@ class Scene(
         if (cinema === win) exitCinema(true)
         win.minimized = true
         if (arcMode) layoutArc()
-        if (focused === win) focused = windows.lastOrNull { !it.minimized }
+        if (focused === win) focus(recentMonitors.ordered(windows).firstOrNull { !it.closed && !it.minimized })
         if(windows.none { !it.minimized && !it.closed }) leaveFocusMode()
         dockDirty = true
         statusText = ""
@@ -1742,6 +1744,7 @@ class Scene(
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
         if (optionTarget === win) optionTarget = null
         windows.remove(win)
+        recentMonitors.remove(win)
         presetUndo=null
         if(windows.none { !it.minimized && !it.closed }) leaveFocusMode()
         if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
@@ -1752,7 +1755,7 @@ class Scene(
         host.closeWindow(win)
         win.releaseTexture()
         clearSnap()
-        if(arcMode) arrange() else { if(focused !in windows) focused=windows.lastOrNull { !it.minimized }; dockDirty=true }
+        if(arcMode) arrange() else { if(focused !in windows) focus(recentMonitors.ordered(windows).firstOrNull { !it.closed && !it.minimized }); dockDirty=true }
         if (windows.isEmpty() || (windows.all { it.minimized } && !prefs.desktopDock)) setHome(true)
         else if (homeVisible && tab == Tab.APPS) buildHome()
     }
@@ -1845,6 +1848,8 @@ class Scene(
                 KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
                 KeyEvent.KEYCODE_L -> { recallFocused(); true }
                 KeyEvent.KEYCODE_P -> { showPresetOptions(); true }
+                KeyEvent.KEYCODE_T -> { showRecentOptions(); true }
+                KeyEvent.KEYCODE_R -> { switchPrevious(); true }
                 KeyEvent.KEYCODE_PAGE_UP -> { depthShortcut(true); true }
                 KeyEvent.KEYCODE_PAGE_DOWN -> { depthShortcut(false); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
@@ -1939,6 +1944,8 @@ class Scene(
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
             addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
             addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }
+            addCommand("recent","Tarefas recentes","histórico alternar apps monitores multitarefa") { showRecentOptions() }
+            addCommand("previous","Voltar à tarefa anterior","alternar último monitor") { switchPrevious() }
             addCommand("locate","Localizar monitores","perdido direção fora da visão navegação") { openOptions(); buildNavigationOptions() }
             addCommand("recall","Trazer monitor ativo","recuperar grupo frente visão") { recallFocused() }
             addCommand("ergonomics","Ergonomia do grupo","curvatura altura inclinação monitor panorâmico") { openOptions(); buildErgonomicsOptions() }
@@ -2218,6 +2225,38 @@ class Scene(
         navigationHud.update(if(isDown) 0f else ease,eye)
     }
 
+    private fun activateRecent(w:AppWindow) {
+        if(scanning || w.closed || w !in windows) { dismissOptions(); toast("Janela não está mais aberta"); return }
+        cancelPress()
+        dismissOptions()
+        restoreWindow(w)
+    }
+
+    private fun switchPrevious() {
+        if(scanning) return
+        val previous=recentMonitors.previous(focused,windows) { !it.closed && !it.minimized }
+        if(previous==null) { toast("Nenhuma outra tela aberta"); return }
+        activateRecent(previous)
+    }
+
+    private fun showRecentOptions() {
+        if(scanning) return
+        cancelPress()
+        openOptions()
+        buildRecentOptions()
+    }
+
+    private fun buildRecentOptions() {
+        val rows=recentMonitors.ordered(windows.filterNot { it.closed }).map { w ->
+            val state=when { w.minimized -> "min."; w===focused -> "ativo"; else -> "aberto" }
+            ("${w.monitorSlot} · ${w.app.label.take(15)} · "+state) to { activateRecent(w) }
+        }.toMutableList()
+        if(rows.isEmpty()) rows.add("Nenhuma tarefa aberta" to { dismissOptions(); setHome(true) })
+        rows.add("Alternar anterior" to { switchPrevious() })
+        rows.add("Voltar" to { buildMonitorManager() })
+        optionRows("RECENTES · Ctrl+Alt+T",rows)
+    }
+
     private fun showMonitorManager() {
         if(scanning) return
         openOptions()
@@ -2233,6 +2272,7 @@ class Scene(
                 rows.add(("$slot  "+w.app.label.take(17)+state) to { selectMonitor(slot) })
             } else rows.add(("$slot  · livre") to { dismissOptions(); setHome(true) })
         }
+        rows.add("Tarefas recentes" to { buildRecentOptions() })
         rows.add("Presets de trabalho" to { buildPresetOptions() })
         rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
         if(arcMode) {
@@ -2630,8 +2670,10 @@ class Scene(
         return e != null
     }
 
-    private fun focus(win: AppWindow) {
+    private fun focus(win: AppWindow?) {
+        if (win!=null && (win.closed || win.minimized || win !in windows)) return
         if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true }
+        if(win!=null) recentMonitors.touch(win)
     }
 
     private fun beginGroupDrag() {

@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Multitarefa espacial RC26
+
+Ctrl+Alt+T ou Tarefas recentes no menu contextual/gerenciador lista os monitores abertos por uso recente; Ctrl+Alt+R alterna para o último monitor não minimizado. O histórico usa a identidade da janela, não o número reutilizável do monitor. Selecionar uma janela minimizada explicitamente restaura-a (o arco pode recalcular); alternar entre telas já visíveis preserva poses, escala e grupo. O foco do teclado é liberado no monitor anterior antes da troca. Histórico temporário somente das janelas abertas, sem títulos de documentos, conteúdo de conversas ou tarefas Android externas. Nenhum app é fechado automaticamente.
+
 ## Presets espaciais RC25
 
 Ctrl+Alt+P, menu contextual ou gerenciador > Presets de trabalho: Programação cria uma estação plana a 2,6 m; Produção ChatGPT cria um arco de 30° a 2,5 m; Leitura isola o monitor ativo na posição atual; Entretenimento usa o cinema existente. Os presets trabalham somente com janelas abertas não minimizadas, mantêm a resolução de cada display e não escrevem preferências ou workspaces. Desfazer último preset restaura uma captura temporária da geometria, grupo e foco anteriores, desde que as mesmas janelas e estados minimizados continuem presentes. Se o cinema estava ativo antes do preset, o retorno é para a organização subjacente, não para o cinema. Não reabre apps nem muda notificações. Presets disponíveis nos ambientes virtuais sem mapeamento.
