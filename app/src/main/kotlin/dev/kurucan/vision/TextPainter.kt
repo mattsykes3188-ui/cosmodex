@@ -12,7 +12,7 @@ import kotlin.math.ceil
 
 class Tex(val id: Int, val width: Int, val height: Int)
 
-enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, MIC, ASSISTANT, NEXT, SPEAKER, SILENCE, WAKE }
+enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, MIC, ASSISTANT, NEXT, SPEAKER, SILENCE, WAKE, SEARCH, CHAT, HISTORY, CLIPBOARD, LINK }
 
 /** Renders text and icons into textures; the same text is never rendered twice. */
 class TextPainter(context: Context) {
@@ -63,6 +63,28 @@ class TextPainter(context: Context) {
         }
         val fill = Paint(line).apply { style = Paint.Style.FILL }
         when (glyph) {
+            Glyph.SEARCH -> {
+                c.drawCircle(40f,40f,24f,line)
+                c.drawLine(58f,58f,80f,80f,line)
+            }
+            Glyph.CHAT -> {
+                c.drawPath(Path().apply { moveTo(20f,20f); lineTo(76f,20f); quadTo(84f,20f,84f,28f); lineTo(84f,62f); quadTo(84f,70f,76f,70f); lineTo(40f,70f); lineTo(20f,84f); lineTo(20f,70f); quadTo(12f,70f,12f,62f); lineTo(12f,28f); quadTo(12f,20f,20f,20f); close() },line)
+                c.drawLine(28f,38f,68f,38f,line); c.drawLine(28f,52f,55f,52f,line)
+            }
+            Glyph.HISTORY -> {
+                c.drawArc(17f,17f,79f,79f,-130f,290f,false,line)
+                c.drawPath(Path().apply { moveTo(15f,15f); lineTo(15f,38f); lineTo(38f,38f) },line)
+                c.drawPath(Path().apply { moveTo(48f,30f); lineTo(48f,49f); lineTo(62f,58f) },line)
+            }
+            Glyph.CLIPBOARD -> {
+                c.drawRoundRect(23f,25f,81f,83f,7f,7f,line)
+                c.drawRoundRect(14f,13f,62f,66f,7f,7f,line)
+            }
+            Glyph.LINK -> {
+                c.drawRoundRect(10f,31f,54f,65f,16f,16f,line)
+                c.drawRoundRect(42f,31f,86f,65f,16f,16f,line)
+                c.drawLine(35f,48f,61f,48f,line)
+            }
             Glyph.APPS -> for (i in 0..8) c.drawCircle(24f + i % 3 * 24, 24f + i / 3 * 24, 8.5f, fill)
             Glyph.ENVIRONMENT -> {
                 c.drawPath(Path().apply { moveTo(10f, 76f); lineTo(38f, 32f); lineTo(54f, 56f); lineTo(64f, 44f); lineTo(86f, 76f); close() }, fill)

@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Refined Interaction RC33
+
+Dock com alvos de clique de altura integral (ícone e rótulo), sem sobreposição. Ícones vetoriais próprios para busca, conversa, recentes, transferência e grupo. Botões sólidos usam mudança uniforme de cor ao apontar/pressionar, sem deslocar ou redimensionar alvos com mouse. Barras de monitores com contraste mais discreto e estados distintos para seleção, grupo, movimento e encaixe. Mantém as funções e limites da RC32. Teste físico ainda necessário.
+
 ## Comfort UI RC32
 
 Menu rápido com mais espaço, texto maior e ícones nas ações principais. Paleta de superfícies neutras, destaque azul reservado à seleção; dock limitado a quatro apps (prioriza abertas, demais favoritos em Apps) e separação discreta entre apps e sistema. Controles inferiores e alça de redimensionamento aparecem somente no monitor ativo ou durante gesto capturado; a barra superior, minimizar e fechar continuam disponíveis em todas as telas. Hit testing exclui controles secundários ocultos. Nenhuma alteração de posição, resolução, grupo ou configurações salvas. A prévia é uma simulação de desktop, não uma reprodução óptica. Validar legibilidade, alvos e conforto no S24 FE.

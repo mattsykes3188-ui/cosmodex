@@ -360,7 +360,7 @@ class Scene(
         val running = windows.sortedBy { it.monitorSlot }.map { it.app.component }
         val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running, limit=4)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
-        val step = 0.185f
+        val step = SpatialStyle.DOCK_STEP
         val total = items.size + 4
         val w = total * step + 0.08f
         dock.add(Element(0f, -.005f, w, 0.255f, Shaders.SOLID).apply {
@@ -368,8 +368,15 @@ class Scene(
         })
         fun x(i: Int) = (i - (total - 1) / 2f) * step
         if(items.isNotEmpty()) dock.add(Element((x(total-4)+x(total-3))/2f,0f,.006f,.158f,Shaders.SOLID).apply { color=SpatialStyle.separator(); radius=.003f; z=.003f })
-        button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
-        label(dock, "Apps", x(0), -0.075f, 0.032f, 600).z = 0.008f
+        fun dockTile(i:Int,glyph:Glyph,title:String,selected:Boolean=false,action:()->Unit) {
+            val px=x(i)
+            dock.add(Element(px,-.006f,SpatialStyle.DOCK_TILE_W,SpatialStyle.DOCK_TILE_H,Shaders.SOLID).apply {
+                radius=.035f; color=if(selected) SpatialStyle.selected() else SpatialStyle.inset(); onClick=action
+            })
+            dock.add(Element(px,.032f,.073f,.073f,Shaders.IMAGE).apply { tex=text.glyph(glyph).id; z=.008f })
+            label(dock,title,px,-.075f,.029f,600,6f).z=.009f
+        }
+        dockTile(0,Glyph.APPS,"Apps") { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
         items.forEachIndexed { i, app ->
             val px = x(i + 1)
             val win = windows.firstOrNull { it.app.component == app.component }
@@ -377,8 +384,8 @@ class Scene(
                 app.backTex = Gl.texture(app.back)
                 app.frontTex = Gl.texture(app.front)
             }
-            dock.add(Element(px, 0.027f, 0.152f, 0.152f, Shaders.SOLID).apply {
-                radius = 0.042f
+            dock.add(Element(px,-.006f,SpatialStyle.DOCK_TILE_W,SpatialStyle.DOCK_TILE_H,Shaders.SOLID).apply {
+                radius = 0.035f
                 color = if (win != null && win === focused && !win.minimized) SpatialStyle.selected()
                 else SpatialStyle.control()
                 onClick = {
@@ -395,12 +402,9 @@ class Scene(
             })
             label(dock, app.label, px, -.092f, .026f, 550, 5.8f).z=.009f
         }
-        button(dock, Glyph.IMMERSE, x(total - 3), 0.025f, 0.14f, selected=focusMode, glass=true) { toggleFocusMode() }
-        label(dock, if(focusMode) "Voltar" else "Foco",x(total-3),-.075f,.032f,600).z=.008f
-        button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) { showMonitorManager() }
-        label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
-        button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = centerOpen) { toggleControlCenter() }
-        label(dock, "Central", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
+        dockTile(total-3,Glyph.IMMERSE,if(focusMode) "Voltar" else "Foco",focusMode) { toggleFocusMode() }
+        dockTile(total-2,Glyph.ARRANGE,"Janelas") { showMonitorManager() }
+        dockTile(total-1,Glyph.SETTINGS,"Central",centerOpen) { toggleControlCenter() }
         if (dockQuick) {
             val actions = listOf(
                 Triple(Glyph.ARRANGE, "Reunir") { gather() },
@@ -770,10 +774,13 @@ class Scene(
                     radius=.027f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
                 })
                 val glyph=when(row.first) {
-                    "ChatGPT · abrir" -> Glyph.ASSISTANT
+                    "ChatGPT · abrir" -> Glyph.CHAT
                     "Trazer janela para cá" -> Glyph.RECENTER
                     "Janelas e tarefas","Organizar telas","Layout e espaços" -> Glyph.ARRANGE
-                    "Buscar comandos" -> Glyph.APPS
+                    "Buscar comandos" -> Glyph.SEARCH
+                    "Tarefas recentes" -> Glyph.HISTORY
+                    "Área de transferência","Produção e transferência" -> Glyph.CLIPBOARD
+                    "Agrupar e mover telas","Desagrupar telas" -> Glyph.LINK
                     "Sistema e aplicativos","Configurações","Central de controle" -> Glyph.SETTINGS
                     else -> null
                 }
@@ -3249,9 +3256,9 @@ class Scene(
                 val aligned=snapWindow===w || pendingSnap?.neighbor==w.monitorSlot
                 val grouped=arcMode && cinema==null && !w.minimized
                 val moving=groupStart.any { it.window===w } && gestureMoved
-                c[0]=if(aligned) .07f else if(grouped) .065f else if(active) .075f else .035f
-                c[1]=if(aligned) .35f else if(moving) .34f else if(active) .26f else if(grouped) .16f else .052f
-                c[2]=if(aligned) .25f else if(moving) .50f else if(active) .39f else if(grouped) .26f else .075f
+                c[0]=if(aligned) .07f else if(active) .105f else .055f
+                c[1]=if(aligned) .35f else if(moving) .34f else if(active) .225f else if(grouped) .13f else .070f
+                c[2]=if(aligned) .25f else if(moving) .50f else if(active) .31f else if(grouped) .19f else .088f
             }
             val showChrome=SpatialStyle.chromeVisible(w===focused || w===cinema, isDown && pressed?.panel===w.panel)
             for(e in w.panel.elements) if(e.secondaryChrome) e.alpha+=((if(showChrome) 1f else 0f)-e.alpha)*ease
@@ -3354,9 +3361,13 @@ class Scene(
         glUniform1f(program["uPad"], if (e.mode == Shaders.SHADOW) 0.14f else 0.006f)
         glUniform1f(program["uRadius"], e.radius)
         glUniform1f(program["uAlpha"], alpha)
-        glUniform1f(program["uHover"], e.hover)
+        val stableFeedback=e.mode==Shaders.SOLID && e.onClick!=null && !e.corner
+        glUniform1f(program["uHover"], if(stableFeedback) 0f else e.hover)
         if (e.corner) glUniform4f(program["uColor"], 0.10f + e.hover*0.12f, 0.34f+e.hover*0.24f, 0.49f+e.hover*0.28f, 0.98f)
-        else glUniform4fv(program["uColor"], 1, e.color, 0)
+        else if(stableFeedback) {
+            val f=SpatialStyle.feedback(e.hover,e.press)
+            glUniform4f(program["uColor"],SpatialStyle.shade(e.color[0],f),SpatialStyle.shade(e.color[1],f),SpatialStyle.shade(e.color[2],f),e.color[3])
+        } else glUniform4fv(program["uColor"], 1, e.color, 0)
         val h = hit
         if (h != null && h.element === e) glUniform2f(program["uHit"], h.x, h.y)
         else glUniform2f(program["uHit"],0f,0f)
