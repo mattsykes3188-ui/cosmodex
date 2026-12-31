@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Precisão do mouse RC10
+
+Eventos de botão não modificam a posição após inicialização do cursor. Um clique fixa seu ponto espacial até movimento físico intencional (5 pixels de entrada Android); arraste recebe apenas movimentos reais, sem eventos artificiais por frame. A soltura preserva o alvo do clique, e a troca de captura relativa/absoluta reancora a origem. A posição em modo mono usa a projeção correspondente ao campo de visão. Sem suavização de movimento em hover. Clique esquerdo mantém seleção; direito e meio mantêm as opções da RC9. Requer validação física do mouse e headset.
+
 ## Produtividade RC9
 
 Botão direito fora do conteúdo DeX ou botão do meio abre opções espaciais: trazer janela ao ponto clicado, unir/separar em arco, ChatGPT, aplicativos e ajustes. O arco reúne as telas em painéis planos contíguos, não altera resolução e reordena ao redimensionar. Arrastar manualmente ou trazer uma janela desativa o agrupamento. ChatGPT abre o app instalado ou o site oficial em navegadores existentes; use navegadores distintos para tentar até três displays independentes, ou abas dentro do navegador no DeX. A ROM/navegador pode reutilizar tarefas, não há promessa de múltiplas instâncias nem automação. Login é diretamente no navegador. O HUD mostra temperatura da bateria, carga e estado térmico do Android, inclusive no cinema. Não é leitura de temperatura do chip. Os limites térmicos existentes são mantidos; a gravação pausa em HOT.

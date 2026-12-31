@@ -396,8 +396,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideBars()
-        else if (::view.isInitialized) { if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.mouseOff(); it.cancelPress() } }
+        if (hasFocus) { hideBars(); if (::view.isInitialized) reportMousePresence() }
+        else if (::view.isInitialized) { if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.cancelMouseButtons(); it.cancelPress() } }
     }
 
     private fun hideBars() = window.insetsController?.run {
@@ -664,7 +664,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     private fun isMouse(e: MotionEvent) =
-        e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+        e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) ||
+            (e.pointerCount > 0 && e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
 
     // Intercept mouse events before Android translates them into ordinary screen taps.
     override fun dispatchTouchEvent(e: MotionEvent): Boolean =
@@ -687,8 +688,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (action == MotionEvent.ACTION_BUTTON_RELEASE) mask = mask and e.actionButton.inv()
         if (action == MotionEvent.ACTION_DOWN && mask == 0) mask = MotionEvent.BUTTON_PRIMARY
         if (action == MotionEvent.ACTION_UP) mask = 0
-        val x = if (relative && move && e.historySize > 0) e.x + (0 until e.historySize).sumOf { e.getHistoricalX(it).toDouble() }.toFloat() else e.x
-        val y = if (relative && move && e.historySize > 0) e.y + (0 until e.historySize).sumOf { e.getHistoricalY(it).toDouble() }.toFloat() else e.y
+        var x=e.x; var y=e.y
+        if (relative && move) for (i in 0 until e.historySize) { x+=e.getHistoricalX(i); y+=e.getHistoricalY(i) }
+        // UI coordinates belong to the actual View, not to the eye render target.
+        val vw=view.width.coerceAtLeast(1); val vh=view.height.coerceAtLeast(1)
         val h = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_HSCROLL) else 0f
         val v = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_VSCROLL) else 0f
         val buttons = mask
@@ -699,7 +702,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             view.requestPointerCapture()
         }
         post { scene ->
-            if (scene.mouseInput(x, y, relative, move || !relative, buttons, width, height, stereo, h, v))
+            if (scene.mouseInput(x, y, relative, move, buttons, vw, vh, stereo, h, v))
                 runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }
         }
         return true

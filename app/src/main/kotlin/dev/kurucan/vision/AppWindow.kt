@@ -130,9 +130,9 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         val y = v * pixelH
         // Natural head jitter must not turn a tap into a scroll.
         if (!dragging) {
-            if (hypot(x - startX, y - startY) < deadZone) return
+            if (hypot(x - startX, y - startY) <= deadZone) return
             dragging = true
-        }
+        } else if (hypot(x-lastX,y-lastY)<.25f) return
         if (nativeMouse) native(MotionEvent.ACTION_MOVE,x,y,nativeButton,0) else send(MotionEvent.ACTION_MOVE, x, y)
         lastX = x
         lastY = y

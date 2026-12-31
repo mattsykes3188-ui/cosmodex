@@ -158,6 +158,9 @@ class Scene(
     private var lastHandAt = 0L
     private var handNeedsOpen = false
     private val mouse = SpatialMouse()
+    private val mouseAnchor = FloatArray(3)
+    private var mouseClickHeld = false
+    private var mouseDragOccurred = false
     private var mousePresent = false
     private var hoverWindow: AppWindow? = null
     private var contextWindow: AppWindow? = null
@@ -1528,7 +1531,31 @@ class Scene(
 
     fun handCancel() { if (handPressed) cancelPress(); handNeedsOpen = true }
 
-    private fun aimMouse() { pointerActive = true; toWorld(mouse.x, mouse.y, ray) }
+    private fun aimMouse() {
+        pointerActive = true
+        if (mouseClickHeld && !mouseDragOccurred) {
+            val dx=mouseAnchor[0]-eye[0]; val dy=mouseAnchor[1]-eye[1]; val dz=mouseAnchor[2]-eye[2]
+            val n=hypot(hypot(dx,dy),dz)
+            if(n>.001f) { ray[0]=dx/n; ray[1]=dy/n; ray[2]=dz/n; return }
+        }
+        toWorld(mouse.x,mouse.y,ray)
+    }
+
+    /** Keep the click point on its original world target despite head movement. */
+    private fun lockMousePoint(target:Hit?) {
+        val depth=target?.t ?: 2f
+        for(i in 0..2) mouseAnchor[i]=eye[i]+ray[i]*depth
+    }
+
+    /** Resume head-relative movement from the locked point, without a release jump. */
+    private fun resumeMousePoint(dx:Float=0f,dy:Float=0f) {
+        val forward=-(ray[0]*headNow[8]+ray[1]*headNow[9]+ray[2]*headNow[10])
+        if(forward>.08f) {
+            val x=(ray[0]*headNow[0]+ray[1]*headNow[1]+ray[2]*headNow[2])/forward
+            val y=(ray[0]*headNow[4]+ray[1]*headNow[5]+ray[2]*headNow[6])/forward
+            mouse.rebase(x+dx,y+dy)
+        }
+    }
 
     fun mousePresence(connected: Boolean) {
         if (mousePresent == connected) return
@@ -1543,7 +1570,7 @@ class Scene(
 
     fun cancelMouseButtons() {
         if (mouse.active) cancelPress()
-        contextWindow?.endContextMouse(); contextWindow = null
+        contextWindow?.touchCancel(); contextWindow = null
         mouse.releaseButtons()
     }
 
@@ -1570,6 +1597,11 @@ class Scene(
         if (!mouse.active) return false
         if (!wasActive) { cancelPress(); wrist.visible = false; wrist.alpha = 0f; dwell = 0f }
         aimMouse()
+        if (mouseClickHeld && !mouseDragOccurred && mouse.dragging && edges.moved) {
+            resumeMousePoint(edges.dx,edges.dy)
+            mouseDragOccurred=true
+            aimMouse()
+        }
         hit = pick()
         if (edges.hands) {
             cancelPress()
@@ -1589,10 +1621,20 @@ class Scene(
             contextWindow?.endContextMouse(); contextWindow = null
         }
         if (contextWindow == null) {
-            if (edges.press) press()
-            if (isDown && move) drag()
-            if (edges.release) release()
-            if (scrollH != 0f || scrollV != 0f) onScroll(scrollH, scrollV)
+            if (edges.press) {
+                lockMousePoint(hit)
+                press()
+                mouseClickHeld=isDown
+                mouseDragOccurred=false
+            }
+            if (isDown && mouseClickHeld && mouseDragOccurred && edges.moved) drag()
+            if (edges.release) {
+                if(mouseClickHeld && !mouseDragOccurred) resumeMousePoint()
+                release()
+                aimMouse()
+                hit=pick()
+            }
+            if (!mouse.primaryDown && (scrollH != 0f || scrollV != 0f)) onScroll(scrollH, scrollV)
             updateMouseHover()
         }
         return false
@@ -1637,6 +1679,7 @@ class Scene(
         handPressed = false
         gazeStart = null
         gestureMoved = false
+        mouseClickHeld=false; mouseDragOccurred=false
         p?.element?.window?.touchCancel()
         if (p?.element?.corner == true) {
             windows.firstOrNull { it.panel === p.panel }?.let { w ->
@@ -1772,13 +1815,15 @@ class Scene(
                 }
             }
         }
-        if (e?.onLong != null && !longFired && !swiped && !handPressed && SystemClock.uptimeMillis() - downAt > 800 && hit?.element === e) {
+        if (e?.onLong != null && !mouseClickHeld && !longFired && !swiped && !handPressed && SystemClock.uptimeMillis() - downAt > 800 && hit?.element === e) {
             longFired = true
             e.onLong?.invoke()
         }
     }
 
     fun release() {
+        val mouseTap=mouseClickHeld && !mouseDragOccurred
+        mouseClickHeld=false; mouseDragOccurred=false
         if (!isDown) return
         isDown = false
         val p = pressed
@@ -1798,7 +1843,8 @@ class Scene(
         else if (!longFired && !swiped) {
             // Small slips during a hand press must not cancel the click.
             val steady = handPressed && hypot(angle(rayYaw() - pressYaw), rayPitch() - pressPitch) < 2.5f
-            if (hit?.element === e || (steady && hit?.panel === p.panel && hit?.element == null)) e.onClick?.invoke()
+            val stableMouseTap=mouseTap && p.panel.visible && p.panel.elements.any { it === e }
+            if (stableMouseTap || hit?.element === e || (steady && hit?.panel === p.panel && hit?.element == null)) e.onClick?.invoke()
         }
     }
 
@@ -1971,7 +2017,7 @@ class Scene(
         if (tab == Tab.APPS) layoutPages()
 
         hit = pick()
-        if (isDown) drag() else updateMouseHover()
+        if (isDown) { if (!mouseClickHeld) drag() } else updateMouseHover()
         updateDwell(dt)
         val over = hit?.element
         for (p in panels()) for (e in p.elements) {
@@ -2070,7 +2116,8 @@ class Scene(
 
     private fun drawPointer() {
         if (!pointerActive) return
-        val t = (hit?.t ?: 2f) * 0.97f
+        val depth=if(mouseClickHeld && !mouseDragOccurred) hypot(hypot(mouseAnchor[0]-eye[0],mouseAnchor[1]-eye[1]),mouseAnchor[2]-eye[2]) else hit?.t ?: 2f
+        val t=depth*(if(mouse.active) .995f else .97f)
         billboard(ray, t)
         quad.use()
         glUniformMatrix4fv(quad["uModel"], 1, false, model, 0)
@@ -2080,7 +2127,7 @@ class Scene(
         if (isDown && gestureMoved) glUniform4f(quad["uColor"], 0.40f, 0.85f, 1f, 0.96f)
         else if (recovery.active && !mouse.active) glUniform4f(quad["uColor"], 1f, 0.76f, 0.35f, 0.95f)
         else glUniform4f(quad["uColor"], 1f, 1f, 1f, 0.85f)
-        val size = t * if (isDown) 0.009f else 0.013f
+        val size = t * if (mouse.active) .013f else if (isDown) .009f else .013f
         glUniform1i(quad["uMode"], Shaders.SOLID)
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
