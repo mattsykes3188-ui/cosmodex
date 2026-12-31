@@ -274,11 +274,82 @@ vec3 dunes(vec3 d){
     s+=(hash(vec3(gl_FragCoord.xy,f))-0.5)*0.018; c=mix(c,mix(s,vec3(0.97,0.82,0.72),(1.0-f/4.0)*0.55),m); }
   return c;
 }
+// Architectural scenes use analytic room intersections, not frame-by-frame ray marching.
+float rectMask(vec2 p, vec2 lo, vec2 hi) {
+  vec2 a=smoothstep(lo-vec2(0.008),lo+vec2(0.008),p);
+  vec2 b=1.0-smoothstep(hi-vec2(0.008),hi+vec2(0.008),p);
+  return a.x*a.y*b.x*b.y;
+}
+vec3 interior(vec3 d, bool theater){
+  vec3 ro=vec3(0.0,1.55,0.0);
+  vec3 boxLo=vec3(-5.5,0.0,-7.5), boxHi=vec3(5.5,3.6,5.0);
+  vec3 safeD=vec3(abs(d.x)<0.0001?0.0001:d.x,abs(d.y)<0.0001?0.0001:d.y,abs(d.z)<0.0001?0.0001:d.z);
+  vec3 t=max((boxLo-ro)/safeD,(boxHi-ro)/safeD);
+  float hit=min(t.x,min(t.y,t.z));
+  vec3 p=ro+d*hit;
+  bool floorHit=t.y<=t.x && t.y<=t.z && d.y<0.0;
+  bool ceilHit=t.y<=t.x && t.y<=t.z && d.y>=0.0;
+  bool front=t.z<=t.x && t.z<=t.y && d.z<0.0;
+  bool side=t.x<t.y && t.x<t.z;
+  vec3 c;
+  if(floorHit){
+    float fine=noise(vec3(p.x*1.5,p.z*22.0,7.0));
+    float seam=smoothstep(0.015,0.032,min(fract(p.x*2.4),1.0-fract(p.x*2.4)));
+    float daylight=exp(-0.10*dot(p.xz-vec2(-2.4,-3.0),p.xz-vec2(-2.4,-3.0)));
+    if(theater) {
+      c=vec3(0.045,0.048,0.058)*(0.7+0.25*fine);
+      float aisle=1.0-smoothstep(0.025,0.055,abs(abs(p.x)-2.85));
+      c+=vec3(0.16,0.095,0.035)*aisle*0.7;
+    } else {
+      c=vec3(0.38,0.29,0.21)*(0.78+0.34*fine)*(0.8+0.2*seam);
+      c*=0.75+0.45*daylight;
+    }
+  } else if(ceilHit){
+    c=theater?vec3(0.055,0.061,0.075):vec3(0.68,0.70,0.68);
+    float line=1.0-smoothstep(0.028,0.07,abs(abs(p.x)-3.9));
+    float ends=rectMask(p.xz,vec2(-5.0,-6.5),vec2(5.0,3.9));
+    c+=line*ends*(theater?vec3(0.24,0.16,0.07):vec3(0.26,0.24,0.19));
+    c*=0.85+0.15*noise(p*0.9);
+  } else {
+    float u=side?p.z:p.x;
+    vec2 uv=vec2(u,p.y);
+    float lower=smoothstep(0.05,0.18,p.y);
+    float upper=1.0-smoothstep(3.38,3.60,p.y);
+    if(theater){
+      float slat=smoothstep(0.07,0.16,fract(u*4.0));
+      c=vec3(0.075,0.087,0.11)*(0.66+0.34*slat)*(0.7+0.3*lower*upper);
+      c+=vec3(0.22,0.12,0.045)*exp(-abs(p.y-0.18)*18.0)*0.7;
+      if(front){
+        float frame=rectMask(uv,vec2(-4.5,0.48),vec2(4.5,3.18));
+        float inset=rectMask(uv,vec2(-4.28,0.67),vec2(4.28,2.99));
+        c=mix(c,vec3(0.032,0.038,0.05),frame);
+        c=mix(c,vec3(0.075,0.084,0.10),inset);
+      }
+    } else {
+      c=vec3(0.60,0.63,0.62)*(0.78+0.22*lower*upper);
+      c*=0.96+0.04*noise(p*13.0);
+      if(front || (side && d.x<0.0)){
+        float window=rectMask(uv,vec2(-4.5,0.68),vec2(3.9,3.12));
+        vec3 landscape=lakeLand(normalize(vec3(u*0.15,(p.y-1.15)*0.12,-1.0)));
+        landscape=mix(landscape,vec3(0.78,0.82,0.82),0.20);
+        float mullion=1.0-smoothstep(0.016,0.055,abs(fract((u+4.5)/2.1)-0.5)*2.1);
+        float crossbar=1.0-smoothstep(0.02,0.06,abs(p.y-1.82));
+        landscape=mix(landscape,vec3(0.12,0.15,0.17),max(mullion,crossbar));
+        c=mix(c,landscape,window);
+      } else {
+        float slat=smoothstep(0.035,0.10,fract(u*3.8));
+        float panel=rectMask(uv,vec2(-5.0,0.3),vec2(4.6,3.22));
+        c=mix(c,vec3(0.30,0.22,0.16)*(0.76+0.24*slat),panel);
+      }
+    }
+  }
+  return c;
+}
 void main(){
   vec3 d;
   if(uThumb==1) d=normalize(vec3(vP.x*0.9,0.14-vP.y*0.62,-1.0));
   else { float az=vP.x*PI, el=vP.y*PI*0.5; d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)); }
-  vec3 c = uKind==0?lake(d):uKind==1?moon(d):dunes(d);
+  vec3 c = uKind==0?lake(d):uKind==1?moon(d):uKind==4?interior(d,false):uKind==5?interior(d,true):dunes(d);
   c = c/(1.0+max(c-0.85,0.0)); // soften highlights
   c += (hash(vec3(gl_FragCoord.xy,3.0))-0.5)/170.0; // break up color banding
   o = vec4(clamp(c*(uKind==1?1.0:0.86),0.0,1.0),1.0);

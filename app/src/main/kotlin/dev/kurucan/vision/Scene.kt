@@ -91,7 +91,8 @@ class Scene(
     private var statusText = ""
     private var voiceStatus = ""
     private var wakeArmed = false
-    private val thumbnails = IntArray(3)
+    private val thumbnails = IntArray(6)
+    private var environmentPage = 0
 
     private val windows = ArrayList<AppWindow>()
     private var focused: AppWindow? = null
@@ -153,7 +154,7 @@ class Scene(
     private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     init {
-        for (i in thumbnails.indices) thumbnails[i] = environment.thumbnail(i)
+        for (i in 0..2) thumbnails[i] = environment.thumbnail(i)
         environment.select(prefs.environment)
         buildTabs()
         buildHome()
@@ -472,26 +473,40 @@ class Scene(
     }
 
     private fun buildEnvironments() {
-        val names = listOf("Lago", "Lua", "Dunas", "Mundo real")
-        for (i in 0..3) {
-            val x = if (i % 2 == 0) -0.33f else 0.33f
-            val y = if (i < 2) 0.27f else -0.22f
-            val card = if (i < 3) Element(x, y, 0.6f, 0.375f, Shaders.IMAGE).apply { tex = thumbnails[i] }
-            else Element(x, y, 0.6f, 0.375f, Shaders.GLASS).apply { color = floatArrayOf(0f, 0f, 0f, 0f) }
-            card.radius = 0.06f
-            card.lift = 0.05f
+        val names = listOf("Lago", "Lua", "Dunas", "Mundo real", "Atelier", "Cinema")
+        val ids = if (environmentPage == 0) listOf(4, 5, 0, 3) else listOf(1, 2)
+        home.add(Element(0f, -0.02f, 1.65f, 1.33f, Shaders.GLASS).apply {
+            radius = 0.10f; color = floatArrayOf(0.025f, 0.045f, 0.075f, 0.62f); blocks = false
+        })
+        for ((index, id) in ids.withIndex()) {
+            val x = if (index % 2 == 0) -0.40f else 0.40f
+            val y = if (index < 2) 0.28f else -0.15f
+            if (id != Environment.CAMERA && thumbnails[id] == 0) thumbnails[id] = environment.thumbnail(id)
+            val card = if (id != Environment.CAMERA) Element(x, y, 0.72f, 0.34f, Shaders.IMAGE).apply { tex = thumbnails[id] }
+            else Element(x, y, 0.72f, 0.34f, Shaders.GLASS).apply { color = floatArrayOf(0.05f, 0.10f, 0.15f, 0.65f) }
+            card.radius = 0.045f
+            card.lift = 0.03f
             card.onClick = {
-                prefs.environment = i
-                environment.select(i)
-                if (i != Environment.CAMERA) { immersion = 0; environment.immersion = 0f }
+                prefs.environment = id
+                environment.select(id)
+                if (id != Environment.CAMERA) { immersion = 0; environment.immersion = 0f }
                 host.settingsChanged()
                 buildHome()
             }
             home.add(card)
-            val selected = prefs.environment == i
-            label(home, if (selected) "● ${names[i]}" else names[i], x, y - 0.125f, 0.045f, 650).apply { z = 0.01f; lift = 0.05f }
+            label(home, if (prefs.environment == id) "● " + names[id] else names[id], x, y - 0.125f, 0.041f, 650).apply { z = 0.01f }
         }
-        if (prefs.environment != Environment.CAMERA) return
+        launcherChip(if (environmentPage == 0) "Mais mundos ›" else "‹ Espaços", 0f, -0.385f, 0.48f, false) {
+            environmentPage = 1 - environmentPage; buildHome()
+        }
+        if (prefs.environment != Environment.CAMERA) {
+            val y = -0.56f
+            label(home, "Luz ambiente", -0.62f, y, 0.041f, 600, align = -1f)
+            button(home, Glyph.MINUS, 0.22f, y, 0.10f, glass = true) { prefs.ambientLevel -= 10; buildHome() }
+            label(home, "${prefs.ambientLevel}%", 0.41f, y, 0.039f, 650)
+            button(home, Glyph.PLUS, 0.62f, y, 0.10f, glass = true) { prefs.ambientLevel += 10; buildHome() }
+            return
+        }
         // Gradually turns the real world into the selected landscape.
         val y = -0.56f
         home.add(Element(0f, y, 1.26f, 0.14f, Shaders.GLASS).apply { radius = 0.07f; color = floatArrayOf(0f, 0f, 0f, 0f) })
@@ -1367,6 +1382,7 @@ class Scene(
     fun update(dt: Float) {
         val now = SystemClock.uptimeMillis()
         val ease = 1f - exp(-dt * 9f)
+        environment.brightness = prefs.ambientLevel / 100f
         environment.update(dt)
         refreshStatus()
         if (toast.visible && now > toastUntil) toast.visible = false
@@ -1438,7 +1454,7 @@ class Scene(
             glUniform1i(program["uEnv"], 0)
             glUniform1i(program["uCamera"], if (environment.isCamera) 1 else 0)
             glUniform2f(program["uCamTan"], Environment.CAM_TAN_X, Environment.CAM_TAN_Y)
-            glUniform1f(program["uFade"], environment.fade)
+            glUniform1f(program["uFade"], environment.light)
         }
         if (wallAlpha > 0.02f) drawWalls(viewProj)
         Gl.bind(0, environment.texture)

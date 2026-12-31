@@ -21,7 +21,8 @@ class Prefs(context: Context) {
     var room by bool("room", true)
     /** On: the pointer follows the hand. Off: the gazed point is selected and the hand only clicks. */
     var handPointer by bool("handPointer", true)
-    var environment by int("environment", 0, 0..3)
+    var environment by int("environment", 0, 0..5)
+    var ambientLevel by int("ambientLevel", 100, 40..100)
     /** Small menu that opens when the palm faces the user. */
     var wristMenu by bool("wristMenu", true)
     /** When on, a flat (undistorted) demo video is recorded during the VR session. */

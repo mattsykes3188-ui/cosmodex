@@ -33,8 +33,11 @@ class Environment(private val drawQuad: () -> Unit) {
     /** Cinema: the surroundings dim (0..1). */
     var dim = 0f
     private var dimNow = 0f
+    var brightness = 1f
+    private var brightnessNow = 1f
     private val blendPainter = runCatching { Program(Shaders.SCREEN_V, Shaders.BLEND_F) }.getOrNull()
-    private val shade get() = fade * (1f - 0.8f * dimNow)
+    private val shade get() = fade * (1f - 0.8f * dimNow) * (if (shown == CAMERA) 1f else brightnessNow)
+    val light get() = shade
 
     /** The blend opens around [yaw] (degrees), the gaze direction. */
     fun immersionToward(yaw: Float) {
@@ -61,7 +64,7 @@ class Environment(private val drawQuad: () -> Unit) {
     val texture get() = if (shown == CAMERA) roomPano?.tex ?: cameraTex else pano?.tex ?: 0
 
     fun select(kind: Int) {
-        wanted = kind
+        wanted = kind.coerceIn(0, THEATER)
     }
 
     fun thumbnail(kind: Int): Int {
@@ -98,6 +101,7 @@ class Environment(private val drawQuad: () -> Unit) {
         immersionNow += ((if (ready) immersion else 0f) - immersionNow) * (1f - kotlin.math.exp(-dt * 2.2f))
         if (immersionNow < 0.002f && immersion == 0f) immersionNow = 0f
         dimNow += (dim - dimNow) * (1f - kotlin.math.exp(-dt * 3f))
+        brightnessNow += (brightness.coerceIn(0.4f, 1f) - brightnessNow) * (1f - kotlin.math.exp(-dt * 3f))
     }
 
     /** Generates one tile of the environment; true when all are done. */
@@ -317,6 +321,8 @@ class Environment(private val drawQuad: () -> Unit) {
 
     companion object {
         const val CAMERA = 3
+        const val STUDIO = 4
+        const val THEATER = 5
         /** Poco F5 main camera: 6.49 x 4.87 mm sensor, 4.68 mm focal length. */
         const val CAM_TAN_X = 0.694f
         const val CAM_TAN_Y = 0.521f
