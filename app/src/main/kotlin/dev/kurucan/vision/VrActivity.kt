@@ -59,6 +59,25 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private val assistantExecutor = Executors.newSingleThreadExecutor()
+    private var assistantJob: java.util.concurrent.Future<*>? = null
+    private var assistantGeneration = 0
+    private fun handlePhrase(phrase: String) {
+        val question = AssistantQuestion.extract(phrase)
+        if (question == null) { post { it.voiceCommand(phrase) }; return }
+        if (question.isBlank()) { post { it.toast("Diga: pergunte à IA, seguido da pergunta") }; return }
+        val config = AssistantClient.config(this)
+        if (config == null) { post { it.showAssistant(question, "IA desativada. Configure o servidor na tela inicial.") }; return }
+        if (assistantJob?.isDone == false) { post { it.toast("Já existe uma pergunta em andamento") }; return }
+        val generation = ++assistantGeneration
+        post { it.showAssistant(question, "Consultando a IA…") }
+        assistantJob = assistantExecutor.submit {
+            val answer = AssistantClient.ask(config, question)
+            main.post {
+                if (started && generation == assistantGeneration) post { it.showAssistant(question, answer, false) }
+            }
+        }
+    }
     private var voiceTimeout: Runnable? = null
     private val voicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && started) beginVoice() else if (started) post { it.toast("Microfone não autorizado") }
@@ -108,7 +127,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     if (recognizer !== current) return
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     stopVoice()
-                    if (started) post { if (phrase.isNullOrBlank()) it.toast("Nenhum comando reconhecido") else it.voiceCommand(phrase) }
+                    if (started) { if (phrase.isNullOrBlank()) post { it.toast("Nenhum comando reconhecido") } else handlePhrase(phrase) }
                 }
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -218,6 +237,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onStop() {
+        assistantGeneration++
+        assistantJob?.cancel(true)
+        assistantJob = null
         stopVoice()
         // Nothing runs in the background: sensors, camera, GPU and virtual displays stop.
         post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, null) } } }
@@ -232,6 +254,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onDestroy() {
+        assistantExecutor.shutdownNow()
         stopVoice()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         camera.close()

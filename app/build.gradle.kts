@@ -17,8 +17,8 @@ android {
         applicationId = "com.cosmonex.cosmodex"
         minSdk = 33 // Reliable virtual displays with shell privileges arrived in Android 13.
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.6.0"
+        versionCode = 30
+        versionName = "0.7.0"
         // x86_64 is for emulator testing only; the release build ships just the phone ABI.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

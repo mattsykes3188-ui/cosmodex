@@ -125,12 +125,57 @@ class StartActivity : ComponentActivity() {
             addView(toggle("Gravar sessão", prefs.demo) { prefs.demo = it })
         }
 
+        card {
+            addView(label("Link Assistant · IA opcional", 18f, 650))
+            val configured = AssistantClient.config(this@StartActivity) != null
+            addView(label(if (configured) "Conectado a um servidor configurado. Diga: pergunte à IA..." else "Desativado. Os comandos locais continuam disponíveis.", 15f, 400, 0.8f))
+            addView(button("Configurar IA", false) { configureAssistant() }, params(top = 12))
+        }
+
         list.addView(button("Entrar em VR", true) { enter(true) }, params(top = 10))
         list.addView(button("Testar sem óculos", false) { enter(false) }, params(top = 10))
         list.addView(label("Para sair, use o ícone de saída ou o gesto de voltar na tela inicial.", 13f, 400, 0.7f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         })
+    }
+
+    private fun configureAssistant() {
+        val current = AssistantClient.config(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val endpoint = android.widget.EditText(this).apply {
+            hint = "https://seu-servidor/ask"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+            setText(current?.endpoint ?: "")
+        }
+        val token = android.widget.EditText(this).apply {
+            hint = "Token de acesso do seu servidor"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+            setText(current?.token ?: "")
+        }
+        content.addView(endpoint)
+        content.addView(token)
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("IA opcional")
+            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. Não envie dados sensíveis. A chave da OpenAI fica no servidor, nunca aqui.")
+            .setView(content)
+            .setPositiveButton("Salvar", null)
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Desativar") { _, _ -> AssistantClient.clear(this); render() }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (AssistantClient.save(this, endpoint.text.toString(), token.text.toString())) {
+                    dialog.dismiss(); render()
+                } else endpoint.error = "Informe uma URL HTTPS e um token de acesso válido"
+            }
+        }
+        dialog.show()
     }
 
     private fun enter(stereo: Boolean) {

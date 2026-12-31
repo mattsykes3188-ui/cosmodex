@@ -12,7 +12,7 @@ import kotlin.math.ceil
 
 class Tex(val id: Int, val width: Int, val height: Int)
 
-enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, MIC }
+enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, MIC, ASSISTANT, NEXT }
 
 /** Renders text and icons into textures; the same text is never rendered twice. */
 class TextPainter(context: Context) {
@@ -106,6 +106,10 @@ class TextPainter(context: Context) {
             Glyph.IMMERSE -> {
                 c.drawCircle(48f, 48f, 32f, line)
                 c.drawArc(android.graphics.RectF(22f, 22f, 74f, 74f), 90f, 180f, true, fill)
+            }
+            Glyph.NEXT -> c.drawPath(Path().apply { moveTo(40f, 26f); lineTo(62f, 48f); lineTo(40f, 70f) }, line)
+            Glyph.ASSISTANT -> {
+                c.drawPath(Path().apply { moveTo(48f, 10f); lineTo(58f, 36f); lineTo(84f, 48f); lineTo(58f, 60f); lineTo(48f, 86f); lineTo(38f, 60f); lineTo(12f, 48f); lineTo(38f, 36f); close() }, line)
             }
             Glyph.MIC -> {
                 c.drawRoundRect(36f, 12f, 60f, 58f, 12f, 12f, fill)

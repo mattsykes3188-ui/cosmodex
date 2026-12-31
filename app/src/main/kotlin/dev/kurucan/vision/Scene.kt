@@ -43,7 +43,7 @@ class Scene(
         fun requestVoice()
     }
 
-    private enum class Tab { APPS, ENVIRONMENTS, SETTINGS }
+    private enum class Tab { APPS, ENVIRONMENTS, SETTINGS, ASSISTANT }
 
     private val quad = Program(Shaders.QUAD_V, Shaders.quadF(false))
     private val quadExternal = Program(Shaders.QUAD_V, Shaders.quadF(true))
@@ -73,6 +73,9 @@ class Scene(
     private var toastUntil = 0L
     private var apps: List<AppEntry> = emptyList()
     private var tab = Tab.APPS
+    private var assistantText = "Diga: pergunte à IA, seguido da sua pergunta."
+    private var assistantPage = 0
+    private var assistantQuestion = ""
     private var page = 0
     private var pageAnim = 0f
     private var pageCount = 1
@@ -164,12 +167,13 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.19f, 0.89f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        button(tabs, Glyph.APPS, 0f, 0.34f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
-        button(tabs, Glyph.ENVIRONMENT, 0f, 0.17f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
-        button(tabs, Glyph.SETTINGS, 0f, 0f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
-        button(tabs, Glyph.MIC, 0f, -0.17f, 0.15f) { host.requestVoice() }
-        button(tabs, Glyph.EXIT, 0f, -0.34f, 0.15f) { host.exit() }
+        tabs.add(Element(0f, 0f, 0.19f, 1.06f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
+        button(tabs, Glyph.APPS, 0f, 0.425f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
+        button(tabs, Glyph.ENVIRONMENT, 0f, 0.255f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
+        button(tabs, Glyph.SETTINGS, 0f, 0.085f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
+        button(tabs, Glyph.ASSISTANT, 0f, -0.085f, 0.15f, tab == Tab.ASSISTANT) { show(Tab.ASSISTANT) }
+        button(tabs, Glyph.MIC, 0f, -0.255f, 0.15f) { host.requestVoice() }
+        button(tabs, Glyph.EXIT, 0f, -0.425f, 0.15f) { host.exit() }
     }
 
     private fun show(next: Tab) {
@@ -235,6 +239,7 @@ class Scene(
             Tab.APPS -> "Aplicativos"
             Tab.ENVIRONMENTS -> "Ambientes"
             Tab.SETTINGS -> "Ajustes"
+            Tab.ASSISTANT -> "Link Assistant"
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
         if (tab != Tab.SETTINGS) {
@@ -244,7 +249,40 @@ class Scene(
             Tab.APPS -> buildApps()
             Tab.ENVIRONMENTS -> buildEnvironments()
             Tab.SETTINGS -> buildSettings()
+            Tab.ASSISTANT -> buildAssistant()
         }
+    }
+
+    fun showAssistant(question: String, answer: String, openPanel: Boolean = true) {
+        assistantQuestion = question.take(240)
+        assistantText = answer.take(2400)
+        assistantPage = 0
+        if (openPanel) {
+            setHome(true)
+            show(Tab.ASSISTANT)
+        } else if (homeVisible && tab == Tab.ASSISTANT) buildHome()
+        else toast("Resposta disponível no Link Assistant")
+    }
+
+    private fun buildAssistant() {
+        val lines = AssistantQuestion.wrap(assistantText, 36)
+        val pages = lines.chunked(7)
+        assistantPage = assistantPage.coerceIn(0, pages.lastIndex)
+        home.add(Element(0f, -0.03f, 1.40f, 1.02f, Shaders.GLASS).apply {
+            radius = 0.07f; color = floatArrayOf(0.02f, 0.12f, 0.18f, 0.25f)
+        })
+        label(home, if (assistantQuestion.isBlank()) "Perguntas e respostas" else assistantQuestion, -0.60f, 0.38f, 0.041f, 650, 25f, align = -1f).z = 0.01f
+        pages[assistantPage].forEachIndexed { index, line ->
+            label(home, line, -0.60f, 0.24f - index * 0.082f, 0.041f, 500, 36f, align = -1f).z = 0.01f
+        }
+        button(home, Glyph.BACK, -0.47f, -0.43f, 0.115f, glass = true) {
+            if (assistantPage > 0) { assistantPage--; buildHome() }
+        }
+        label(home, "${assistantPage + 1} / ${pages.size}", -0.20f, -0.43f, 0.039f, 600).z = 0.01f
+        button(home, Glyph.NEXT, 0.07f, -0.43f, 0.115f, glass = true) {
+            if (assistantPage < pages.lastIndex) { assistantPage++; buildHome() }
+        }
+        button(home, Glyph.MIC, 0.47f, -0.43f, 0.115f, glass = true) { host.requestVoice() }
     }
 
     private fun buildApps() {
