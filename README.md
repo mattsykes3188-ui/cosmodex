@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Profundidade espacial RC23
+
+No arco conectado, os botões de aproximar e afastar de qualquer janela movimentam o conjunto em passos de 0,30 m. Ctrl+Alt+PgUp/PgDn também funciona; no gerenciador, abra Distância do grupo. A transformação é uma translação comum na direção central do arco, preservando escala, orientação e distância entre telas. O limite de 1,15 a 6 m se refere à projeção dos centros sobre esse eixo (não à distância da borda à face). A organização salva preserva as poses. Reorganizar por abertura, fechamento ou redimensionamento recalcula o arco usando uma distância aproximada mantida na sessão; isso pode alterar o encaixe. Sem grupo, os controles individuais continuam existentes. Modo cinema e sala mapeada não usam o ajuste coletivo.
+
 ## Navegação espacial RC22
 
 Quando o centro do monitor ativo fica fora da região frontal aproximada (±25° horizontal, ±18° vertical), surge um indicador de direção clicável. Ctrl+Alt+L traz o monitor ativo para frente; menu Localizar e trazer telas permite selecionar qualquer monitor. No arco, a recuperação aplica uma transformação comum ao conjunto visível, preservando dimensões e distâncias relativas. O modo foco continua ativo quando aplicável. Na sala mapeada, a recuperação individual respeita as paredes, e grupo não é recuperado automaticamente. O indicador não é uma medição exata do campo óptico; não reorganiza telas automaticamente. A seleção normal Ctrl+Alt+1/2/3 mantém o comportamento existente.
