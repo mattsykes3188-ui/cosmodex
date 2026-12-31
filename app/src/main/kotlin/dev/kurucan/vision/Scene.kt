@@ -155,7 +155,7 @@ class Scene(
 
     private fun button(panel: Panel, glyph: Glyph, x: Float, y: Float, size: Float, selected: Boolean = false, glass: Boolean = false, action: () -> Unit) {
         val base = if (glass) Element(x, y, size, size, Shaders.GLASS).apply { color = floatArrayOf(0f, 0f, 0f, 0f) }
-        else Element(x, y, size, size, Shaders.SOLID).apply { color = floatArrayOf(1f, 1f, 1f, if (selected) 0.28f else 0f) }
+        else Element(x, y, size, size, Shaders.SOLID).apply { color = floatArrayOf(0.25f, 0.75f, 0.95f, if (selected) 0.38f else 0f) }
         base.radius = size / 2
         base.onClick = action
         panel.add(base)
@@ -179,6 +179,15 @@ class Scene(
     }
 
     private fun buildHome(): Unit = home.rebuild {
+        val title = when (tab) {
+            Tab.APPS -> "Aplicativos"
+            Tab.ENVIRONMENTS -> "Ambientes"
+            Tab.SETTINGS -> "Ajustes"
+        }
+        // Settings already occupy the full vertical panel; keep the header clear of its controls.
+        if (tab != Tab.SETTINGS) {
+            label(home, "COSMODEX  /  " + title, 0f, 0.57f, 0.046f, 650, 25f, alpha = 0.92f)
+        }
         when (tab) {
             Tab.APPS -> buildApps()
             Tab.ENVIRONMENTS -> buildEnvironments()
@@ -188,7 +197,7 @@ class Scene(
 
     private fun buildApps() {
         if (apps.isEmpty()) {
-            label(home, "Loading apps…", 0f, 0f, 0.05f)
+            label(home, "Carregando aplicativos…", 0f, 0f, 0.05f)
             return
         }
         val pages = apps.chunked(PER_PAGE)
@@ -202,7 +211,7 @@ class Scene(
                     app.frontTex = Gl.texture(app.front)
                 }
                 home.add(Element(gx, gy + 0.03f, 0.205f, 0.205f, Shaders.IMAGE).apply {
-                    radius = 0.1025f
+                    radius = 0.054f
                     tex = app.backTex
                     front = app.frontTex
                     lift = 0.07f
@@ -215,6 +224,16 @@ class Scene(
             }
         }
         if (pageCount > 1) {
+            // Dedicated large page controls supplement the original swipe and initials.
+            for ((x, delta) in listOf(-0.89f to -1, 0.89f to 1)) {
+                home.add(Element(x, -0.60f, 0.13f, 0.105f, Shaders.SOLID).apply {
+                    radius = 0.045f
+                    color = floatArrayOf(0.18f, 0.65f, 0.84f, 0.46f)
+                    hitPad = 0.015f
+                    onClick = { goTo(page + delta) }
+                })
+                label(home, if (delta < 0) "‹" else "›", x, -0.60f, 0.063f, 650).z = 0.008f
+            }
             // Initials instead of page dots: jump straight to a page in a long list.
             val step = minOf(0.105f, 1.5f / pageCount)
             home.add(Element(0f, -0.60f, step * pageCount + 0.05f, 0.105f, Shaders.GLASS).apply { radius = 0.0525f; color = floatArrayOf(0f, 0f, 0f, 0f) })
@@ -222,7 +241,7 @@ class Scene(
                 val x = (p - (pageCount - 1) / 2f) * step
                 home.add(Element(x, -0.60f, step * 0.92f, 0.085f, Shaders.SOLID).apply {
                     radius = 0.0425f
-                    color = floatArrayOf(1f, 1f, 1f, if (p == page) 0.3f else 0f)
+                    color = floatArrayOf(0.25f, 0.75f, 0.95f, if (p == page) 0.5f else 0f)
                     onClick = { goTo(p) }
                 })
                 label(home, list.first().label.take(1).uppercase(Locale.getDefault()), x, -0.60f, 0.042f, 600).z = 0.005f
@@ -243,7 +262,7 @@ class Scene(
     }
 
     private fun buildEnvironments() {
-        val names = listOf("Lake", "Moon", "Dunes", "Real world")
+        val names = listOf("Lago", "Lua", "Dunas", "Mundo real")
         for (i in 0..3) {
             val x = if (i % 2 == 0) -0.33f else 0.33f
             val y = if (i < 2) 0.27f else -0.22f
@@ -266,8 +285,8 @@ class Scene(
         // Gradually turns the real world into the selected landscape.
         val y = -0.56f
         home.add(Element(0f, y, 1.26f, 0.14f, Shaders.GLASS).apply { radius = 0.07f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        label(home, "Blend", -0.57f, y, 0.042f, 600, align = -1f).z = 0.005f
-        for ((k, name) in listOf("Lake", "Moon", "Dunes").withIndex()) {
+        label(home, "Mesclar", -0.57f, y, 0.042f, 600, align = -1f).z = 0.005f
+        for ((k, name) in listOf("Lago", "Lua", "Dunas").withIndex()) {
             val x = -0.2f + k * 0.17f
             home.add(Element(x, y, 0.15f, 0.085f, Shaders.SOLID).apply {
                 radius = 0.0425f
@@ -340,36 +359,36 @@ class Scene(
             }
             label(home, value, w / 2 - 0.26f, y, 0.042f, 600).z = 0.005f
         }
-        toggle("Gaze to select", prefs.dwell) { prefs.dwell = it }
-        toggle("Hand tracking (pinch)", prefs.hands) { prefs.hands = it }
-        toggle("Pointer follows my hand", prefs.handPointer) { prefs.handPointer = it }
-        toggle("VR headset view", prefs.stereo) { prefs.stereo = it }
-        toggle("Wrist menu (turn your palm toward you)", prefs.wristMenu) { prefs.wristMenu = it }
-        toggle("Record demo video (flat, 1080p)", prefs.demo) { prefs.demo = it }
+        toggle("Selecionar pelo olhar", prefs.dwell) { prefs.dwell = it }
+        toggle("Gestos com as mãos", prefs.hands) { prefs.hands = it }
+        toggle("Cursor pela mão", prefs.handPointer) { prefs.handPointer = it }
+        toggle("Modo óculos VR", prefs.stereo) { prefs.stereo = it }
+        toggle("Menu pela palma", prefs.wristMenu) { prefs.wristMenu = it }
+        toggle("Gravar vídeo (1080p)", prefs.demo) { prefs.demo = it }
         stepper("Volume", host.volume(0)) { host.volume(it) }
-        stepper("Eye distance (IPD)", "${prefs.ipdMm} mm") { prefs.ipdMm += it }
-        stepper("Field of view", "${100 * 42 / prefs.lensMm}%") { prefs.lensMm -= it * 2 }
-        stepper("Lens correction", "${prefs.distortion}%") { prefs.distortion += it * 10 }
+        stepper("Distância IPD", "${prefs.ipdMm} mm") { prefs.ipdMm += it }
+        stepper("Campo de visão", "${100 * 42 / prefs.lensMm}%") { prefs.lensMm -= it * 2 }
+        stepper("Correção da lente", "${prefs.distortion}%") { prefs.distortion += it * 10 }
         val y = rowY()
         home.add(Element(if (room.active) -0.3f else 0f, y, 0.5f, 0.1f, Shaders.SOLID).apply {
             radius = 0.05f
             color = floatArrayOf(1f, 1f, 1f, 0.16f)
             onClick = { host.recenter() }
         })
-        label(home, "Recenter", if (room.active) -0.3f else 0f, y, 0.045f, 600).z = 0.008f
+        label(home, "Centralizar", if (room.active) -0.3f else 0f, y, 0.045f, 600).z = 0.008f
         if (room.active) {
             home.add(Element(0.3f, y, 0.52f, 0.1f, Shaders.SOLID).apply {
                 radius = 0.05f
                 color = floatArrayOf(1f, 1f, 1f, 0.16f)
                 onClick = { host.rescan() }
             })
-            label(home, "Rescan room", 0.3f, y, 0.042f, 600).z = 0.008f
+            label(home, "Mapear novamente", 0.3f, y, 0.042f, 600).z = 0.008f
         }
     }
 
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-        val hand = if (room.active && !room.tracked) "   ·   Finding position" else if (!prefs.hands) "" else if (handSeen) "   ·   Hand visible" else "   ·   Looking for hand"
+        val hand = if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
         val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand +
             if (windows.isNotEmpty()) "|w" else ""
         if (value == statusText) return
@@ -384,13 +403,13 @@ class Scene(
                     color = floatArrayOf(0f, 0f, 0f, 0f)
                     onClick = { setHome(false) }
                 })
-                label(status, "Open windows (${windows.size})", -0.15f, -0.055f, 0.038f, 600).z = 0.006f
+                label(status, "Janelas (${windows.size})", -0.15f, -0.055f, 0.038f, 600).z = 0.006f
                 status.add(Element(0.27f, -0.055f, 0.28f, 0.095f, Shaders.GLASS).apply {
                     radius = 0.0475f
                     color = floatArrayOf(0f, 0f, 0f, 0f)
                     onClick = { gather() }
                 })
-                label(status, "Gather", 0.27f, -0.055f, 0.038f, 600).z = 0.006f
+                label(status, "Reunir", 0.27f, -0.055f, 0.038f, 600).z = 0.006f
             }
         }
     }
@@ -426,12 +445,12 @@ class Scene(
                 waiting = app
                 host.reconnect()
                 toast("Connecting for ${app.label}; it will open when ready")
-            } else toast("Shizuku is off. Complete the steps on the start screen")
+            } else toast("Shizuku inativo. Confira a tela inicial")
             return
         }
         // No window is ever closed automatically, so unsaved work isn't lost.
         if (windows.size >= MAX_WINDOWS) {
-            toast("Up to $MAX_WINDOWS windows can be open. Close one first")
+            toast("Limite de $MAX_WINDOWS janelas. Feche uma primeiro")
             return
         }
         val window = AppWindow(app, app.landscape, shell)
@@ -568,7 +587,7 @@ class Scene(
         windows.forEach { it.movedByUser = false }
         arrange()
         setHome(false)
-        toast("Windows gathered in front of you")
+        toast("Janelas reunidas à frente")
     }
 
     private fun openWrist() {
@@ -589,12 +608,12 @@ class Scene(
     private fun buildWrist(): Unit = wrist.rebuild {
         val real = prefs.environment == Environment.CAMERA
         val items = buildList {
-            add(Triple(Glyph.APPS, "Home") { if (windows.isNotEmpty()) setHome(!homeVisible) })
-            add(Triple(Glyph.ARRANGE, "Gather") { gather() })
-            add(Triple(Glyph.RECENTER, "Recenter") { host.recenter() })
-            if (real) add(Triple(Glyph.IMMERSE, "Immersion $immersion%") {
+            add(Triple(Glyph.APPS, "Início") { if (windows.isNotEmpty()) setHome(!homeVisible) })
+            add(Triple(Glyph.ARRANGE, "Reunir") { gather() })
+            add(Triple(Glyph.RECENTER, "Centralizar") { host.recenter() })
+            if (real) add(Triple(Glyph.IMMERSE, "Imersão $immersion%") {
                 setImmersion(if (immersion >= 100) 0 else if (immersion >= 50) 100 else 50)
-                toast(if (immersion == 0) "Real world" else "Immersion $immersion%")
+                toast(if (immersion == 0) "Mundo real" else "Imersão $immersion%")
                 if (tab == Tab.ENVIRONMENTS) buildHome()
             })
         }
