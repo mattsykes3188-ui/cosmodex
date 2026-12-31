@@ -42,6 +42,7 @@ class WearableService : Service() {
         const val MULTI = "multi_turn"
         const val TURNS = "turn_count"
         const val CONTEXT = "session_context"
+        const val WAKE = "wake_template"
         private const val CHANNEL = "wearable_voice"
         private const val ID = 82
     }
@@ -72,6 +73,10 @@ class WearableService : Service() {
     }
     private var route: WearableAudioRoute? = null
     private var preferBluetooth = false
+    private var wakeTemplates: List<Array<FloatArray>> = emptyList()
+    private var wakeRequested = false
+    private var wakeCapture: WakeCapture? = null
+    private var cue: android.media.ToneGenerator? = null
     private var job: java.util.concurrent.Future<*>? = null
     private val overallTimeout = Runnable { end("Sessão encerrada por tempo limite") }
     private val listenTimeout = Runnable { end("Nenhum comando recebido. Inicie outra sessão.") }
@@ -104,6 +109,11 @@ class WearableService : Service() {
         WearableSession.active = true
         WearableSession.answer = ""
         preferBluetooth = intent.getBooleanExtra(PREFER_BT, false)
+        wakeRequested = intent.getBooleanExtra(WAKE, false)
+        if (wakeRequested) {
+            wakeTemplates = WakeProfile.load(this)
+            if (wakeTemplates.size != 3) { end("Cadastre a frase Ei, Link antes de iniciar"); return START_NOT_STICKY }
+        }
         maxTurns = WearablePolicy.validTurns(intent.getIntExtra(TURNS, if (intent.getBooleanExtra(MULTI, false)) 3 else 1))
         memory = ConversationBuffer(intent.getBooleanExtra(CONTEXT, false))
         sessionStart = SystemClock.elapsedRealtime()
@@ -129,12 +139,12 @@ class WearableService : Service() {
                 if (finished) return
                 if (route?.confirmed() == true) {
                     WearableSession.route = "Rota de comunicação Bluetooth selecionada"
-                    beginRecognition()
+                    beginFirstInput()
                 } else if (SystemClock.elapsedRealtime() >= routeUntil) end("Bluetooth não confirmou a rota")
                 else main.postDelayed({ awaitRoute() }, 200L)
             }
             awaitRoute()
-        } else beginRecognition()
+        } else beginFirstInput()
         return START_NOT_STICKY
     }
 
@@ -179,6 +189,29 @@ class WearableService : Service() {
         recognizer = null
         current?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
     }
+    private fun beginFirstInput() {
+        if (!wakeRequested) { beginRecognition(); return }
+        if (finished) return
+        publish("Microfone ativo · aguardando Ei, Link")
+        val capture = WakeCapture(main)
+        wakeCapture = capture
+        capture.start(minOf(60_000L, deadline - SystemClock.elapsedRealtime()), wakeTemplates) { match, message ->
+            if (finished || wakeCapture !== capture) return@start
+            wakeCapture = null
+            wakeTemplates = emptyList()
+            if (match == null) { end(message); return@start }
+            publish("Link ativado · aguarde o sinal")
+            cue = runCatching {
+                android.media.ToneGenerator(if (preferBluetooth) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC, 55)
+                    .apply { startTone(android.media.ToneGenerator.TONE_PROP_ACK, 160) }
+            }.getOrNull()
+            main.postDelayed({
+                cue?.release(); cue = null
+                if (!finished) beginRecognition()
+            }, 400L)
+        }
+    }
+
     private fun beginRecognition() {
         if (finished || SystemClock.elapsedRealtime() >= deadline) { end("Sessão encerrada por tempo limite"); return }
         if (preferBluetooth && route?.confirmed() != true) { end("Rota Bluetooth indisponível"); return }
@@ -290,6 +323,9 @@ class WearableService : Service() {
         if (thermalRegistered) runCatching { power.removeThermalStatusListener(thermalListener) }
         thermalRegistered = false
         memory.clear()
+        wakeCapture?.cancel(); wakeCapture = null
+        wakeTemplates = emptyList()
+        cue?.release(); cue = null
         updateMetrics()
         main.removeCallbacksAndMessages(null)
         releaseMic()

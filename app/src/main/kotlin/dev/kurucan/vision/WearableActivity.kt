@@ -28,6 +28,12 @@ class WearableActivity : ComponentActivity() {
     private lateinit var memory: android.widget.CheckBox
     private lateinit var metrics: TextView
     private lateinit var route: TextView
+    private lateinit var wake: android.widget.CheckBox
+    private lateinit var enroll: Button
+    private lateinit var erase: Button
+    private lateinit var profile: TextView
+    private var training: WakeCapture? = null
+    private val samples = mutableListOf<Array<FloatArray>>()
     private val tick = object : Runnable {
         override fun run() { renderState(); main.postDelayed(this, 350) }
     }
@@ -67,6 +73,15 @@ class WearableActivity : ComponentActivity() {
         metrics = label("Diagnóstico da sessão: aguardando", 14f)
         route = label("Rota de áudio: automática", 14f)
         layout.addView(bluetooth)
+        wake = android.widget.CheckBox(this).apply { text = "Aguardar Ei, Link antes do primeiro comando"; setTextColor(Color.WHITE) }
+        profile = label("Perfil de voz: não configurado", 14f)
+        enroll = Button(this).apply { text = "Cadastrar exemplo de Ei, Link"; setOnClickListener { recordExample() } }
+        erase = Button(this).apply { text = "Apagar perfil acústico"; setOnClickListener { training?.cancel(); training = null; samples.clear(); WakeProfile.clear(this@WearableActivity); renderState() } }
+        layout.addView(wake)
+        layout.addView(profile)
+        layout.addView(enroll)
+        layout.addView(erase)
+        layout.addView(label("Cadastre três exemplos em local silencioso, dizendo somente Ei, Link após tocar no botão. São salvas características acústicas privadas, não gravações. Detector experimental, não autentica sua identidade. Use a mesma rota de áudio no cadastro e no uso.", 13f))
         layout.addView(label("Modo de sessão", 14f))
         layout.addView(sessionMode)
         layout.addView(memory)
@@ -92,15 +107,36 @@ class WearableActivity : ComponentActivity() {
         layout.addView(label("O microfone desliga durante a resposta. Diga 'parar' para encerrar. Botão X ou L1 de um controle pode iniciar ou encerrar a sessão com este aplicativo visível.", 13f))
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(layout) })
     }
+    private fun recordExample() {
+        if (WearableSession.active || training != null) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)); return }
+        if (!hasWindowFocus()) return
+        profile.text = "Ouvindo · diga Ei, Link agora"
+        val capture = WakeCapture(main)
+        training = capture
+        capture.start(6000L, null) { feature, message ->
+            if (training !== capture) return@start
+            training = null
+            if (feature == null) { profile.text = message; return@start }
+            samples.add(feature)
+            if (samples.size == 3) {
+                val saved = WakeProfile.save(this, samples)
+                samples.clear()
+                profile.text = if (saved) "Perfil cadastrado" else "Exemplos inconsistentes. Cadastre novamente."
+            } else profile.text = "Exemplo ${samples.size}/3 cadastrado"
+        }
+    }
     private fun launchSession() {
-                if (WearableSession.active) return
+                if (WearableSession.active || training != null) return
+                if (wake.isChecked && WakeProfile.load(this).size != 3) { profile.text = "Cadastre três exemplos antes de iniciar"; return }
                 if (!allowed()) {
                     permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
                 } else if (hasWindowFocus()) {
                     runCatching { startForegroundService(Intent(this@WearableActivity, WearableService::class.java).setAction(WearableService.START)
                         .putExtra(WearableService.PREFER_BT, bluetooth.isChecked)
                         .putExtra(WearableService.TURNS, listOf(1, 3, 5)[sessionMode.selectedItemPosition.coerceIn(0, 2)])
-                        .putExtra(WearableService.CONTEXT, memory.isChecked)) }
+                        .putExtra(WearableService.CONTEXT, memory.isChecked)
+                        .putExtra(WearableService.WAKE, wake.isChecked)) }
                         .onFailure { state.text = "Não foi possível iniciar. Mantenha o aplicativo visível." }
                 }
     }
@@ -118,7 +154,17 @@ class WearableActivity : ComponentActivity() {
     private fun renderState() {
         if (WearableSession.status.isNotBlank()) state.text = WearableSession.status
         answer.text = WearableSession.answer
-        start.isEnabled = !WearableSession.active
+        val idle = !WearableSession.active && training == null
+        start.isEnabled = idle
+        wake.isEnabled = idle
+        enroll.isEnabled = idle
+        erase.isEnabled = idle
+        if (training == null) {
+            val saved = WakeProfile.load(this).size == 3
+            enroll.text = "Cadastrar exemplo ${samples.size + 1}/3"
+            if (saved && samples.isEmpty() && profile.text == "Perfil de voz: não configurado") profile.text = "Perfil de voz cadastrado"
+            if (!saved && samples.isEmpty() && profile.text == "Perfil de voz cadastrado") profile.text = "Perfil de voz: não configurado"
+        }
         bluetooth.isEnabled = !WearableSession.active
         sessionMode.isEnabled = !WearableSession.active
         memory.isEnabled = !WearableSession.active
@@ -126,5 +172,5 @@ class WearableActivity : ComponentActivity() {
         route.text = if (WearableSession.active) WearableSession.route else "Rota: " + if (bluetooth.isChecked) "Bluetooth solicitado ao iniciar" else "automática do Android"
     }
     override fun onStart() { super.onStart(); main.post(tick) }
-    override fun onStop() { main.removeCallbacks(tick); super.onStop() }
+    override fun onStop() { main.removeCallbacks(tick); training?.cancel(); training = null; super.onStop() }
 }
