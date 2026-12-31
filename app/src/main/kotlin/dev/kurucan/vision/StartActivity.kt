@@ -105,6 +105,9 @@ class StartActivity : ComponentActivity() {
             addView(toggle("Mouse relativo (opcional)", prefs.relativeMouse) { prefs.relativeMouse = it })
             addView(toggle("Dock do desktop espacial", prefs.desktopDock) { prefs.desktopDock = it })
             addView(toggle("Mostrar FPS no painel", prefs.showDiagnostics) { prefs.showDiagnostics = it })
+            addView(toggle("Perfil GPU S24 FE", prefs.s24Profile) { prefs.s24Profile = it })
+            addView(button("Aplicar configuração S24 FE", false) { prefs.applyS24Profile(); render() }, params(top = 8))
+            addView(label("60 Hz de referência, resolução adaptativa, mãos pausadas enquanto o mouse está conectado, mapeamento e gravação desativados ao aplicar. Calibração e layouts preservados.", 13f, 400, 0.8f))
             addView(toggle("Selecionar pelo olhar", prefs.dwell) { prefs.dwell = it })
             addView(toggle("Rastrear mãos (câmera traseira livre)", prefs.hands) {
                 if (it && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)

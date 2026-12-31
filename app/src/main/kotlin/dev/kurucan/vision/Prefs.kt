@@ -19,14 +19,19 @@ class Prefs(context: Context) {
     var relativeMouse by bool("relativeMouse", false)
     var hands by bool("hands", false)
     /** Scan the room on entry so windows stay fixed in the room. */
-    var room by bool("room", true)
+    var room by bool("room", !(android.os.Build.MANUFACTURER.equals("samsung",true) && android.os.Build.MODEL.startsWith("SM-S721",true)))
     /** On: the pointer follows the hand. Off: the gazed point is selected and the hand only clicks. */
     var handPointer by bool("handPointer", true)
     private var worldId by int("environment", 0, 0..5)
     var environment: Int
         get() = WorldCatalog.normalize(worldId)
         set(value) { worldId = WorldCatalog.normalize(value) }
+    val isS24Fe = android.os.Build.MANUFACTURER.equals("samsung",true) && android.os.Build.MODEL.startsWith("SM-S721",true)
+    var s24Profile by bool("s24Profile", isS24Fe)
     var renderMode by int("renderMode", 0, 0..2)
+    fun applyS24Profile() {
+        s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true
+    }
     var showDiagnostics by bool("showDiagnostics", false)
     fun workspace(slot: Int): List<WindowPlacement> = WorkspaceCodec.decode(store.getString("workspace_" + slot.coerceIn(0, 1), null))
     fun saveWorkspace(slot: Int, entries: List<WindowPlacement>) {

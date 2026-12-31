@@ -619,7 +619,7 @@ class Scene(
             launcherChip("Salvar", 0.23f, y - 0.035f, 0.30f, false) { saveWorkspace(slot) }
             launcherChip("Restaurar", 0.60f, y - 0.035f, 0.34f, entries.isNotEmpty()) { restoreWorkspace(slot) }
         }
-        label(home, "Desempenho", -0.68f, -0.23f, 0.041f, 600, align = -1f)
+        label(home, if (prefs.s24Profile) "Desempenho · S24 FE" else "Desempenho", -0.68f, -0.23f, 0.041f, 600, align = -1f)
         val mode = prefs.renderMode
         for ((i, name) in listOf("Auto", "Nitidez", "Economia").withIndex()) {
             launcherChip(name, -0.48f + 0.48f*i, -0.35f, 0.40f, i == mode) { prefs.renderMode = i; buildHome() }

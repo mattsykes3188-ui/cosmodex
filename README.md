@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Perfil Galaxy S24 FE (RC8)
+
+Detectado automaticamente em modelos Samsung SM-S721. Em Controle e interação, use **Aplicar configuração S24 FE** para configurar Auto, diagnóstico, desligar mapeamento ARCore e gravação. Não modifica IPD, lentes, layouts ou a preferência de mãos. O perfil pode ser desativado. Com mouse conectado, processamento de mãos é suspenso e volta quando desconectado, se habilitado. A câmera de passthrough continua disponível. Renderização visa 60 Hz; escala Auto 70–100%, Nitidez 70–115%, Economia 70–85%, com limites térmicos. São metas e parâmetros, não medições físicas. O DeX mantém seu display 1920×1080. 
+
 ## Redimensionar janelas
 
 Arraste o botão azul com setas diagonais no canto inferior direito. O canto superior esquerdo fica fixo; janelas comuns mudam largura e altura, e o monitor DeX mantém a proporção 16:9 sem alterar a resolução interna. Arraste a barra superior para mover a tela. A janela não recebe cliques de aplicativos durante o redimensionamento.

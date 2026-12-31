@@ -49,6 +49,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var motion = 0f
     private val renderPolicy = RenderPolicy()
     private var activeRenderScale = 1.2f
+    private var eyesDirty = true
+    private var uploadedCameraSerial = -1L
+    @Volatile private var mouseAttached = false
     private var statFrames = 0
     private var statWorst = 0f
     private var statSince = 0L
@@ -430,6 +433,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         // onSurfaceCreated calls this again once the scene is ready.
         if (roomPending || !started || scene == null) return
         val allowed = level < ThermalGuard.Level.HOT && cameraAllowed()
+        camera.economical = prefs.s24Profile
+        val suspendHands = prefs.s24Profile && mouseAttached
+        if (suspendHands && !camera.handsSuspended) camera.handsStopped()
+        camera.handsSuspended = suspendHands
         if (roomOpened) {
             if (!allowed) {
                 if (prefs.environment == Environment.CAMERA) post { it.cameraUnavailable("Câmera indisponível. Retorno à praia.") }
@@ -444,7 +451,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             }
             camera.configure(passthrough = false, hands = false)
             if (room.active || room.resume()) {
-                if (!prefs.hands) camera.handsStopped()
+                if (!prefs.hands || suspendHands) camera.handsStopped()
                 if (scanWanted) {
                     scanWanted = false
                     post { it.startScan() }
@@ -458,7 +465,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             post { it.toast("No camera permission. You can grant it on the start screen") }
         if (!allowed && passthrough) post { it.cameraUnavailable("Câmera indisponível. Retorno à praia.") }
         else post { it.environment.select(prefs.environment) }
-        camera.configure(allowed && passthrough, allowed && prefs.hands)
+        camera.configure(allowed && passthrough, allowed && prefs.hands && !suspendHands)
     }
 
     private val pinchSink = object : PinchDetector.Sink {
@@ -625,7 +632,13 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private fun mouseConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
         InputDevice.getDevice(id)?.let { d -> !d.isVirtual && (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)) } == true
     }
-    private fun reportMousePresence() { val connected = mouseConnected(); post { it.mousePresence(connected) } }
+    private fun reportMousePresence() {
+        val connected = mouseConnected()
+        val changed = mouseAttached != connected
+        mouseAttached = connected
+        post { it.mousePresence(connected) }
+        if (changed && started && prefs.s24Profile) applyCamera()
+    }
     private val mouseDevices = object : android.hardware.input.InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = reportMousePresence()
         override fun onInputDeviceChanged(deviceId: Int) = reportMousePresence()
@@ -651,6 +664,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private fun handleMouse(e: MotionEvent, captured: Boolean): Boolean {
         if (!started) return true
         mouseDevice = e.deviceId
+        if (!mouseAttached) { mouseAttached = true; if (prefs.s24Profile) applyCamera() }
         val action = e.actionMasked
         if (action == MotionEvent.ACTION_CANCEL) { post { it.cancelMouseButtons() }; return true }
         if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_HOVER_ENTER) return true
@@ -789,6 +803,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val dt = raw.coerceIn(0.001f, 0.05f)
         lastFrame = now
         val mode = prefs.renderMode
+        renderPolicy.tune(prefs.s24Profile)
         renderPolicy.constrain(mode, level.ordinal)
         if (statSince == 0L || raw > 1f) { statSince = now; statFrames = 0; statWorst = 0f }
         statFrames++
@@ -805,10 +820,15 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }
         if (activeRenderScale != renderPolicy.scale) {
             activeRenderScale = renderPolicy.scale
-            lensDirty = true
+            eyesDirty = true
         }
 
-        if (!room.active && prefs.environment == Environment.CAMERA) synchronized(camera.lock) { camera.frame?.let(s.environment::uploadCamera) }
+        if (!room.active && prefs.environment == Environment.CAMERA && uploadedCameraSerial != camera.frameSerial) {
+            synchronized(camera.lock) {
+                camera.frame?.let(s.environment::uploadCamera)
+                uploadedCameraSerial = camera.frameSerial
+            }
+        }
         if (stereo || room.active) head.read(headM, rotation)
         motion = max(head.turnRate, motion - dt * 2.5f)
         if (room.active && room.stalledFor > STALL_MS) recoverRoom(s)
@@ -817,7 +837,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             // Hand tracking doesn't depend on positional tracking: it runs on every new camera frame even when tracking is lost.
             if (room.newFrame) {
                 // Lens intrinsics arrive with the first tracked pose; until then hand position can't be computed.
-                if (prefs.hands && room.lens[0] > 0f) {
+                if (prefs.hands && !camera.handsSuspended && room.lens[0] > 0f) {
                     val flip = rotation == Surface.ROTATION_270
                     // If the previous frame's hand image is ready, hand it to the worker; start reading the next one without waiting.
                     var taken = false
@@ -895,6 +915,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     private fun drawStereo(s: Scene) {
         if (lensDirty) rebuildLens()
+        if (eyesDirty) resizeEyes()
         val target = eyes ?: return
         val half = prefs.ipdMm / 2000f
         target.bind()
@@ -1032,6 +1053,12 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (lensMesh != 0) glDeleteBuffers(1, intArrayOf(lensMesh), 0)
         lensMesh = Gl.buffer(data)
 
+        eyesDirty = true
+    }
+
+    private fun resizeEyes() {
+        eyesDirty = false
+        val metrics = resources.displayMetrics
         // At the center, 1 = the screen's native resolution.
         val quality = activeRenderScale
         val density = prefs.lensMm / 1000f * metrics.xdpi / 0.0254f * quality
