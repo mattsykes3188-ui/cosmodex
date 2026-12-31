@@ -35,6 +35,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         private set
     var size = if (desktop) 0.72f else 1f
     val density get() = if (desktop) DesktopProfile.DPI else DPI
+    var monitorSlot = 0
     var movedByUser = false
     var minimized = false
     /** Distance when placed (meters). */

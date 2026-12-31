@@ -62,6 +62,8 @@ class Scene(
     private val status = Panel(pitch = 19.5f, dist = 2f)
     private val dock = Panel(pitch = -31f, dist = 1.65f)
     private val options = Panel(dist = 1.5f)
+    private val keyOwners = KeyOwners<AppWindow>()
+    private val consumedShortcuts = mutableSetOf<Pair<Int,Int>>()
     private val heatHud = Panel(dist = 1.65f)
     private var heatSignature = ""
     private var optionYaw = 0f
@@ -337,14 +339,13 @@ class Scene(
             dock.add(Element(px, 0.027f, 0.118f, 0.118f, Shaders.IMAGE).apply {
                 radius = 0.033f; tex = app.backTex; front = app.frontTex; z = 0.006f
             })
+            if(win!=null) label(dock,win.monitorSlot.toString(),px+.056f,.087f,.029f,700).z=.012f
             if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
                 radius = 0.0055f; color = if (win.minimized) floatArrayOf(0.6f, 0.65f, 0.72f, 0.65f) else floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
             })
             else label(dock, app.label, px, -0.078f, 0.029f, 500, 5f).z = 0.008f
         }
-        button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) {
-            setHome(true); setLauncherFilter(LauncherModel.Filter.RUNNING)
-        }
+        button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) { showMonitorManager() }
         label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
         button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = dockQuick) { dockQuick = !dockQuick; dockDirty = true }
         label(dock, "Atalhos", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
@@ -581,10 +582,8 @@ class Scene(
         if (cinema != null) return
         val visible = windows.filterNot { it.minimized || it.closed }
         if (visible.isEmpty()) return
-        val ordered = if (visible.size == 3 && focused in visible) {
-            val side = visible.filter { it !== focused }
-            listOf(side[0],focused!!,side[1])
-        } else visible
+        // Monitor identity and order remain stable when keyboard focus changes.
+        val ordered = visible.sortedBy { it.monitorSlot }
         val d = 2.2f
         val placements = ArcLayout.compute(ordered.map { maxOf(it.width + .16f,.88f) },d,(d/2f).pow(.85f))
         ordered.forEachIndexed { i,w ->
@@ -616,6 +615,7 @@ class Scene(
         options.yaw=headYaw+angle(optionYaw-headYaw).coerceIn(-18f,18f)
         options.pitch=(headPitch+(optionPitch-headPitch).coerceIn(-12f,12f)).coerceIn(-65f,65f)
         options.targetYaw=options.yaw; options.targetPitch=options.pitch
+        releaseKeyboard()
         options.visible=true; options.alpha=1f
         if (chat) buildChatOptions() else buildOptions()
         options.update(1f,eye)
@@ -641,6 +641,7 @@ class Scene(
     private fun buildOptions() {
         optionRows("MINERVA · Opções",listOf(
             "Trazer janela para cá" to { buildBringOptions() },
+            "Gerenciar monitores" to { buildMonitorManager() },
             (if (arcMode) "Separar janelas" else "Unir em arco") to {
                 dismissOptions(); exitCinema(true)
                 if (windows.isEmpty()) toast("Abra pelo menos uma janela")
@@ -730,7 +731,8 @@ class Scene(
         canvas.drawLine(32f,43f,32f,52f,paint); canvas.drawLine(21f,52f,43f,52f,paint)
         val entry = AppEntry("Desktop experimental", DesktopProfile.COMPONENT, true, back, front)
         val w = AppWindow(entry, true, shell, desktop = true)
-        windows.add(w); focused = w
+        w.monitorSlot=MonitorSlots.next(windows.map { it.monitorSlot })
+        windows.add(w); focus(w)
         buildWindow(w); arrange(); w.panel.settle()
         setHome(false); host.openWindow(w)
         toast("Tentando iniciar o desktop do sistema")
@@ -1022,8 +1024,9 @@ class Scene(
             app.frontTex = Gl.texture(app.front)
         }
         val window = AppWindow(app, app.landscape || chatWeb, shell, chatWeb = chatWeb)
+        window.monitorSlot=MonitorSlots.next(windows.map { it.monitorSlot })
         windows.add(window)
-        focused = window
+        focus(window)
         if (saved == null) { buildWindow(window); arrange() } else applyPlacement(window, saved, anchor)
         window.panel.settle()
         setHome(false)
@@ -1039,7 +1042,10 @@ class Scene(
 
     /** The newest goes in the middle, the others on either side; windows moved by the user are left alone. */
     private fun arrange() {
-        if (arcMode) { layoutArc(); return }
+        if (arcMode) {
+            if (focused !in windows || focused?.minimized==true) focused=windows.lastOrNull { !it.minimized }
+            layoutArc(); dockDirty=true; return
+        }
         val center = home.yaw
         fun yawOf(w: AppWindow) = deg(atan2(-(w.panel.targetPos[0] - eye[0]), -(w.panel.targetPos[2] - eye[2])))
         val visible = windows.filterNot { it.minimized }
@@ -1078,7 +1084,7 @@ class Scene(
             radius = 0.046f; color = floatArrayOf(0.035f, 0.075f, 0.12f, 0.70f)
             grab = true
         })
-        label(p, win.app.label, -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
+        label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
         button(p, Glyph.MINUS, toolbarW / 2 - 0.19f, top, 0.10f, glass = true) { minimizeWindow(win) }
         button(p, Glyph.CLOSE, toolbarW / 2 - 0.065f, top, 0.10f, glass = true) { close(win) }
         val y = -h / 2 - 0.10f
@@ -1151,7 +1157,7 @@ class Scene(
             if (win.movedByUser) 1f else 0f,
         )
         cinema = win
-        focused = win
+        focus(win)
         dockDirty = true
         place(win, deg(atan2(headNow[8], headNow[10])), 3f, 4.5f)
         // Make it span ~70 degrees (relative to the wall distance if snapped).
@@ -1309,6 +1315,7 @@ class Scene(
 
     private fun minimizeWindow(win: AppWindow) {
         if (win.closed || win.minimized) return
+        releaseKeyboard(win)
         if (cinema === win) exitCinema(true)
         win.minimized = true
         if (arcMode) layoutArc()
@@ -1333,6 +1340,7 @@ class Scene(
 
     fun close(win: AppWindow) {
         if (win !in windows) return
+        releaseKeyboard(win)
         if (pressed?.panel === win.panel) cancelPress()
         if (hoverWindow === win) { win.mouseHoverExit(); hoverWindow = null }
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
@@ -1371,6 +1379,7 @@ class Scene(
         dismissOptions()
         homeVisible = visible || windows.isEmpty()
         if (homeVisible) {
+            releaseKeyboard()
             dockQuick = false
             dockDirty = true
             exitCinema(true)
@@ -1399,12 +1408,83 @@ class Scene(
         if (windows.isNotEmpty()) setHome(!homeVisible)
     }
 
-    /** Bluetooth keyboard keys go to the focused app. */
-    fun onKey(action: Int, code: Int, meta: Int): Boolean {
-        val win = focused ?: return false
-        if (homeVisible || win.minimized) return false
-        shell.call { it.key(win.displayId, action, code, meta) }
+    fun releaseKeyboard(target:AppWindow?=null) {
+        keyOwners.release(target) { w,code ->
+            if(!w.closed && w.displayId>=0) shell.call { it.key(w.displayId,KeyEvent.ACTION_UP,code,0) }
+        }
+        if(target==null) consumedShortcuts.clear()
+    }
+
+    /** Keep app typing isolated from the shell shortcuts and route up to the original display. */
+    fun onKey(action:Int,code:Int,meta:Int,device:Int=0,repeat:Int=0):Boolean {
+        val id=device to code
+        if(action==KeyEvent.ACTION_UP) {
+            if(consumedShortcuts.remove(id)) return true
+            val win=keyOwners.up(device,code) ?: return false
+            if(!win.closed && win.displayId>=0) shell.call { it.key(win.displayId,action,code,meta) }
+            return true
+        }
+        if(action!=KeyEvent.ACTION_DOWN) return false
+        if(id in consumedShortcuts) return true
+        val command = meta and KeyEvent.META_CTRL_ON != 0 && meta and KeyEvent.META_ALT_ON != 0
+        if(command && repeat==0 && !scanning) {
+            val handled = when(code) {
+                KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
+                    selectMonitor(code-KeyEvent.KEYCODE_1+1); true
+                }
+                KeyEvent.KEYCODE_M -> { showMonitorManager(); true }
+                KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
+                KeyEvent.KEYCODE_G -> { gather(); true }
+                KeyEvent.KEYCODE_H -> { setHome(!homeVisible); true }
+                KeyEvent.KEYCODE_F -> { focused?.takeIf { !it.minimized }?.let { setHome(false); toggleCinema(it) }; true }
+                else -> false
+            }
+            if(handled) { consumedShortcuts.add(id); return true }
+        }
+        val target=focused?.takeIf { !homeVisible && !options.visible && !it.minimized && it.launchReady && it.displayId>=0 && !it.closed }
+        val win=keyOwners.down(device,code,repeat,target) ?: return false
+        if(!win.closed && win.displayId>=0) shell.call { it.key(win.displayId,action,code,meta) }
         return true
+    }
+
+    private fun selectMonitor(slot:Int) {
+        val w=windows.firstOrNull { it.monitorSlot==slot && !it.closed }
+        if(w==null) { toast("Monitor "+slot+" livre"); return }
+        restoreWindow(w)
+    }
+
+    private fun toggleArcFromHead() {
+        dismissOptions(); exitCinema(true)
+        if(windows.none { !it.minimized && !it.closed }) { toast("Abra uma janela primeiro"); return }
+        if(arcMode) { arcMode=false; windows.forEach { it.movedByUser=false }; arrange() }
+        else {
+            arcMode=true
+            arcYaw=deg(atan2(headNow[8],headNow[10]))
+            arcPitch=deg(asin((-headNow[9]).coerceIn(-1f,1f))).coerceIn(-30f,30f)
+            layoutArc()
+        }
+        setHome(false)
+    }
+
+    private fun showMonitorManager() {
+        if(scanning) return
+        openOptions()
+        buildMonitorManager()
+    }
+
+    private fun buildMonitorManager() {
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        for(slot in 1..MAX_WINDOWS) {
+            val w=windows.firstOrNull { it.monitorSlot==slot && !it.closed }
+            if(w!=null) {
+                val state=if(w.minimized) " · min." else if(w===focused) " · ativo" else ""
+                rows.add(("$slot  "+w.app.label.take(17)+state) to { selectMonitor(slot) })
+            } else rows.add(("$slot  · livre") to { dismissOptions(); setHome(true) })
+        }
+        rows.add((if(arcMode) "Separar monitores" else "Unir em arco") to { toggleArcFromHead() })
+        rows.add("ChatGPT · abrir" to { buildChatOptions() })
+        rows.add("Voltar" to { buildOptions() })
+        optionRows("MONITORES · Ctrl+Alt+1–3",rows)
     }
 
     fun onScroll(h: Float, v: Float) {
@@ -1758,7 +1838,7 @@ class Scene(
     }
 
     private fun focus(win: AppWindow) {
-        if (focused !== win) { focused = win; dockDirty = true }
+        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true }
     }
 
     private fun positionResized(w: AppWindow, width:Float, height:Float) {
@@ -2012,6 +2092,10 @@ class Scene(
         for (w in windows) {
             w.panel.visible = !w.minimized && !homeVisible && !scanning && (cinema == null || cinema === w)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
+            w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.GLASS }?.color?.let { c ->
+                val active=w===focused && !homeVisible && !w.minimized
+                c[0]=if(active) .08f else .035f; c[1]=if(active) .29f else .075f; c[2]=if(active) .43f else .12f
+            }
             w.updateTexture()
             w.panel.elements.firstOrNull { it.window != null }?.let {
                 it.alpha += ((if (w.hasFrame && w.hadContent) 1f else 0f) - it.alpha) * ease

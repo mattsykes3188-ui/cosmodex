@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Gerenciador de monitores RC12
+
+Dock > Janelas ou menu contextual > Gerenciar monitores mostra os três slots numerados, incluindo minimizados. O foco fica destacado na barra superior e no dock. Ctrl+Alt+1/2/3 seleciona monitor, Ctrl+Alt+M abre gerenciador, Ctrl+Alt+A alterna arco, Ctrl+Alt+G reúne, Ctrl+Alt+H abre/fecha launcher e Ctrl+Alt+F alterna cinema. Cliques e teclas entram na mesma fila por frame; tecla solta volta ao display original e teclas presas são liberadas ao perder foco. O arco preserva ordem dos slots ao alternar foco. Sem aumentar o limite de três displays.
+
 ## Mouse responsivo RC11
 
 Eventos do mouse são processados no mesmo frame da pose e geometria das janelas. Movimentos absolutos sem botões são agrupados, preservando o primeiro e último ponto de cada sequência; arrastes, scroll e bordas de botões mantêm sua ordem. Fila limitada a 256 eventos: em sobrecarga extrema cancela o gesto, sem inventar cliques. Perda de foco ou dispositivo limpa eventos pendentes. Controles não encolhem ao clicar com mouse. O objetivo é reduzir atrasos e evitar cliques com geometria de outro frame; desempenho físico ainda não medido.

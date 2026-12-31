@@ -1,16 +1,20 @@
 package dev.kurucan.vision
 
-/** UI-thread producer, GL-frame consumer. Button edges and drag samples stay ordered. */
+data class KeyboardPacket(val device:Int,val action:Int,val code:Int,val meta:Int,val repeat:Int)
+
+/** UI-thread producer, GL-frame consumer. Keyboard and mouse edges share one order. */
 data class MousePacket(
     val x:Float, val y:Float, val relative:Boolean, val move:Boolean,
     val buttons:Int, val width:Int, val height:Int, val stereo:Boolean,
     val scrollH:Float=0f, val scrollV:Float=0f, val cancel:Boolean=false,
+    val key:KeyboardPacket?=null,
 ) {
     val idleHover get() = move && !relative && buttons==0 && scrollH==0f && scrollV==0f && !cancel
     fun compatible(other:MousePacket) = idleHover && other.idleHover &&
         width==other.width && height==other.height && stereo==other.stereo
     companion object {
         fun cancellation() = MousePacket(0f,0f,false,false,0,1,1,false,cancel=true)
+        fun keyboard(k:KeyboardPacket) = MousePacket(0f,0f,false,false,0,1,1,false,key=k)
     }
 }
 
@@ -22,7 +26,7 @@ class MouseFrameQueue(private val capacity:Int=256) {
 
     @Synchronized fun offer(p:MousePacket) {
         if(p.cancel) { reset(); return }
-        if(suppressUntilUp) {
+        if(suppressUntilUp && p.key==null) {
             if(p.buttons==0) suppressUntilUp=false
             return
         }
@@ -34,7 +38,7 @@ class MouseFrameQueue(private val capacity:Int=256) {
         } else hoverRun=if(p.idleHover) 1 else 0
         if(queue.size>=capacity) {
             queue.clear(); queue.addLast(MousePacket.cancellation())
-            hoverRun=0; suppressUntilUp=p.buttons!=0
+            hoverRun=0; suppressUntilUp=suppressUntilUp || p.buttons!=0
             return
         }
         queue.addLast(p)
