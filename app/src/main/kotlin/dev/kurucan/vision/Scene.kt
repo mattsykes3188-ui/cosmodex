@@ -62,6 +62,10 @@ class Scene(
     private val status = Panel(pitch = 19.5f, dist = 2f)
     private val dock = Panel(pitch = -25f, dist = 1.65f)
     private val options = Panel(dist = 1.5f)
+    private var centerOpen=false
+    private var centerRefreshAt=-1L
+    private data class CenterReading(val element:Element,val em:Float,val value:()->String,var previous:String="")
+    private val centerReadings=mutableListOf<CenterReading>()
     private var optionsPage=0
     private var optionsTitle=""
     private var optionsRows:List<Pair<String,()->Unit>> = emptyList()
@@ -364,8 +368,8 @@ class Scene(
         label(dock, if(focusMode) "Voltar" else "Foco",x(total-3),-.075f,.032f,600).z=.008f
         button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) { showMonitorManager() }
         label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
-        button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = dockQuick) { dockQuick = !dockQuick; dockDirty = true }
-        label(dock, "Atalhos", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
+        button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = centerOpen) { toggleControlCenter() }
+        label(dock, "Central", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
         if (dockQuick) {
             val actions = listOf(
                 Triple(Glyph.ARRANGE, "Reunir") { gather() },
@@ -633,6 +637,7 @@ class Scene(
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
         optionsRows=emptyList(); optionsPage=0
+        centerOpen=false; centerReadings.clear()
     }
 
     private fun unlinkArc() {
@@ -686,6 +691,7 @@ class Scene(
     }
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>) {
+        centerOpen=false; centerReadings.clear()
         optionsTitle=title; optionsRows=rows; optionsPage=0
         renderOptions()
     }
@@ -728,6 +734,7 @@ class Scene(
 
     private fun buildOptions() {
         optionRows("MINERVA · Opções",listOf(
+            "Central de controle" to { buildControlCenter() },
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
             (if(focusMode) "Mostrar todas as telas" else "Concentrar no monitor") to { toggleFocusMode() },
@@ -1621,6 +1628,7 @@ class Scene(
                 }
                 KeyEvent.KEYCODE_M -> { showMonitorManager(); true }
                 KeyEvent.KEYCODE_D -> { toggleFocusMode(); true }
+                KeyEvent.KEYCODE_C -> { toggleControlCenter(); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
                 KeyEvent.KEYCODE_G -> { gather(); true }
                 KeyEvent.KEYCODE_H -> { setHome(!homeVisible); true }
@@ -1682,6 +1690,93 @@ class Scene(
         setHome(false)
     }
 
+    private fun toggleControlCenter() {
+        if(scanning) return
+        if(centerOpen && options.visible) { dismissOptions(); return }
+        cancelPress()
+        openOptions()
+        buildControlCenter()
+    }
+
+    /** Dynamic values replace only noninteractive text textures, never the controls being pressed. */
+    private fun centerReading(x:Float,y:Float,em:Float,value:()->String) {
+        val current=value()
+        val element=label(options,current,x,y,em,650,18f)
+        element.z=.012f
+        centerReadings.add(CenterReading(element,em,value,current))
+    }
+
+    private fun refreshControlCenter(now:Long) {
+        if(!centerOpen || !options.visible) return
+        if(centerRefreshAt>=0 && now-centerRefreshAt<1000L) return
+        centerRefreshAt=now
+        for(reading in centerReadings) {
+            val current=reading.value()
+            if(current==reading.previous) continue
+            reading.previous=current
+            val t=text.text(current,650,18f)
+            val h=reading.em*t.height/TextPainter.PX
+            reading.element.tex=t.id; reading.element.h=h
+            reading.element.w=h*t.width/t.height
+        }
+    }
+
+    private fun buildControlCenter() {
+        centerOpen=true
+        centerReadings.clear(); centerRefreshAt=-1L
+        optionsRows=emptyList(); optionsPage=0
+        options.rebuild {
+            options.add(Element(0f,0f,1.32f,1.02f,Shaders.SOLID).apply {
+                radius=.06f; color=SpatialStyle.surface(); blocks=true
+            })
+            label(options,"MINERVA / SISTEMA",-.59f,.445f,.024f,700,22f,align=-1f,alpha=.75f)
+            label(options,"Central de controle",-.59f,.387f,.047f,650,22f,align=-1f)
+            button(options,Glyph.CLOSE,.56f,.40f,.10f) { dismissOptions() }
+            fun tile(x:Float,y:Float,title:String,value:()->String) {
+                options.add(Element(x,y,.39f,.14f,Shaders.SOLID).apply {
+                    radius=.024f; color=SpatialStyle.control()
+                })
+                label(options,title,x,y+.042f,.025f,500,16f,alpha=.8f).z=.01f
+                centerReading(x,y-.019f,.032f,value)
+            }
+            tile(-.42f,.24f,"Temp. bateria") { thermal.temperatureLabel }
+            tile(0f,.24f,"Bateria") { ControlCenterModel.battery(thermal.batteryPercent) }
+            tile(.42f,.24f,"Térmico") { ControlCenterModel.thermal(thermal.level.ordinal) }
+            tile(-.42f,.075f,"RAM livre / total") { ControlCenterModel.memory(deviceMemory) }
+            tile(0f,.075f,"Compositor") { performanceText.substringBefore(" ·") }
+            tile(.42f,.075f,"Shizuku") { if(shell.service!=null) "Conectado" else "Desconectado" }
+            fun action(x:Float,y:Float,name:String,selected:Boolean=false,run:()->Unit) {
+                options.add(Element(x,y,.39f,.085f,Shaders.SOLID).apply {
+                    radius=.022f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick=run
+                })
+                label(options,name,x,y,.030f,600,15f).z=.01f
+            }
+            action(-.42f,-.065f,ControlCenterModel.renderMode(prefs.renderMode),true) {
+                prefs.renderMode=ControlCenterModel.nextMode(prefs.renderMode); buildControlCenter()
+            }
+            action(0f,-.065f,if(prefs.adaptiveMonitors) "Economia: ON" else "Economia: OFF",prefs.adaptiveMonitors) {
+                prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildControlCenter()
+            }
+            action(.42f,-.065f,if(prefs.magneticWindows) "Encaixe: ON" else "Encaixe: OFF",prefs.magneticWindows) {
+                prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildControlCenter()
+            }
+            action(-.42f,-.165f,if(focusMode) "Sair do foco" else "Modo foco",focusMode) { toggleFocusMode() }
+            action(0f,-.165f,if(arcMode) "Desagrupar" else "Agrupar",arcMode) { toggleArcFromHead() }
+            action(.42f,-.165f,"Espaços") { dismissOptions(); setHome(true); show(Tab.WORKSPACE) }
+            action(-.42f,-.265f,"Vol −") { host.volume(-1); buildControlCenter() }
+            action(0f,-.265f,host.volume(0)) { buildControlCenter() }
+            action(.42f,-.265f,"Vol +") { host.volume(1); buildControlCenter() }
+            action(-.42f,-.365f,"Janelas") { buildMonitorManager() }
+            action(0f,-.365f,"Lentes") { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
+            action(.42f,-.365f,"Centralizar") { dismissOptions(); host.recenter() }
+            centerReading(0f,-.456f,.025f) {
+                val mouseState=if(mousePresent || mouse.active) "Mouse ativo" else "Sem mouse"
+                val n=windows.count { !it.closed }
+                "$mouseState · $n/3 telas"
+            }
+        }
+    }
+
     private fun showMonitorManager() {
         if(scanning) return
         openOptions()
@@ -1729,6 +1824,7 @@ class Scene(
         val target = hit ?: return
         val win = target.element?.window
         if(options.visible) {
+            if(centerOpen) return
             if(target.panel===options && v!=0f) {
                 val next=(optionsPage+if(v<0) 1 else -1).coerceIn(0,SpatialStyle.pages(optionsRows.size)-1)
                 if(next!=optionsPage) { optionsPage=next; renderOptions() }
@@ -2424,7 +2520,7 @@ class Scene(
         }
         updateRecoveryPanel(now, ease)
         updateHeatHud(ease)
-        if (options.visible) options.update(1f,eye)
+        if (options.visible) { refreshControlCenter(now); options.update(1f,eye) }
         if (tab == Tab.APPS) layoutPages()
 
         hit = pick()

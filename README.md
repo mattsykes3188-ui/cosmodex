@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Central de controle RC20
+
+Dock > Central, menu contextual > Central de controle ou Ctrl+Alt+C abre o painel sem fechar apps. Leituras atualizadas a cada segundo: temperatura da bateria, carga, estado térmico Android, RAM disponível/total, FPS do compositor e conexão do serviço Shizuku; rodapé indica mouse ativo e número de telas. Dados desconhecidos não são tratados como medições reais. Alterne Auto/Nitidez/Economia, orçamento adaptativo e encaixe, foco, grupo, volume e acesse espaços, janelas e lentes. Ações de organização podem fechar o painel. As leituras mudam apenas as texturas de texto, sem recriar áreas de clique. Nenhuma alteração de Wi-Fi, Bluetooth ou notificações Android. Proteções térmicas mantidas; modo Nitidez continua subordinado ao limite térmico.
+
 ## Focus Mode RC19
 
 Dock > Foco, menu contextual > Concentrar no monitor ou Ctrl+Alt+D isola a tela selecionada sem alterar sua posição, tamanho, grupo ou minimizar as outras. O dock permanece acessível mesmo se desativado nas preferências; selecione outro monitor pelo dock ou Ctrl+Alt+1/2/3. Voltar no dock, o mesmo atalho ou Back/Home físico retorna à visão completa. O ambiente virtual escurece suavemente; câmera real não escurece por causa do foco. O modo cinema continua independente. Telas ocultas seguem a política adaptativa RC13 e continuam conectadas. O HUD térmico permanece. Ações explícitas de organização (reunir, trazer, arco, restaurar layout ou cinema) encerram o foco. Não altera notificações Android nem garante que apps continuem tarefas em segundo plano. Foco é temporário, não gravado no workspace.
