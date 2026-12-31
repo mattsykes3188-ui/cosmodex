@@ -551,6 +551,21 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }.onFailure { post { it.toast("Couldn't open the app") } }
     }
 
+    private var lastHandRetry = 0L
+    override fun retryHands() {
+        runOnUiThread {
+            val now = SystemClock.uptimeMillis()
+            if (!started || now - lastHandRetry < 2000L) return@runOnUiThread
+            if (level >= ThermalGuard.Level.HOT || !cameraAllowed()) {
+                post { it.toast("Câmera indisponível: temperatura ou permissão. Continue pelo olhar.") }
+                return@runOnUiThread
+            }
+            lastHandRetry = now
+            camera.retryHands()
+            applyCamera()
+        }
+    }
+
     override fun settingsChanged() {
         stereo = prefs.stereo
         lensDirty = true

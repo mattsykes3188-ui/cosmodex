@@ -34,6 +34,7 @@ class Scene(
         fun closeWindow(window: AppWindow)
         fun launchOnPhone(component: String)
         fun settingsChanged()
+        fun retryHands()
         fun recenter()
         fun rescan()
         /** Retries if the shell service hasn't started. */
@@ -64,6 +65,11 @@ class Scene(
     private val scan = Panel(pitch = -11f, dist = 1.6f)
     /** Small menu that opens above the hand when the palm faces the user. */
     private val wrist = Panel(dist = 1.2f)
+    private val recoveryPanel = Panel(pitch = -22f, dist = 1.45f)
+    private val recovery = HandRecovery()
+    private var recoverySignature = ""
+    private var recoveryAnchorPitch = 0f
+    private var recoveryShown = false
     private var wristUntil = 0L
     private var palmSince = 0L
     /** Window in cinema mode and its previous placement (position, yaw, pitch, scale, distance, moved by user). */
@@ -691,7 +697,12 @@ class Scene(
         stepper("Volume", host.volume(0)) { host.volume(it) }
         stepper("Distância IPD", "${prefs.ipdMm} mm") { prefs.ipdMm += it }
         stepper("Campo de visão", "${100 * 42 / prefs.lensMm}%") { prefs.lensMm -= it * 2 }
-        stepper("Correção da lente", "${prefs.distortion}%") { prefs.distortion += it * 10 }
+        val testY = rowY()
+        home.add(Element(0f, testY, 1.16f, 0.10f, Shaders.SOLID).apply {
+            radius = 0.045f; color = floatArrayOf(0.45f, 0.29f, 0.11f, 0.78f)
+            onClick = { simulateHandLoss() }
+        })
+        label(home, "Simular perda da mão (15 s)", 0f, testY, 0.038f, 650).z = 0.008f
         val y = rowY()
         home.add(Element(if (room.active) -0.3f else 0f, y, 0.5f, 0.1f, Shaders.SOLID).apply {
             radius = 0.05f
@@ -718,7 +729,7 @@ class Scene(
 
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-        val hand = if (mouse.active) "   ·   Mouse" else if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
+        val hand = if (mouse.active) "   ·   Mouse" else if (recovery.active) "   ·   Olhar" else if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
         val diagnostics = if (prefs.showDiagnostics) "   ·   " + performanceText.substringBefore(" ·") else ""
         val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand + diagnostics +
             "|v" + voiceStatus +
@@ -727,7 +738,7 @@ class Scene(
         statusText = value
         status.rebuild {
             val hasWindows = windows.isNotEmpty()
-            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.showDiagnostics) 1.47f else if (mouse.active || prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
+            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.showDiagnostics) 1.47f else if (mouse.active || recovery.active || prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
             label(status, value.substringBefore("|v"), 0f, if (hasWindows) 0.06f else 0f, 0.042f, 600).z = 0.005f
             if (voiceStatus.isNotEmpty()) {
                 val y = if (hasWindows) -0.175f else -0.115f
@@ -1189,8 +1200,19 @@ class Scene(
     /** Every frame after [setRay]: if a hand is visible, moves the pointer between the fingertips. */
     fun pointWithHand(head: FloatArray, dt: Float, stereo: Boolean, touching: Boolean) {
         head.copyInto(headNow)
-        if (handSeen && SystemClock.uptimeMillis() - lastHandAt > 700L) handGone()
+        val clock = SystemClock.uptimeMillis()
+        if (handSeen && clock - lastHandAt > 700L) handGone()
+        val wasRecovery = recovery.active
+        recovery.tick(clock, stereo, mouse.active, prefs.hands, handSeen && clock - lastHandAt <= 700L, closeness < 0.35f)
+        if (!wasRecovery && recovery.active) {
+            cancelPress(); wrist.visible = false; dwell = 0f; dwellElement = null; dwellSpent = false
+            toast("Controle de emergência pelo olhar")
+        } else if (wasRecovery && !recovery.active) {
+            cancelPress(); handNeedsOpen = false; dwell = 0f; dwellElement = null; dwellSpent = false
+            toast("Controle pelas mãos restaurado")
+        }
         if (mouse.active) { aimMouse(); return }
+        if (recovery.active) { pointerActive = true; return }
         if (!handSeen || touching) return
         pointerActive = true
         if (handFresh) {
@@ -1238,13 +1260,14 @@ class Scene(
     }
 
     fun handAt(points: FloatArray, close: Float, depth: Float, palm: Float = 0f) {
+        if (recovery.simulated(SystemClock.uptimeMillis())) return
         points.copyInto(tipTarget)
         closeness = close
         // If an open palm faces the user for a moment, the wrist menu opens.
         val now = SystemClock.uptimeMillis()
         lastHandAt = now
         if (close < 0.35f) handNeedsOpen = false
-        if (!mouse.active && prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
+        if (!recovery.active && !mouse.active && prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
             if (palmSince == 0L) palmSince = now
             else if (now - palmSince > 450 && !wrist.visible) openWrist()
             if (wrist.visible) wristUntil = maxOf(wristUntil, now + 2500)
@@ -1300,7 +1323,7 @@ class Scene(
     }
 
     fun handPress() {
-        if (isDown || mouse.active || handNeedsOpen || !handSeen) return
+        if (isDown || recovery.active || mouse.active || handNeedsOpen || !handSeen) return
         handPressed = true
         handNow.copyInto(handPressAt)
         gazeStart = floatArrayOf(rayYaw(), rayPitch())
@@ -1455,6 +1478,7 @@ class Scene(
     }
 
     private fun panels(): List<Panel> = buildList {
+        if (recoveryPanel.alpha > 0.01f) add(recoveryPanel)
         if (wrist.alpha > 0.01f) add(wrist)
         if (toast.alpha > 0.01f) add(toast)
         if (status.alpha > 0.01f) add(status)
@@ -1488,22 +1512,88 @@ class Scene(
         return null
     }
 
+    private fun simulateHandLoss() {
+        if (!prefs.stereo) { toast("Use o modo óculos VR para este teste"); return }
+        if (mouse.active) { toast("Clique do meio para liberar o mouse e testar"); return }
+        cancelPress(); handGone()
+        recovery.simulate(SystemClock.uptimeMillis())
+        recoverySignature = ""
+        recoveryShown = false
+        dwell = 0f; dwellElement = null; dwellSpent = false
+        toast("Teste: dados da mão ignorados por 15 s")
+    }
+
+    private fun updateRecoveryPanel(now: Long, ease: Float) {
+        val visible = recovery.active && !mouse.active
+        recoveryPanel.visible = visible
+        if (visible) {
+            val yaw = deg(atan2(headNow[8], headNow[10]))
+            val pitch = deg(asin((-headNow[9]).coerceIn(-1f,1f)))
+            if (!recoveryShown || (dwell < 0.05f && !isDown &&
+                    (abs(angle(yaw-recoveryPanel.targetYaw)) > 30f || abs(pitch-recoveryAnchorPitch) > 25f))) {
+                recoveryAnchorPitch = pitch
+                recoveryPanel.targetYaw = yaw
+                recoveryPanel.targetPitch = (pitch - 20f).coerceIn(-70f,55f)
+                if (!recoveryShown) { recoveryPanel.yaw = yaw; recoveryPanel.pitch = recoveryPanel.targetPitch }
+            }
+            val signature = "${recovery.simulated(now)}|${recovery.retryPending}|${recovery.fullGaze}"
+            if (signature != recoverySignature) {
+                recoverySignature = signature
+                recoveryPanel.rebuild {
+                    recoveryPanel.add(Element(0f, 0f, 1.19f, 0.29f, Shaders.SOLID).apply {
+                        radius = 0.055f; color = floatArrayOf(0.06f,0.085f,0.11f,0.96f)
+                    })
+                    val title = when {
+                        recovery.simulated(now) -> "TESTE · mão indisponível"
+                        recovery.retryPending -> "Mostre a mão aberta à câmera"
+                        recovery.fullGaze -> "OLHAR · controle ativo"
+                        else -> "SEM MÃOS · olhe por 1,8 s"
+                    }
+                    label(recoveryPanel, title, 0f, 0.075f, 0.036f, 650).z = 0.006f
+                    fun action(name: String, x: Float, selected: Boolean = false, run: () -> Unit) {
+                        recoveryPanel.add(Element(x, -0.055f, 0.26f, 0.10f, Shaders.SOLID).apply {
+                            radius = 0.04f; color = if (selected) floatArrayOf(0.18f,0.46f,0.60f,1f) else floatArrayOf(0.18f,0.23f,0.29f,1f)
+                            onClick = run
+                        })
+                        label(recoveryPanel, name, x, -0.055f, 0.033f, 600).z = 0.008f
+                    }
+                    action("Menu", -0.43f) { if (scanning) finishScan("Mapeamento ignorado"); setHome(true) }
+                    action("Olhar", -0.145f, recovery.fullGaze) { recovery.enableGaze(); toast("Olhar seleciona botões e aplicativos") }
+                    action("Mãos", 0.145f, recovery.retryPending) {
+                        cancelPress(); handGone(); recovery.retry(SystemClock.uptimeMillis())
+                        prefs.hands = true
+                        host.retryHands()
+                    }
+                    action("Voltar", 0.43f) {
+                        if (scanning) finishScan("Mapeamento ignorado")
+                        else if (!homeVisible && focused != null) focused?.let(::back)
+                        else if (windows.isNotEmpty()) setHome(false)
+                    }
+                }
+            }
+        }
+        recoveryShown = visible
+        recoveryPanel.update(ease, eye)
+    }
+
     private fun updateDwell(dt: Float) {
         val e = hit?.element
-        if (mouse.active || !prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
+        val emergency = recovery.active && !mouse.active
+        val allowed = if (emergency) hit?.panel === recoveryPanel || recovery.fullGaze else prefs.dwell && !handSeen
+        if (mouse.active || !allowed || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
             dwell = 0f
             dwellElement = e
             return
         }
         val still = ray[0] * dwellRay[0] + ray[1] * dwellRay[1] + ray[2] * dwellRay[2] > DWELL_COS
-        if (e !== dwellElement || (e.window != null && !still)) {
+        if (e !== dwellElement || ((emergency || e.window != null) && !still)) {
             dwellElement = e
             ray.copyInto(dwellRay)
             dwell = 0f
             dwellSpent = false
         }
         if (dwellSpent) return
-        dwell += dt / if (e.window != null) 1.5f else 1.1f
+        dwell += dt / if (emergency) 1.8f else if (e.window != null) 1.5f else 1.1f
         if (dwell >= 1f) {
             dwell = 0f
             dwellSpent = true
@@ -1548,6 +1638,7 @@ class Scene(
                 it.alpha += ((if (w.hasFrame && w.hadContent) 1f else 0f) - it.alpha) * ease
             }
         }
+        updateRecoveryPanel(now, ease)
         if (tab == Tab.APPS) layoutPages()
 
         hit = pick()
@@ -1657,20 +1748,21 @@ class Scene(
         glUniform1f(quad["uHover"], 0f)
         glUniform1f(quad["uAlpha"], 1f)
         if (isDown && gestureMoved) glUniform4f(quad["uColor"], 0.40f, 0.85f, 1f, 0.96f)
+        else if (recovery.active && !mouse.active) glUniform4f(quad["uColor"], 1f, 0.76f, 0.35f, 0.95f)
         else glUniform4f(quad["uColor"], 1f, 1f, 1f, 0.85f)
         val size = t * if (isDown) 0.009f else 0.013f
         glUniform1i(quad["uMode"], Shaders.SOLID)
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
-        val ring = if (mouse.active) 0f else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
+        val ring = if (mouse.active) 0f else if (recovery.active) dwell else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
             glUniform2f(quad["uSize"], t * 0.042f, t * 0.042f)
             glUniform1f(quad["uParam"], ring)
             drawUnit()
         }
-        if (handSeen && !mouse.active) drawFingertips(t)
+        if (handSeen && !mouse.active && !recovery.active) drawFingertips(t)
     }
 
     private fun billboard(dir: FloatArray, t: Float) {

@@ -198,6 +198,17 @@ class CameraFeed(
         if (!ok) busy.set(false)
     }
 
+    /** Reset the failed detector on its owning worker; never create concurrent detectors. */
+    fun retryHands() {
+        runCatching { worker.execute {
+            runCatching { landmarker?.close() }
+            landmarker = null
+            handsFailed = false
+            lastDetect = 0L
+            pinch.reset()
+        } }
+    }
+
     fun handsStopped() {
         runCatching { worker.execute { pinch.reset() } }
     }
