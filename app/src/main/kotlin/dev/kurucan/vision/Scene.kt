@@ -75,6 +75,8 @@ class Scene(
     private val centerReadings=mutableListOf<CenterReading>()
     private var optionsBack:(()->Unit)?=null
     private var optionsPage=0
+    private var optionsSelected=-1
+    private var inputResets=0L
     private var optionsTitle=""
     private var optionsRows:List<Pair<String,()->Unit>> = emptyList()
     private val keyOwners = KeyOwners<AppWindow>()
@@ -666,7 +668,7 @@ class Scene(
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
         clearPalette()
-        optionsRows=emptyList(); optionsPage=0; optionsBack=null
+        optionsRows=emptyList(); optionsPage=0; optionsBack=null; optionsSelected=-1
         centerOpen=false; centerReadings.clear()
     }
 
@@ -720,6 +722,9 @@ class Scene(
         options.yaw=headYaw+angle(optionYaw-headYaw).coerceIn(-13f,13f)
         options.pitch=(headPitch+(optionPitch-headPitch).coerceIn(-7f,7f)).coerceIn(-65f,65f)
         options.targetYaw=options.yaw; options.targetPitch=options.pitch
+        if(isDown) cancelPress()
+        contextWindow?.touchCancel(); contextWindow=null
+        hoverWindow?.mouseHoverExit(); hoverWindow=null
         releaseKeyboard()
         options.visible=true; options.alpha=1f
         if (chat) buildChatOptions() else buildOptions()
@@ -729,7 +734,7 @@ class Scene(
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>, back:(()->Unit)?=null) {
         clearPalette()
         centerOpen=false; centerReadings.clear()
-        optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back
+        optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back; optionsSelected=-1
         renderOptions()
     }
 
@@ -752,24 +757,40 @@ class Scene(
                 val row=optionsRows[index]
                 val y=.15f-i*.10f
                 options.add(Element(0f,y,1.00f,.088f,Shaders.SOLID).apply {
-                    radius=.022f; color=SpatialStyle.control(); onClick=row.second
+                    radius=.022f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
                 })
                 label(options,row.first,-.452f,y,.034f,550,25f,align=-1f).z=.01f
                 label(options,"›",.454f,y,.038f,500,2f,alpha=.65f).z=.01f
             }
             if(count>1) {
                 button(options,Glyph.BACK,-.39f,-.34f,.095f) {
-                    optionsPage=(optionsPage-1).coerceAtLeast(0); renderOptions()
+                    optionsPage=(optionsPage-1).coerceAtLeast(0); optionsSelected=-1; renderOptions()
                 }
                 label(options,"${optionsPage+1} / $count",0f,-.34f,.031f,600)
                 button(options,Glyph.NEXT,.39f,-.34f,.095f) {
-                    optionsPage=(optionsPage+1).coerceAtMost(count-1); renderOptions()
+                    optionsPage=(optionsPage+1).coerceAtMost(count-1); optionsSelected=-1; renderOptions()
                 }
             } else if(optionsBack==null) label(options,"Clique fora para fechar",0f,-.34f,.025f,500,28f,alpha=.65f)
             if(optionsBack!=null && count==1) {
                 button(options,Glyph.BACK,-.39f,-.34f,.095f) { optionsBack?.invoke() }
                 label(options,"Voltar",-.28f,-.34f,.03f,550,12f,align=-1f)
             }
+        }
+    }
+
+    private fun handleMenuKey(code:Int,repeat:Int) {
+        if(code==KeyEvent.KEYCODE_ESCAPE) { if(repeat==0) dismissOptions(); return }
+        if(centerOpen) return
+        if(code==KeyEvent.KEYCODE_DPAD_LEFT && repeat==0) { optionsBack?.invoke(); return }
+        if(code==KeyEvent.KEYCODE_DPAD_UP || code==KeyEvent.KEYCODE_DPAD_DOWN) {
+            if(isDown) return
+            val range=SpatialStyle.range(optionsRows.size,optionsPage)
+            val start=if(optionsSelected<0 && range.any()) (if(code==KeyEvent.KEYCODE_DPAD_UP) range.last else range.first) else optionsSelected
+            optionsSelected=if(optionsSelected<0) start else MenuNavigation.move(start,optionsRows.size,if(code==KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+            optionsPage=MenuNavigation.page(optionsSelected); renderOptions(); return
+        }
+        if((code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER) && repeat==0 && !isDown) {
+            optionsRows.getOrNull(optionsSelected)?.second?.invoke()
         }
     }
 
@@ -1860,7 +1881,7 @@ class Scene(
             return true
         }
         if(action!=KeyEvent.ACTION_DOWN) return false
-        if(id in consumedShortcuts && !(paletteOpen && repeat>0 && code in listOf(KeyEvent.KEYCODE_DEL,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN))) return true
+        if(id in consumedShortcuts && !(options.visible && repeat>0 && (code==KeyEvent.KEYCODE_DPAD_UP || code==KeyEvent.KEYCODE_DPAD_DOWN || (paletteOpen && code==KeyEvent.KEYCODE_DEL)))) return true
         val command = meta and KeyEvent.META_CTRL_ON != 0 && meta and KeyEvent.META_ALT_ON != 0
         if(paletteOpen && options.visible) {
             if(command && code==KeyEvent.KEYCODE_K && repeat==0) dismissOptions()
@@ -1892,6 +1913,7 @@ class Scene(
             }
             if(handled) { consumedShortcuts.add(id); return true }
         }
+        if(options.visible) { handleMenuKey(code,repeat); consumedShortcuts.add(id); return true }
         val target=focused?.takeIf { !homeVisible && !options.visible && !it.minimized && it.launchReady && it.displayId>=0 && !it.closed }
         val win=keyOwners.down(device,code,repeat,target) ?: return false
         if(!win.closed && win.displayId>=0) shell.call { it.key(win.displayId,action,code,meta) }
@@ -1973,6 +1995,7 @@ class Scene(
             }
             addCommand("center","Central de controle","ram bateria temperatura fps desempenho") { openOptions(); buildControlCenter() }
             addCommand("performance","Desempenho e RAM","memória aquisição monitores") { openOptions(); buildPerformanceOptions() }
+            addCommand("diagnostic","Diagnóstico de sessão","testes mouse teclado fps estabilidade") { openOptions(); buildSessionDiagnostics() }
             addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
             addCommand("chat","ChatGPT · abrir sessão","ia chat produção navegador") { openOptions(true) }
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
@@ -2321,9 +2344,22 @@ class Scene(
         rows.add((if(prefs.adaptiveMonitors) "Economia por monitor: SIM" else "Economia por monitor: NÃO") to {
             prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildPerformanceOptions()
         })
+        rows.add("Diagnóstico de sessão" to { buildSessionDiagnostics() })
         rows.add("Atualizar leituras" to { buildPerformanceOptions() })
-        rows.add("Voltar" to { buildMonitorManager() })
+        rows.add("Voltar" to { buildSystemOptions() })
         optionRows("RAM · *3 buffers RGBA estimados",rows)
+    }
+
+    private fun buildSessionDiagnostics() {
+        val connected=if(shell.service!=null) "Conectado" else "Desconectado"
+        val ready=windows.count { it.acceptsInput }
+        optionRows("DIAGNÓSTICO · Sessão",listOf(
+            performanceText to { buildSessionDiagnostics() },
+            ("Fila · "+inputResets+" cancelamentos") to { buildSessionDiagnostics() },
+            ("Telas prontas · "+ready+"/"+windows.size) to { buildSessionDiagnostics() },
+            ("Shizuku · "+connected) to { buildSessionDiagnostics() },
+            "Atualizar leituras" to { buildSessionDiagnostics() }
+        ),::buildPerformanceOptions)
     }
 
     fun onScroll(h: Float, v: Float) {
@@ -2334,7 +2370,7 @@ class Scene(
             if(centerOpen) return
             if(target.panel===options && v!=0f) {
                 val next=(optionsPage+if(v<0) 1 else -1).coerceIn(0,SpatialStyle.pages(optionsRows.size)-1)
-                if(next!=optionsPage) { optionsPage=next; renderOptions() }
+                if(next!=optionsPage) { optionsPage=next; optionsSelected=-1; renderOptions() }
             }
             return
         }
@@ -2503,6 +2539,7 @@ class Scene(
     }
 
     fun cancelQueuedMouse() {
+        inputResets++
         cancelPress()
         cancelMouseButtons()
         hoverWindow?.mouseHoverExit(); hoverWindow=null
@@ -2873,6 +2910,11 @@ class Scene(
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
+            // Visibility may change within the same batch of input events, before the next frame.
+            val w=windows.firstOrNull { it.panel===panel }
+            if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue
+            if(panel===home && (!homeVisible || scanning)) continue
+            if(panel===dock && (homeVisible || scanning || cinema!=null)) continue
             if (!panel.visible || panel.alpha < 0.4f || !panel.intersect(eye, ray, tmp)) continue
             val (x, y, t) = tmp
             var blocked = false
