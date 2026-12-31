@@ -43,6 +43,7 @@ class WearableService : Service() {
         const val TURNS = "turn_count"
         const val CONTEXT = "session_context"
         const val WAKE = "wake_template"
+        const val SENSITIVITY = "wake_sensitivity"
         private const val CHANNEL = "wearable_voice"
         private const val ID = 82
     }
@@ -75,6 +76,8 @@ class WearableService : Service() {
     private var preferBluetooth = false
     private var wakeTemplates: List<Array<FloatArray>> = emptyList()
     private var wakeRequested = false
+    private var wakeSensitivity = 1
+    private var wakeStats: WakeCapture.Stats? = null
     private var wakeCapture: WakeCapture? = null
     private var cue: android.media.ToneGenerator? = null
     private var job: java.util.concurrent.Future<*>? = null
@@ -110,6 +113,7 @@ class WearableService : Service() {
         WearableSession.answer = ""
         preferBluetooth = intent.getBooleanExtra(PREFER_BT, false)
         wakeRequested = intent.getBooleanExtra(WAKE, false)
+        wakeSensitivity = intent.getIntExtra(SENSITIVITY, 1).coerceIn(0, 2)
         if (wakeRequested) {
             wakeTemplates = WakeProfile.load(this)
             if (wakeTemplates.size != 3) { end("Cadastre a frase Ei, Link antes de iniciar"); return START_NOT_STICKY }
@@ -180,6 +184,7 @@ class WearableService : Service() {
         readyMs?.let { lines.add("Microfone pronto: ${it}ms") }
         resultMs?.let { lines.add("Fim da fala → resultado: ${it}ms") }
         apiMs?.let { lines.add("Última consulta IA: ${it}ms") }
+        wakeStats?.let { lines.add("Detector: ${it.candidates} candidatos · ${it.rejected} rejeitados · ${it.elapsedMs / 1000}s") }
         WearableSession.metrics = lines.joinToString("\n")
     }
 
@@ -192,18 +197,22 @@ class WearableService : Service() {
     private fun beginFirstInput() {
         if (!wakeRequested) { beginRecognition(); return }
         if (finished) return
+        val wait = WakeCalibration.waitMs(deadline - SystemClock.elapsedRealtime())
+        if (wait < 1000L) { end("Tempo insuficiente para ativação"); return }
         publish("Microfone ativo · aguardando Ei, Link")
         val capture = WakeCapture(main)
         wakeCapture = capture
-        capture.start(minOf(60_000L, deadline - SystemClock.elapsedRealtime()), wakeTemplates) { match, message ->
+        capture.start(wait, wakeTemplates, wakeSensitivity) { match, message ->
             if (finished || wakeCapture !== capture) return@start
             wakeCapture = null
+            wakeStats = capture.stats
+            updateMetrics()
             wakeTemplates = emptyList()
             if (match == null) { end(message); return@start }
             publish("Link ativado · aguarde o sinal")
             cue = runCatching {
                 android.media.ToneGenerator(if (preferBluetooth) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC, 55)
-                    .apply { startTone(android.media.ToneGenerator.TONE_PROP_ACK, 160) }
+                    .apply { startTone(android.media.ToneGenerator.TONE_PROP_ACK, 180) }
             }.getOrNull()
             main.postDelayed({
                 cue?.release(); cue = null

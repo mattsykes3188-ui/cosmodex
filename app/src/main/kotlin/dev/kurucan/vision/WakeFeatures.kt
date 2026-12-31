@@ -10,6 +10,8 @@ object WakeFeatures {
     private const val FRAME = 400
     private const val HOP = 320
     private const val BANDS = 16
+    private val twiddleCos = DoubleArray(FFT / 2) { cos(-2 * PI * it / FFT) }
+    private val twiddleSin = DoubleArray(FFT / 2) { sin(-2 * PI * it / FFT) }
     private val window = DoubleArray(FRAME) { 0.54 - 0.46 * cos(2 * PI * it / (FRAME - 1)) }
     private fun mel(hz: Double) = 2595 * log10(1 + hz / 700)
     private fun hz(m: Double) = 700 * (10.0.pow(m / 2595) - 1)
@@ -65,10 +67,10 @@ object WakeFeatures {
         }
         var len = 2
         while (len <= FFT) {
-            val a = -2 * PI / len
             for (base in 0 until FFT step len) for (k in 0 until len / 2) {
                 val u = base + k; val v = u + len / 2
-                val c = cos(a * k); val s = sin(a * k)
+                val index = k * FFT / len
+                val c = twiddleCos[index]; val s = twiddleSin[index]
                 val r = re[v] * c - im[v] * s
                 val m = re[v] * s + im[v] * c
                 re[v] = re[u] - r; im[v] = im[u] - m
@@ -102,6 +104,10 @@ object WakeFeatures {
         return (pairs[1] * 1.22 + 0.08).coerceIn(0.48, 0.88)
     }
 
+    // Middle distance = at least two of three templates must agree.
+    fun score(candidate: Array<FloatArray>, samples: List<Array<FloatArray>>): Double =
+        if (samples.size == 3) samples.map { distance(candidate, it) }.sorted()[1] else Double.POSITIVE_INFINITY
+
     fun matches(candidate: Array<FloatArray>, samples: List<Array<FloatArray>>, threshold: Double): Boolean =
-        samples.size == 3 && samples.count { distance(candidate, it) <= threshold } >= 2
+        score(candidate, samples) <= threshold
 }

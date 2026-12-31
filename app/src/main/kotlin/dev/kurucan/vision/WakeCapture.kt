@@ -16,8 +16,12 @@ class WakeCapture(private val main: Handler) {
     private val cancelled = AtomicBoolean(false)
     fun cancel() { cancelled.set(true) }
 
+    data class Stats(val candidates: Int, val rejected: Int, val bestScore: Double?, val elapsedMs: Long)
+    @Volatile var stats = Stats(0, 0, null, 0)
+        private set
+
     @SuppressLint("MissingPermission")
-    fun start(timeoutMs: Long, templates: List<Array<FloatArray>>?, complete: (Array<FloatArray>?, String) -> Unit) {
+    fun start(timeoutMs: Long, templates: List<Array<FloatArray>>?, sensitivity: Int = 1, complete: (Array<FloatArray>?, String) -> Unit) {
         if (!microphoneBusy.compareAndSet(false, true)) {
             main.post { if (!cancelled.get()) complete(null, "Microfone ocupado") }
             return
@@ -26,6 +30,10 @@ class WakeCapture(private val main: Handler) {
             var record: AudioRecord? = null
             var result: Array<FloatArray>? = null
             var message = "Nenhuma frase detectada"
+            var candidates = 0
+            var rejected = 0
+            var best: Double? = null
+            val startedAt = SystemClock.elapsedRealtime()
             try {
                 val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 require(min > 0)
@@ -35,8 +43,8 @@ class WakeCapture(private val main: Handler) {
                 require(r.state == AudioRecord.STATE_INITIALIZED)
                 r.startRecording()
                 require(r.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceIn(1000L, 60_000L)
-                val threshold = templates?.let(WakeFeatures::threshold)
+                val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceIn(1000L, 120_000L)
+                val threshold = templates?.let(WakeFeatures::threshold)?.let { WakeCalibration.limit(it, sensitivity) }
                 if (templates != null && threshold == null) error("Perfil inválido")
                 val frame = ShortArray(320)
                 val segment = ArrayList<ShortArray>()
@@ -64,8 +72,14 @@ class WakeCapture(private val main: Handler) {
                                 frames.forEachIndexed { i, f -> f.copyInto(pcm, i * 320) }
                                 val candidate = WakeFeatures.extract(pcm)
                                 pcm.fill(0)
-                                if (candidate != null && (templates == null || WakeFeatures.matches(candidate, templates, threshold!!))) {
-                                    result = candidate; message = "Frase detectada"; break
+                                if (candidate != null) {
+                                    candidates++
+                                    val score = templates?.let { WakeFeatures.score(candidate, it) }
+                                    if (score != null && score.isFinite()) best = minOf(best ?: score, score)
+                                    if (templates == null || (score != null && score <= threshold!!)) {
+                                        result = candidate; message = "Frase detectada"; break
+                                    }
+                                    rejected++
                                 }
                             }
                             segment.forEach { it.fill(0) }
@@ -77,6 +91,7 @@ class WakeCapture(private val main: Handler) {
             } catch (_: Exception) { message = "Microfone ou detector indisponível" }
             finally {
                 record?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                stats = Stats(candidates, rejected, best, SystemClock.elapsedRealtime() - startedAt)
                 microphoneBusy.set(false)
                 main.post { if (!cancelled.get()) complete(result, message) }
             }
