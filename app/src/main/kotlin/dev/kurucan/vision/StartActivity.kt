@@ -147,10 +147,13 @@ class StartActivity : ComponentActivity() {
 
         card {
             addView(label("Mascote Minerva",18f,650))
-            addView(label(if(MinervaMascot.available(this@StartActivity)) "Prancha importada · 4 poses" else "Importe o arquivo Minerva_RC42_Poses.png para ativar a mascote.",14f,400,.8f))
-            addView(button("Importar prancha da Minerva",false) { mascotPicker.launch("image/png") },params(top=10))
-            addView(button(if(MascotAnimationAtlas.available(this@StartActivity)) "Trocar biblioteca de animações" else "Importar 5 animações RC43",false) { animationPicker.launch("image/png") },params(top=8))
-            addView(button(if(MascotAnimationAtlas.available(this@StartActivity,true)) "Trocar sprites extras RC44" else "Importar sprites extras RC44",false) { extraAnimationPicker.launch("image/png") },params(top=8))
+            val bundled=runCatching { assets.open("minerva_v9/manifest.json").use{true} }.getOrDefault(false)
+            addView(label(if(bundled) "V9.1 integrada · 280 quadros · sem importação" else "Biblioteca antiga · importe as pranchas PNG.",14f,400,.8f))
+            if(!bundled){
+                addView(button("Importar prancha da Minerva",false) { mascotPicker.launch("image/png") },params(top=10))
+                addView(button("Importar animações RC43",false) { animationPicker.launch("image/png") },params(top=8))
+                addView(button("Importar sprites extras RC44",false) { extraAnimationPicker.launch("image/png") },params(top=8))
+            }
             addView(toggle("Mostrar mascote",prefs.mascotVisible) { prefs.mascotVisible=it })
             addView(toggle("Rotina espontânea",prefs.mascotRoutine) { prefs.mascotRoutine=it })
         }

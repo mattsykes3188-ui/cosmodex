@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## RC46 — V9.1 Android
+
+A biblioteca V9.1 vem incorporada ao APK e o controlador Kotlin utiliza os 31 conjuntos de corpo inteiro/sentados; os quatro bustos não são desenhados no mundo. Rotina com cinco pontos, rotas alternativas, caminhada com verificação de obstáculos, repouso animado, sentar/levantar e seleção manual pelo menu Ctrl+Alt+I. As texturas de repouso e da sequência atual são mantidas no compositor. A troca de sequência decodifica atlas no GL thread; desempenho e conforto físico ainda não medidos. Piso de referência e oclusão aproximada da RC44 permanecem. Não há reconhecimento de mobiliário, envio de prompts ou leitura de conteúdo de apps. Se o manifesto não existir ou o repouso falhar, o código retorna ao sistema legado de sprites importados.
+
 ## Minerva V9.1 — Living Companion
 
 A prévia espacial V9.1 e seus 35 atlas WebP foram versionados em `app/src/main/assets/minerva_v9`. Para gerar o HTML autônomo, execute `python3 tools/build_minerva_v91_preview.py`. Consulte [documentação V9.1](docs/minerva-v9.1.md). A prévia não substitui o compositor Android.

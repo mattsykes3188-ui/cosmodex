@@ -1,0 +1,36 @@
+package dev.kurucan.vision
+import org.junit.Assert.*
+import org.junit.Test
+class V9BehaviorTest{
+    private val clips=listOf("idle","walk","walk_back","sit_floor","wave","stretch","sleep","seat0").associateWith{
+        V9Clip(it,it,"test",if(it=="idle"||it=="walk"||it=="walk_back")"loop" else "once",if(it=="seat0")"seated" else "full",4f)
+    }
+    @Test fun pathDetoursAndEdgesAreClear(){
+        val a=V9Navigation.Point(-2f,-3f);val b=V9Navigation.Point(2f,-3f)
+        val obstacles=listOf(V9Navigation.Obstacle(V9Navigation.Point(0f,-3f),0f,.9f,.36f))
+        assertFalse(V9Navigation.clear(a,b,obstacles))
+        val path=V9Navigation.route(a,b,obstacles)!!
+        assertTrue(path.size>1);assertEquals(b,path.last())
+        for((u,v) in (listOf(a)+path).zipWithNext())assertTrue(V9Navigation.clear(u,v,obstacles))
+    }
+    @Test fun sitThenStandBeforeWalking(){
+        val b=V9Behavior(clips);b.reset(false)
+        assertTrue(b.play("sit_floor",false,emptyList()))
+        repeat(20){b.tick(100f,true,true,true,emptyList())}
+        assertEquals(V9Behavior.Phase.HOLD,b.phase)
+        b.play("walk",false,emptyList());assertEquals(V9Behavior.Phase.STAND,b.phase)
+        repeat(20){b.tick(100f,true,true,true,emptyList())}
+        assertEquals(V9Behavior.Phase.WALK,b.phase)
+    }
+    @Test fun quietClockAndIdleAnimation(){
+        val b=V9Behavior(clips)
+        repeat(200){b.tick(100f,true,false,true,emptyList())}
+        assertEquals(V9Behavior.Phase.IDLE,b.phase)
+        repeat(179){b.tick(100f,true,true,true,emptyList())}
+        assertEquals(V9Behavior.Phase.IDLE,b.phase)
+        b.tick(100f,true,true,true,emptyList());assertEquals(V9Behavior.Phase.WALK,b.phase)
+        val p=b.point;b.tick(100f,false,true,true,emptyList());assertEquals(p,b.point)
+        assertEquals(7,V9Behavior.frameFor(1750f,4f,"pingpong"))
+        assertEquals(0,V9Behavior.frameFor(3500f,4f,"pingpong"))
+    }
+}

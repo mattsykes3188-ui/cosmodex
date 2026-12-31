@@ -70,6 +70,10 @@ class Scene(
         add(Element(0f,0f,.48f,.19f,Shaders.SHADOW).apply { radius=.09f;color=floatArrayOf(0f,0f,0f,.27f);blocks=false })
     }
     private val mascotContext=context.applicationContext
+    private val v9=V9Library(mascotContext)
+    private val living=V9Behavior(v9.clips)
+    private val livingWorld=V9World()
+    private var livingWelcomed=false
     private val mascotTextures=MinervaMascot.textures(context)
     private val animationAvailable=MascotAnimationAtlas.available(context) || MascotAnimationAtlas.available(context,true)
     private var animationTextures=intArrayOf()
@@ -2560,6 +2564,7 @@ class Scene(
         cancelPress(); openOptions(); buildMascotOptions()
     }
     private fun buildMascotOptions() {
+        if(v9.available){buildLivingOptions();return}
         if(mascotTextures.isEmpty() && !animationAvailable) {
             optionRows("MINERVA · Importe a prancha",listOf("Importar na tela inicial Android" to { toast("Saia do VR e use Importar prancha da Minerva") }),::buildOptions)
             return
@@ -2577,6 +2582,78 @@ class Scene(
             "Caminhar para outro lado" to { dismissOptions();playMascot(MascotMotion.Clip.WALK) },
             "Trazer Minerva para perto" to { dismissOptions();mascotReact(0);mascotWorld.anchor(eye,headYawNow(),prefs.mascotLeft) }
         ),::buildOptions)
+    }
+
+    private fun livingObstacles():List<V9Navigation.Obstacle> {
+        if(!livingWorld.initialized)return emptyList()
+        return windows.mapNotNull { win ->
+            if(win.closed||win.minimized||!win.panel.visible)return@mapNotNull null
+            val p=win.panel;val halfH=win.height*p.scale*.5f+.18f
+            if(p.pos[1]+halfH<livingWorld.floor||p.pos[1]-halfH>livingWorld.floor+MascotWorld.HEIGHT)return@mapNotNull null
+            val tilt=abs(sin(Math.toRadians(p.pitch.toDouble())).toFloat())
+            V9Navigation.Obstacle(livingWorld.local(p.pos[0],p.pos[2]),Math.toRadians((p.yaw-livingWorld.heading).toDouble()).toFloat(),
+                win.width*p.scale*.5f+.36f,.36f+halfH*tilt)
+        }
+    }
+    private fun ensureLivingAnchor() {
+        if(!livingWorld.initialized){livingWorld.anchor(eye,home.targetYaw);living.reset(prefs.mascotLeft)}
+    }
+    private fun livingRequest(id:String,pose:Int=0) {
+        ensureLivingAnchor();prefs.mascotVisible=true;livingWelcomed=true
+        dismissOptions()
+        if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
+    }
+    private fun buildLivingOptions() {
+        optionRows("MINERVA · V9.1",listOf(
+            (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;dismissOptions()},
+            (if(prefs.mascotRoutine)"Rotina espontânea · ON" else "Rotina espontânea · OFF") to {
+                prefs.mascotRoutine=!prefs.mascotRoutine;ensureLivingAnchor();living.resumeRoutine(livingObstacles());buildLivingOptions()
+            },
+            "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
+            "Animações e poses" to {buildLivingCategories()},
+            "Explorar o espaço" to {livingRequest("walk")},
+            "Sentar no chão" to {livingRequest("sit_floor")},
+            "Trazer Minerva para perto" to {dismissOptions();livingWorld.anchor(eye,headYawNow());living.reset(prefs.mascotLeft)}
+        ),::buildOptions)
+    }
+    private fun buildLivingCategories(){
+        val categories=v9.clips.values.filter{it.kind!="bust"}.map{it.category}.distinct()
+        optionRows("MINERVA · Biblioteca",categories.map{category->category to {buildLivingCategory(category)}},::buildLivingOptions)
+    }
+    private fun buildLivingCategory(category:String){
+        optionRows("MINERVA · "+category,v9.clips.values.filter{it.category==category&&it.kind!="bust"}.map{c->
+            c.title to {if(c.mode=="poses")buildLivingPoses(c) else livingRequest(c.id)}
+        },::buildLivingCategories)
+    }
+    private fun buildLivingPoses(c:V9Clip){
+        optionRows(c.title,(0..7).map{i->("Pose "+(i+1)) to {livingRequest(c.id,i)}},{buildLivingCategory(c.category)})
+    }
+    private fun updateLivingV9(dt:Float,now:Long){
+        mascot.visible=prefs.mascotVisible&&!scanning&&cinema==null&&!focusMode&&!environment.isCamera
+        if(mascot.visible){
+            ensureLivingAnchor()
+            val quiet=!homeVisible&&!options.visible&&!isDown&&now-mascotLastInput>=MascotRoutine.QUIET_MS
+            val obstacles=livingObstacles()
+            if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
+            living.tick(dt*1000f,!options.visible&&!isDown,quiet,prefs.mascotRoutine,obstacles)
+            val tex=v9.texture(living.key,living.frame)
+            if(tex==0){mascot.visible=false;mascot.elements.clear()}
+            else{
+                val e=mascot.elements.firstOrNull()
+                if(e==null)mascot.add(Element(0f,0f,V9LibraryGeometry.WIDTH,V9LibraryGeometry.HEIGHT,Shaders.IMAGE).apply{this.tex=tex;blocks=false})
+                else{e.tex=tex;e.w=V9LibraryGeometry.WIDTH;e.h=V9LibraryGeometry.HEIGHT}
+            }
+        }
+        if(livingWorld.initialized){
+            livingWorld.position(living.point,mascot.targetPos)
+            mascot.targetYaw=deg(atan2(eye[0]-mascot.targetPos[0],eye[2]-mascot.targetPos[2]))
+            mascot.targetPitch=0f;mascot.settle()
+            mascotShadow.targetPos[0]=mascot.pos[0];mascotShadow.targetPos[1]=livingWorld.floor+.012f;mascotShadow.targetPos[2]=mascot.pos[2]
+            mascotShadow.settle()
+        }
+        mascot.update(1f,eye,MotionPolicy.windowEase(dt,mascot.visible))
+        mascotShadow.visible=mascot.visible&&mascot.elements.isNotEmpty()
+        mascotShadow.update(1f,eye,MotionPolicy.windowEase(dt,mascotShadow.visible))
     }
 
     private fun recallDock() {
@@ -3117,7 +3194,7 @@ class Scene(
 
     private fun focus(win: AppWindow?) {
         if (win!=null && (win.closed || win.minimized || win !in windows)) return
-        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true; if(win!=null && !mascotManual && !animationAvailable) mascotReact(3,1400L) }
+        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true; if(win!=null && !v9.available && !mascotManual && !animationAvailable) mascotReact(3,1400L) }
         if(win!=null) recentMonitors.touch(win)
     }
 
@@ -3460,6 +3537,8 @@ class Scene(
         val dockHeld=isDown && pressed?.panel===dock
         dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
         // World-space billboard: fixed feet, upright yaw, not attached to a head-relative UI panel.
+        if(isDown) mascotLastInput=now
+        if(v9.available) updateLivingV9(dt,now) else {
         mascot.visible=prefs.mascotVisible && (mascotTextures.isNotEmpty() || animationAvailable) && !scanning && cinema==null && !focusMode && !environment.isCamera
         if(mascot.visible && !mascotWorld.initialized) {
             mascotWorld.anchor(eye,home.targetYaw,prefs.mascotLeft)
@@ -3476,7 +3555,6 @@ class Scene(
             val first=MascotMotion.Clip.entries.firstOrNull { MascotAnimationAtlas.supports(mascotContext,it) }
             if(first!=null) { playMascot(first,automatic=true);playingClip=null;showAnimationFrame(0) }
         }
-        if(isDown) mascotLastInput=now
         val mascotQuiet=mascot.visible && !homeVisible && !options.visible && !isDown && now-mascotLastInput>=MascotRoutine.QUIET_MS
         if(prefs.mascotRoutine && !mascotManual && playingClip==null && mascotUntil==0L) {
             mascotRoutine.tick((dt*1000).toLong(),mascotQuiet) { clip ->
@@ -3504,6 +3582,7 @@ class Scene(
             mascotShadow.targetPos[0]=mascot.pos[0];mascotShadow.targetPos[1]=mascotWorld.floor+.012f;mascotShadow.targetPos[2]=mascot.pos[2]
             mascotShadow.visible=mascot.visible && mascot.elements.isNotEmpty()
             mascotShadow.settle();mascotShadow.update(1f,eye,MotionPolicy.windowEase(dt,mascotShadow.visible))
+        }
         }
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
@@ -3597,7 +3676,7 @@ class Scene(
         val scale = if (mouse.active) 1f else 1f - e.press * 0.05f
         val lift=if(mouse.active) 0f else e.lift*e.hover
         place(panel.matrix, e.x, e.y, e.z + lift * 0.6f, scale)
-        if(panel===mascot && playingClip==MascotMotion.Clip.WALK && mascotWorld.walkingLeft) Matrix.scaleM(model,0,-1f,1f,1f)
+        if(panel===mascot && (if(v9.available)living.mirrored else playingClip==MascotMotion.Clip.WALK && mascotWorld.walkingLeft)) Matrix.scaleM(model,0,-1f,1f,1f)
         glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
         glUniform1i(program["uMode"], e.mode)
         glUniform2f(program["uSize"], e.w, e.h)

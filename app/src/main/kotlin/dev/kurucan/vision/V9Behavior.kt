@@ -1,0 +1,128 @@
+package dev.kurucan.vision
+
+data class V9Clip(val id:String,val title:String,val category:String,val mode:String,val kind:String,val fps:Float)
+
+/** State machine matching the V9.1 preview. All times count only while eligible. */
+class V9Behavior(private val clips:Map<String,V9Clip>){
+    enum class Phase { IDLE, ACTION, WALK, SIT_DOWN, HOLD, STAND, SEATED }
+    private data class Request(val id:String,val auto:Boolean,val pose:Int=0)
+    var phase=Phase.IDLE;private set
+    var key="idle";private set
+    var frame=0;private set
+    var mirrored=false;private set
+    var point=V9Navigation.spots[0].point;private set
+    var manual=false;private set
+    private var automatic=false
+    private var elapsed=0f
+    private var wait=18000f
+    private var routineIndex=0
+    private var pose=0
+    private var queued:Request?=null
+    private var seatNext:Request?=null
+    private var standFrom=7
+    private var path=mutableListOf<V9Navigation.Point>()
+    private var target:V9Navigation.Spot?=null
+    private var lastSpot:String?="direita"
+    private var restAfterWalk=false
+    val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
+    fun reset(left:Boolean){
+        point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
+        manual=false;wait=18000f;routineIndex=0;idle()
+    }
+    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false}
+    private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
+        key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
+    }
+    fun resumeRoutine(obstacles:List<V9Navigation.Obstacle>){wait=18000f;routineIndex=0;play("idle",true,obstacles)}
+    fun play(id:String,auto:Boolean,obstacles:List<V9Navigation.Obstacle>,selectedPose:Int=0):Boolean{
+        val c=clips[id]?:return false
+        if(c.kind=="bust")return false
+        manual=!auto;if(!auto)wait=18000f
+        val req=Request(id,auto,selectedPose.coerceIn(0,7))
+        if(phase==Phase.STAND){queued=req;automatic=auto;return true}
+        if(seated||phase==Phase.SIT_DOWN){
+            if(seated&&c.kind=="seated"){begin(id,auto,Phase.SEATED);return true}
+            if(seated&&id=="sit_floor"){begin(id,auto,Phase.HOLD,7);return true}
+            standFrom=if(phase==Phase.SIT_DOWN)frame else 7
+            queued=req;seatNext=null;begin("sit_floor",auto,Phase.STAND,standFrom);return true
+        }
+        if(id=="idle"){idle();return true}
+        if(id=="walk"||id=="walk_back"){
+            val dest=V9Navigation.choose(point,obstacles,lastSpot)?:run{idle();wait=8000f;return false}
+            target=dest.first;path=dest.second.toMutableList();restAfterWalk=auto
+            begin(id,auto,Phase.WALK);return true
+        }
+        path.clear();target=null
+        if(c.kind=="seated"){seatNext=req;begin("sit_floor",auto,Phase.SIT_DOWN);return true}
+        if(id=="sit_floor"){seatNext=null;begin(id,auto,Phase.SIT_DOWN);return true}
+        pose=req.pose;begin(id,auto,Phase.ACTION,if(c.mode=="poses")pose else 0);return true
+    }
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>){
+        if(!eligible||!dtMs.isFinite())return
+        val dt=dtMs.coerceIn(0f,100f)
+        if(automatic&&!quiet&&phase!=Phase.IDLE)return
+        val c=clips[key]?:return
+        val step=1000f/c.fps
+        elapsed+=dt
+        when(phase){
+            Phase.IDLE->{
+                frame=frameFor(elapsed,c.fps,"loop")
+                if(!routine||manual||!quiet)return
+                wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
+                val actions=listOf("walk","stretch","sit_floor","sleep")
+                val id=actions[routineIndex++%actions.size];wait=22000f+(routineIndex%3)*5000f
+                if(!play(id,true,obstacles)&&id=="walk")play("stretch",true,obstacles)
+            }
+            Phase.WALK->{
+                var budget=dt*.00085f
+                while(path.isNotEmpty()&&budget>0f){
+                    val b=path.first()
+                    if(!V9Navigation.clear(point,b,obstacles)){
+                        val retry=target?.let{V9Navigation.route(point,it.point,obstacles)}
+                        if(retry.isNullOrEmpty()){idle();wait=8000f;return}
+                        path=retry.toMutableList();return
+                    }
+                    val d=V9Navigation.distance(point,b)
+                    if(d<.0001f){path.removeAt(0);continue}
+                    val n=minOf(d,budget);mirrored=b.x<point.x-.01f
+                    point=V9Navigation.Point(point.x+(b.x-point.x)*n/d,point.z+(b.z-point.z)*n/d)
+                    budget-=n;if(n>=d-.0001f)path.removeAt(0)
+                }
+                if(path.isEmpty()){
+                    val rest=restAfterWalk;val auto=automatic;lastSpot=target?.id?:lastSpot
+                    idle();if(rest)play("sit_floor",auto,obstacles)
+                }else frame=frameFor(elapsed,c.fps,"loop")
+            }
+            Phase.SIT_DOWN->{
+                frame=minOf(7,(elapsed/step).toInt())
+                if(elapsed>=step*8){val next=seatNext;seatNext=null
+                    if(next!=null)begin(next.id,next.auto,Phase.SEATED)
+                    else begin("sit_floor",automatic,Phase.HOLD,7)
+                }
+            }
+            Phase.HOLD->if(elapsed>=if(automatic)14500f else 7000f){
+                standFrom=7;queued=null;begin("sit_floor",automatic,Phase.STAND,7)
+            }
+            Phase.STAND->{
+                frame=maxOf(0,standFrom-(elapsed/step).toInt())
+                if(elapsed>=step*(standFrom+1)){val next=queued;idle();if(next!=null)play(next.id,next.auto,obstacles,next.pose)}
+            }
+            Phase.SEATED->frame=frameFor(elapsed,c.fps,if(c.mode=="once")"pingpong" else c.mode)
+            Phase.ACTION->{
+                if(c.mode=="poses"){frame=pose;return}
+                if(c.mode=="loop"||c.mode=="pingpong"){frame=frameFor(elapsed,c.fps,c.mode);return}
+                val forward=step*8;val reverse=key in listOf("sit","sit_alt","sit_alt2","sleep")
+                val hold=if(key=="sleep")2500f else 650f
+                val duration=forward+hold+if(reverse)step*7 else 0f
+                if(elapsed>=duration){idle();return}
+                frame=if(elapsed<forward)(elapsed/step).toInt() else if(elapsed<forward+hold||!reverse)7 else maxOf(0,6-((elapsed-forward-hold)/step).toInt())
+            }
+        }
+    }
+    companion object{
+        fun frameFor(t:Float,fps:Float,mode:String):Int{
+            val i=(t*fps/1000f).toInt().coerceAtLeast(0)
+            return when(mode){"pingpong"->7-kotlin.math.abs(7-i%14);"loop"->i%8;else->minOf(7,i)}
+        }
+    }
+}
