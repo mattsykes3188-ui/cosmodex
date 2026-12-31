@@ -14,6 +14,7 @@ class Prefs(context: Context) {
     fun launcherPins(): Set<String>? = store.getStringSet("minerva_pins", null)?.toSet()
     fun saveLauncherPins(pins: Set<String>) { store.edit().putStringSet("minerva_pins", pins.toSet()).apply() }
     var workspaceLayout by int("workspaceLayout", 0, 0..1)
+    var magneticWindows by bool("magneticWindows", true)
     var stereo by bool("stereo", true)
     var dwell by bool("dwell", false)
     var relativeMouse by bool("relativeMouse", false)

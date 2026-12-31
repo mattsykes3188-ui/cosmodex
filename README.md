@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Spatial Intelligence RC17
+
+Ao mover uma janela pela barra superior, as barras dos dois monitores ficam verdes quando um encaixe lateral próximo está disponível. Somente ao soltar a janela ela é alinhada; o vizinho permanece imóvel. O sistema considera largura, altura, distância, espaço para controles e outros monitores. Alinhamento de topo ou centro ocorre quando já estão próximos. O gerenciador permite desligar o encaixe. Novas janelas procuram espaço disponível sem reorganizar as existentes; ao fechar uma janela as demais conservam posição (exceto arco ativo). Trazer para cá mantém o ponto solicitado. Encaixe desativado no cinema e na sala mapeada; no arco, mover uma janela manualmente separa o grupo como antes. As projeções angulares são aproximações, e não uma garantia de ausência de colisões físicas em todas as orientações. 
+
 ## Spatial UX RC16
 
 Dock mais próximo da visão, monitores em ordem numérica, rótulos de aplicativos, atalhos acima do dock e acesso direto ao arco. Menus contextuais com até cinco ações por página, navegação por setas ou roda, fechamento explícito e sem click-through. Superfícies sólidas substituem vidro em partes do shell para reduzir amostragem de ambiente. Feedback do mouse não desloca ou amplia ícones; barras de janelas mantêm o foco destacado. Todos os recursos RC15 permanecem, sem novas permissões. A aparência e o campo de visão dependem das lentes e requerem teste físico.

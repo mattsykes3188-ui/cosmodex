@@ -109,6 +109,7 @@ class StartActivity : ComponentActivity() {
             addView(toggle("Mostrar FPS no painel", prefs.showDiagnostics) { prefs.showDiagnostics = it })
             addView(toggle("Perfil GPU S24 FE", prefs.s24Profile) { prefs.s24Profile = it })
             addView(toggle("Economia por monitor", prefs.adaptiveMonitors) { prefs.adaptiveMonitors = it })
+            addView(toggle("Encaixe magnético de janelas", prefs.magneticWindows) { prefs.magneticWindows = it })
             addView(label("Prioriza monitor ativo e sob o cursor. Telas secundárias recebem menos atualizações. Não fecha nem pausa aplicativos.", 13f, 400, 0.8f))
             addView(button("Aplicar configuração S24 FE", false) { prefs.applyS24Profile(); render() }, params(top = 8))
             addView(label("60 Hz de referência, resolução adaptativa, mãos pausadas enquanto o mouse está conectado, mapeamento e gravação desativados ao aplicar. Calibração e layouts preservados.", 13f, 400, 0.8f))

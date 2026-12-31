@@ -142,6 +142,8 @@ class Scene(
     private var grabDistance = 2f
     private var gestureMoved = false
     private var grabStartDistance = 2f
+    private var pendingSnap:SpatialAlignment.Snap?=null
+    private var snapWindow:AppWindow?=null
     private var grabInitialYaw = 0f
     private var grabInitialPitch = 0f
     private var resizeInitialW = 0f
@@ -807,7 +809,7 @@ class Scene(
         val w = AppWindow(entry, true, shell, desktop = true)
         w.monitorSlot=MonitorSlots.next(windows.map { it.monitorSlot })
         windows.add(w); focus(w)
-        if(saved==null) { buildWindow(w); arrange() } else applyPlacement(w,saved,anchor)
+        if(saved==null) { buildWindow(w); arrangeNew(w) } else applyPlacement(w,saved,anchor)
         w.panel.settle()
         setHome(false); host.openWindow(w)
         toast("Tentando iniciar o desktop do sistema")
@@ -1137,7 +1139,7 @@ class Scene(
         window.monitorSlot=MonitorSlots.next(windows.map { it.monitorSlot })
         windows.add(window)
         focus(window)
-        if (saved == null) { buildWindow(window); arrange() } else applyPlacement(window, saved, anchor)
+        if (saved == null) { buildWindow(window); arrangeNew(window) } else applyPlacement(window, saved, anchor)
         window.panel.settle()
         setHome(false)
         host.openWindow(window)
@@ -1151,6 +1153,52 @@ class Scene(
     }
 
     /** The newest goes in the middle, the others on either side; windows moved by the user are left alone. */
+    private fun footprint(w:AppWindow):SpatialAlignment.Footprint {
+        val x=w.panel.targetPos[0]-eye[0];val y=w.panel.targetPos[1]-eye[1];val z=w.panel.targetPos[2]-eye[2]
+        val d=hypot(hypot(x,y),z).coerceAtLeast(.5f)
+        val yaw=deg(atan2(-x,-z))
+        val pitch=deg(asin((y/d).coerceIn(-1f,1f)))
+        // Reserve space for titlebar, lower controls and corner handle as well as content.
+        return SpatialAlignment.Footprint(w.monitorSlot,yaw,pitch,d,
+            SpatialAlignment.halfAngle(maxOf(w.width+.26f,.90f),w.panel.targetScale,d),
+            SpatialAlignment.halfAngle(w.height+.43f,w.panel.targetScale,d))
+    }
+
+    private fun otherFootprints(w:AppWindow)=windows.filter { it!==w && !it.closed && !it.minimized }.map(::footprint)
+
+    private fun arrangeNew(w:AppWindow) {
+        if(arcMode || room.active) { arrange(); return }
+        val d=2f
+        val seed=SpatialAlignment.Footprint(w.monitorSlot,home.yaw,0f,d,
+            SpatialAlignment.halfAngle(maxOf(w.width+.26f,.90f),1f,d),
+            SpatialAlignment.halfAngle(w.height+.43f,1f,d))
+        val location=SpatialAlignment.findSpace(home.yaw,seed,otherFootprints(w),prefs.workspaceLayout==1)
+        place(w,location.yaw,location.pitch,d)
+        dockDirty=true
+    }
+
+    private fun clearSnap() { pendingSnap=null; snapWindow=null }
+
+    private fun previewSnap(w:AppWindow) {
+        clearSnap()
+        if(!prefs.magneticWindows || room.active || cinema!=null || w.minimized) return
+        pendingSnap=SpatialAlignment.suggest(footprint(w),otherFootprints(w))
+        if(pendingSnap!=null) snapWindow=w
+    }
+
+    private fun commitSnap(w:AppWindow) {
+        if(snapWindow!==w || pendingSnap==null) { clearSnap(); return }
+        // Re-evaluate at release; a neighbor may have closed or changed size.
+        val snap=if(prefs.magneticWindows && !room.active && cinema==null)
+            SpatialAlignment.suggest(footprint(w),otherFootprints(w)) else null
+        clearSnap()
+        if(snap!=null) {
+            val d=footprint(w).distance
+            place(w,snap.yaw,snap.pitch,d)
+            w.movedByUser=true
+        }
+    }
+
     private fun arrange() {
         if (arcMode) {
             if (focused !in windows || focused?.minimized==true) focused=windows.lastOrNull { !it.minimized }
@@ -1443,7 +1491,8 @@ class Scene(
         win.minimized = false
         if (cinema != null && cinema !== win) exitCinema(true)
         focus(win)
-        if (wasMinimized && (arcMode || !win.movedByUser)) arrange()
+        if (wasMinimized && arcMode) arrange()
+        else if(wasMinimized && !win.movedByUser) arrangeNew(win)
         dockDirty = true
         setHome(false)
     }
@@ -1463,7 +1512,8 @@ class Scene(
         win.closed = true
         host.closeWindow(win)
         win.releaseTexture()
-        arrange()
+        clearSnap()
+        if(arcMode) arrange() else { if(focused !in windows) focused=windows.lastOrNull { !it.minimized }; dockDirty=true }
         if (windows.isEmpty() || (windows.all { it.minimized } && !prefs.desktopDock)) setHome(true)
         else if (homeVisible && tab == Tab.APPS) buildHome()
     }
@@ -1593,6 +1643,7 @@ class Scene(
         }
         rows.add((if(arcMode) "Separar monitores" else "Unir em arco") to { toggleArcFromHead() })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
+        rows.add((if(prefs.magneticWindows) "Encaixe magnético: ligado" else "Encaixe magnético: desligado") to { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildMonitorManager() })
         rows.add("Espaços salvos" to { dismissOptions(); setHome(true); show(Tab.WORKSPACE) })
         rows.add("Desempenho e RAM" to { buildPerformanceOptions() })
         rows.add("Voltar" to { buildOptions() })
@@ -1895,6 +1946,7 @@ class Scene(
 
     /** Tracking loss / Android cancellation is not a click or a resize commit. */
     fun cancelPress() {
+        clearSnap()
         val p = pressed
         pressed = null
         isDown = false
@@ -1941,6 +1993,7 @@ class Scene(
         grabYaw = rayYaw()
         grabPitch = rayPitch()
         if (e?.grab == true) {
+            clearSnap()
             windows.firstOrNull { it.panel === h.panel }?.let(::focus)
             // Direction and distance of the window center as seen from the head.
             val to = FloatArray(3) { h.panel.pos[it] - eye[it] }
@@ -2027,6 +2080,7 @@ class Scene(
                 place(w, grabInitialYaw + SpatialGesture.deadZone(yawDelta, zone),
                     (grabInitialPitch + SpatialGesture.deadZone(pitchDelta, zone)).coerceIn(-60f, 60f),
                     grabStartDistance * factor)
+                previewSnap(w)
                 if (room.active || factor != 1f) showDistance(w)
             }
             p.panel === home && tab == Tab.APPS -> {
@@ -2062,7 +2116,12 @@ class Scene(
             buildWindow(w)
             if (arcMode && cinema == null) layoutArc()
         }
+        else if(e.grab && gestureMoved) {
+            windows.firstOrNull { it.panel===p.panel }?.let(::commitSnap)
+            clearSnap()
+        }
         else if (!longFired && !swiped) {
+            clearSnap()
             // Small slips during a hand press must not cancel the click.
             val steady = handPressed && hypot(angle(rayYaw() - pressYaw), rayPitch() - pressPitch) < 2.5f
             val stableMouseTap=mouseTap && p.panel.visible && p.panel.elements.any { it === e }
@@ -2230,7 +2289,10 @@ class Scene(
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
             w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.SOLID && it.h>.10f }?.color?.let { c ->
                 val active=w===focused && !homeVisible && !w.minimized
-                c[0]=if(active) .075f else .035f; c[1]=if(active) .21f else .052f; c[2]=if(active) .31f else .075f
+                val aligned=snapWindow===w || pendingSnap?.neighbor==w.monitorSlot
+                c[0]=if(aligned) .07f else if(active) .075f else .035f
+                c[1]=if(aligned) .35f else if(active) .21f else .052f
+                c[2]=if(aligned) .25f else if(active) .31f else .075f
             }
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
             val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
