@@ -130,6 +130,20 @@ class StartActivity : ComponentActivity() {
             val configured = AssistantClient.config(this@StartActivity) != null
             addView(label(if (configured) "Conectado a um servidor configurado. Diga: pergunte à IA..." else "Desativado. Os comandos locais continuam disponíveis.", 15f, 400, 0.8f))
             addView(button("Configurar IA", false) { configureAssistant() }, params(top = 12))
+            addView(toggle("Ler respostas em voz alta", prefs.speakAnswers) { prefs.speakAnswers = it })
+            addView(label("Velocidade da voz: ${prefs.speechRate}%", 15f, 500, 0.85f))
+            addView(android.widget.SeekBar(this@StartActivity).apply {
+                max = 50; progress = prefs.speechRate - 75
+                contentDescription = "Velocidade da voz"
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) prefs.speechRate = 75 + value
+                    }
+                    override fun onStartTrackingTouch(bar: android.widget.SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: android.widget.SeekBar?) { render() }
+                })
+            }, params(top = 4))
+            addView(label("Utiliza uma voz em português instalada no Android, sem enviar o texto a um serviço de voz online.", 13f, 400, 0.7f))
         }
 
         list.addView(button("Entrar em VR", true) { enter(true) }, params(top = 10))

@@ -8,6 +8,8 @@ import kotlin.reflect.KProperty
 class Prefs(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("vision", Context.MODE_PRIVATE)
 
+    var speakAnswers by bool("speakAnswers", false)
+    var speechRate by int("speechRate", 100, 75..125)
     var stereo by bool("stereo", true)
     var dwell by bool("dwell", false)
     var hands by bool("hands", false)

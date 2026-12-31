@@ -41,6 +41,8 @@ class Scene(
         fun volume(step: Int): String
         fun exit()
         fun requestVoice()
+        fun replayAssistant()
+        fun silenceAssistant()
     }
 
     private enum class Tab { APPS, ENVIRONMENTS, SETTINGS, ASSISTANT }
@@ -282,7 +284,9 @@ class Scene(
         button(home, Glyph.NEXT, 0.07f, -0.43f, 0.115f, glass = true) {
             if (assistantPage < pages.lastIndex) { assistantPage++; buildHome() }
         }
-        button(home, Glyph.MIC, 0.47f, -0.43f, 0.115f, glass = true) { host.requestVoice() }
+        button(home, Glyph.SPEAKER, 0.26f, -0.43f, 0.105f, glass = true) { host.replayAssistant() }
+        button(home, Glyph.SILENCE, 0.43f, -0.43f, 0.105f, glass = true) { host.silenceAssistant() }
+        button(home, Glyph.MIC, 0.60f, -0.43f, 0.105f, glass = true) { host.requestVoice() }
     }
 
     private fun buildApps() {

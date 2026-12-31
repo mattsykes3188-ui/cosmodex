@@ -59,6 +59,21 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private lateinit var speaker: AssistantSpeech
+    private var lastAnswer = ""
+    private var speechEpoch = 0
+
+    override fun replayAssistant() = runOnUiThread {
+        if (!started || isFinishing) return@runOnUiThread
+        if (recognizer != null) { post { it.toast("Encerre a escuta antes de reproduzir") }; return@runOnUiThread }
+        if (lastAnswer.isBlank()) { post { it.toast("Nenhuma resposta para reproduzir") }; return@runOnUiThread }
+        speaker.speak(lastAnswer, prefs.speechRate)
+    }
+
+    override fun silenceAssistant() = runOnUiThread {
+        speechEpoch++
+        speaker.stop()
+    }
     private val assistantExecutor = Executors.newSingleThreadExecutor()
     private var assistantJob: java.util.concurrent.Future<*>? = null
     private var assistantGeneration = 0
@@ -70,11 +85,19 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (config == null) { post { it.showAssistant(question, "IA desativada. Configure o servidor na tela inicial.") }; return }
         if (assistantJob?.isDone == false) { post { it.toast("Já existe uma pergunta em andamento") }; return }
         val generation = ++assistantGeneration
+        val answerSpeechEpoch = speechEpoch
+        lastAnswer = ""
         post { it.showAssistant(question, "Consultando a IA…") }
         assistantJob = assistantExecutor.submit {
             val answer = AssistantClient.ask(config, question)
             main.post {
-                if (started && generation == assistantGeneration) post { it.showAssistant(question, answer, false) }
+                if (started && generation == assistantGeneration) {
+                    lastAnswer = answer
+                    post { it.showAssistant(question, answer, false) }
+                    if (prefs.speakAnswers && recognizer == null && speechEpoch == answerSpeechEpoch) {
+                        speaker.speak(answer, prefs.speechRate)
+                    }
+                }
             }
         }
     }
@@ -85,6 +108,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun requestVoice() = runOnUiThread {
         if (!started || isFinishing) return@runOnUiThread
+        speechEpoch++
+        speaker.stop()
         if (recognizer != null) {
             stopVoice()
             post { it.toast("Escuta encerrada") }
@@ -172,6 +197,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = Prefs(this)
+        speaker = AssistantSpeech(this) { message -> if (started) post { it.toast(message) } }
         stereo = prefs.stereo
         head = HeadTracker(this)
         audio = getSystemService(AudioManager::class.java)
@@ -237,6 +263,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onStop() {
+        speechEpoch++
+        speaker.stop()
         assistantGeneration++
         assistantJob?.cancel(true)
         assistantJob = null
@@ -254,6 +282,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onDestroy() {
+        speaker.close()
         assistantExecutor.shutdownNow()
         stopVoice()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
