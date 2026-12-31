@@ -54,7 +54,11 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
 
     /** Converts the requested size in meters to pixels; the app re-lays out for the new size. */
     fun resizeTo(widthM: Float, heightM: Float) {
-        if (desktop) return // Keep desktop aspect and density fixed for the initial probe.
+        if (desktop) {
+            // Scale the virtual screen without changing its pixel resolution or aspect.
+            size = (widthM / (pixelW * METERS_PER_PX)).coerceIn(0.5f,2.5f)
+            return
+        }
         val w = pixelsFor(widthM)
         val h = pixelsFor(heightM)
         if (w == pixelW && h == pixelH) return

@@ -130,6 +130,14 @@ class Scene(
     private var resizeInitialH = 0f
     private var resizeStartX = 0f
     private var resizeStartY = 0f
+    private val resizePlane = Panel(dist = 2f, free = true)
+    private val resizeOrigin = FloatArray(3)
+    private val resizeOldTarget = FloatArray(3)
+    private var resizeOldScale = 1f
+    private var resizeOldYaw = 0f
+    private var resizeOldPitch = 0f
+    private var resizeOldMoved = false
+    private var resizeInitialSize = 1f
     private var pressYaw = 0f
     private var pressPitch = 0f
     /** Head position in the room. */
@@ -907,7 +915,7 @@ class Scene(
             p.add(Element(0f, 0.04f, 0.22f, 0.22f, Shaders.IMAGE).apply { radius = 0.11f; tex = win.app.backTex; front = win.app.frontTex })
             label(p, win.app.label, 0f, -0.14f, 0.045f, 600, 12f)
         }
-        p.add(Element(0f, 0f, w, h, Shaders.IMAGE).apply { radius = 0.055f; tex = win.tex; window = win; alpha = 0f; z = 0.001f })
+        p.add(Element(0f, 0f, w, h, Shaders.IMAGE).apply { radius = 0.055f; tex = win.tex; window = win; alpha = if (win.hasFrame && win.hadContent) 1f else 0f; z = 0.001f })
 
         // Compact titlebar + separate controls: works on both portrait and landscape windows.
         val top = h / 2 + 0.078f
@@ -937,13 +945,18 @@ class Scene(
             button(p, item.first, (i - 3) * step, y, 0.105f, selected = item.second) { item.third() }
         }
         p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = floatArrayOf(1f, 1f, 1f, 0.75f); grab = true; hitPad = 0.035f })
-        // Bottom-right corner: grab and drag to change width and height independently.
-        if (!win.desktop) p.add(Element(w / 2 + 0.026f, -h / 2 - 0.027f, 0.1f, 0.1f, Shaders.IMAGE).apply {
+        // A large dedicated drag handle, outside the content and above the toolbar.
+        val cx = w / 2 + 0.066f
+        val cy = -h / 2 + 0.022f
+        p.add(Element(cx, cy, 0.148f, 0.148f, Shaders.SOLID).apply {
+            radius = 0.038f
+            color = floatArrayOf(0.10f, 0.34f, 0.49f, 0.98f)
+            corner = true; hitPad = 0.026f; z = 0.015f
+            hover = if (pressed?.panel === p && pressed?.element?.corner == true) 1f else 0f
+        })
+        p.add(Element(cx, cy, 0.101f, 0.101f, Shaders.IMAGE).apply {
             tex = text.glyph(Glyph.CORNER).id
-            color = floatArrayOf(1f, 1f, 1f, 0.85f)
-            corner = true
-            hitPad = 0.015f
-            z = 0.01f
+            z = 0.024f
         })
     }
 
@@ -1466,7 +1479,16 @@ class Scene(
         gestureMoved = false
         p?.element?.window?.touchCancel()
         if (p?.element?.corner == true) {
-            windows.firstOrNull { it.panel === p.panel }?.let { w -> w.preview = null; buildWindow(w) }
+            windows.firstOrNull { it.panel === p.panel }?.let { w ->
+                if (w.preview != null) {
+                    w.preview = null
+                    resizeOldTarget.copyInto(w.panel.targetPos)
+                    w.panel.targetScale=resizeOldScale
+                    w.panel.targetYaw=resizeOldYaw; w.panel.targetPitch=resizeOldPitch
+                    w.movedByUser=resizeOldMoved
+                    buildWindow(w)
+                }
+            }
         }
     }
 
@@ -1508,8 +1530,18 @@ class Scene(
                 focus(w)
                 resizeInitialW = w.width
                 resizeInitialH = w.height
+                resizeInitialSize = w.size
                 resizeStartX = h.x + e.x
                 resizeStartY = h.y + e.y
+                // Freeze the initial plane to avoid feedback as the corner moves.
+                w.panel.matrix.copyInto(resizePlane.matrix)
+                resizePlane.scale = w.panel.scale
+                w.panel.pos.copyInto(resizeOrigin)
+                w.panel.targetPos.copyInto(resizeOldTarget)
+                resizeOldScale = w.panel.targetScale
+                resizeOldYaw = w.panel.targetYaw
+                resizeOldPitch = w.panel.targetPitch
+                resizeOldMoved = w.movedByUser
             }
         }
         return e != null
@@ -1517,6 +1549,18 @@ class Scene(
 
     private fun focus(win: AppWindow) {
         if (focused !== win) { focused = win; dockDirty = true }
+    }
+
+    private fun positionResized(w: AppWindow, width:Float, height:Float) {
+        val p=w.panel
+        val offset=CornerResize.centerOffset(resizeInitialW,resizeInitialH,width,height)
+        for (i in 0..2) p.targetPos[i] = resizeOrigin[i] +
+            resizePlane.matrix[i]*offset.w + resizePlane.matrix[4+i]*offset.h
+        p.targetScale=resizePlane.scale
+        // Hold the opposite corner stationary while dragging.
+        p.targetYaw=p.yaw; p.targetPitch=p.pitch
+        p.targetPos.copyInto(p.pos)
+        w.movedByUser=true
     }
 
     private fun drag() {
@@ -1527,16 +1571,19 @@ class Scene(
             win != null -> if (p.panel.intersect(eye, ray, tmp)) win.touchMove(tmp[0] / e.w + 0.5f, 0.5f - tmp[1] / e.h)
             e?.corner == true -> {
                 val w = windows.firstOrNull { it.panel === p.panel } ?: return
-                if (!p.panel.intersect(eye, ray, tmp)) return
+                if (!resizePlane.intersect(eye, ray, tmp)) return
                 val dx = tmp[0] - resizeStartX
                 val dy = resizeStartY - tmp[1]
-                if (!gestureMoved && hypot(dx, dy) < 0.022f) return
+                if (!gestureMoved && hypot(dx, dy) < if (mouse.active) 0.004f else 0.022f) return
                 gestureMoved = true
-                val nw = w.clampMeters(SpatialGesture.resizeFrom(resizeInitialW, dx))
-                val nh = w.clampMeters(SpatialGesture.resizeFrom(resizeInitialH, dy))
+                val next = if (w.desktop) CornerResize.proportional(resizeInitialW,resizeInitialH,dx,dy,
+                    .5f/resizeInitialSize,2.5f/resizeInitialSize) else CornerResize.free(resizeInitialW,resizeInitialH,dx,dy,handPressed)
+                val nw = if (w.desktop) next.w else w.clampMeters(next.w)
+                val nh = if (w.desktop) next.h else w.clampMeters(next.h)
                 val old = w.preview
-                if (old == null || abs(old[0] - nw) > 0.012f || abs(old[1] - nh) > 0.012f) {
+                if (old == null || abs(old[0] - nw) > 0.003f || abs(old[1] - nh) > 0.003f) {
                     w.preview = floatArrayOf(nw, nh)
+                    positionResized(w,nw,nh)
                     buildWindow(w)
                 }
             }
@@ -1577,7 +1624,12 @@ class Scene(
         val e = p?.element ?: return
         if (e.window != null) e.window!!.touchUp()
         else if (e.corner) windows.firstOrNull { it.panel === p.panel }?.let { w ->
-            w.preview?.let { (pw, ph) -> w.preview = null; w.resizeTo(pw, ph) }
+            w.preview?.let { (pw, ph) ->
+                w.preview = null
+                w.resizeTo(pw, ph)
+                positionResized(w,w.width,w.height)
+                w.distance = hypot(hypot(w.panel.targetPos[0]-eye[0],w.panel.targetPos[1]-eye[1]),w.panel.targetPos[2]-eye[2])
+            }
             buildWindow(w)
         }
         else if (!longFired && !swiped) {
@@ -1756,7 +1808,7 @@ class Scene(
         updateDwell(dt)
         val over = hit?.element
         for (p in panels()) for (e in p.elements) {
-            val target = if (e === over && (e.onClick != null || e.grab)) 1f else 0f
+            val target = if (e === over && (e.onClick != null || e.grab || e.corner)) 1f else 0f
             e.hover += (target - e.hover) * ease
             e.press += ((if (isDown && pressed?.element === e) 1f else 0f) - e.press) * ease
         }
@@ -1829,7 +1881,8 @@ class Scene(
         glUniform1f(program["uRadius"], e.radius)
         glUniform1f(program["uAlpha"], alpha)
         glUniform1f(program["uHover"], e.hover)
-        glUniform4fv(program["uColor"], 1, e.color, 0)
+        if (e.corner) glUniform4f(program["uColor"], 0.10f + e.hover*0.12f, 0.34f+e.hover*0.24f, 0.49f+e.hover*0.28f, 0.98f)
+        else glUniform4fv(program["uColor"], 1, e.color, 0)
         val h = hit
         if (h != null && h.element === e) glUniform2f(program["uHit"], h.x, h.y)
         if (e.window != null) {

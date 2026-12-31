@@ -84,7 +84,11 @@ class TextPainter(context: Context) {
                 c.drawPath(Path().apply { moveTo(32f, back); lineTo(48f, tip); lineTo(64f, back) }, line)
                 c.drawLine(if (up) 34f else 24f, if (up) 14f else 82f, if (up) 62f else 72f, if (up) 14f else 82f, line)
             }
-            Glyph.CORNER -> c.drawArc(android.graphics.RectF(-34f, -34f, 74f, 74f), 0f, 90f, false, line.apply { strokeWidth = 11f })
+            Glyph.CORNER -> {
+                c.drawLine(23f, 23f, 73f, 73f, line)
+                c.drawPath(Path().apply { moveTo(23f,43f); lineTo(23f,23f); lineTo(43f,23f) },line)
+                c.drawPath(Path().apply { moveTo(53f,73f); lineTo(73f,73f); lineTo(73f,53f) },line)
+            }
             Glyph.MINUS -> c.drawLine(28f, 48f, 68f, 48f, line)
             Glyph.CINEMA -> {
                 c.drawRoundRect(10f, 22f, 86f, 66f, 8f, 8f, line)

@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Redimensionar janelas
+
+Arraste o botão azul com setas diagonais no canto inferior direito. O canto superior esquerdo fica fixo; janelas comuns mudam largura e altura, e o monitor DeX mantém a proporção 16:9 sem alterar a resolução interna. Arraste a barra superior para mover a tela. A janela não recebe cliques de aplicativos durante o redimensionamento.
+
 ## DeX Bridge experimental
 
 Em Apps > DeX Lab > Criar monitor, a Minerva tenta abrir um monitor virtual de 1920×1080/284 dpi com decorações do sistema. Requer Android 16+, Shizuku e suporte da ROM. Não força serviços Samsung nem altera configurações globais. Um frame recebido não prova que o DeX iniciou. O painel mostra ID, frames e pacotes detectados; use Atualizar para consultar. O display permanece aberto até encerramento explícito, mesmo sem tarefas. O usuário pode voltar às janelas comuns pelo menu. Consulte [notas RC5](docs/minerva-1.0-rc5.md).
