@@ -81,6 +81,7 @@ class SpatialMouse {
     }
     private fun clearPending() { pendingX=0f;pendingY=0f;pendingPixelsX=0f;pendingPixelsY=0f }
     fun releaseButtons() { buttons=0; dragging=false; clearPending() }
+    fun resetMotionOrigin() { absoluteReady=false; clearPending() }
     fun clear() { active=false; initialized=false; absoluteReady=false; releaseButtons(); x=0f;y=0f }
     companion object { const val DRAG_SLOP_PX=5f }
 }

@@ -1574,6 +1574,11 @@ class Scene(
         mouse.releaseButtons()
     }
 
+    fun cancelQueuedMouse() {
+        cancelMouseButtons()
+        mouse.resetMotionOrigin()
+    }
+
     private fun updateMouseHover() {
         if (!mouse.active || isDown || contextWindow != null) return
         val target = hit
@@ -1604,7 +1609,7 @@ class Scene(
         }
         hit = pick()
         if (edges.hands) {
-            cancelPress()
+            cancelMouseButtons()
             if (scanning) finishScan("Mapeamento ignorado") else if (options.visible) dismissOptions() else openOptions()
             return false
         }
@@ -1612,6 +1617,7 @@ class Scene(
         val desktop = target?.element?.window?.takeIf { it.desktop && it.acceptsInput }
         if (edges.home) {
             cancelPress()
+            contextWindow?.touchCancel(); contextWindow=null
             if (desktop != null && target != null) {
                 contextWindow = desktop
                 desktop.beginContextMouse(target.x / desktop.width + .5f, .5f - target.y / desktop.height)
@@ -1621,7 +1627,7 @@ class Scene(
             contextWindow?.endContextMouse(); contextWindow = null
         }
         if (contextWindow == null) {
-            if (edges.press) {
+            if (edges.press && !edges.home) {
                 lockMousePoint(hit)
                 press()
                 mouseClickHeld=isDown
@@ -2085,7 +2091,8 @@ class Scene(
         if (alpha < 0.01f) return
         val program = if (e.window != null) quadExternal else quad
         program.use()
-        val scale = 1f - e.press * 0.05f
+        // Mouse UI feedback must not move the target or shrink its hit area.
+        val scale = if (mouse.active) 1f else 1f - e.press * 0.05f
         place(panel.matrix, e.x, e.y, e.z + e.lift * e.hover * 0.6f, scale)
         glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
         glUniform1i(program["uMode"], e.mode)

@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Mouse responsivo RC11
+
+Eventos do mouse são processados no mesmo frame da pose e geometria das janelas. Movimentos absolutos sem botões são agrupados, preservando o primeiro e último ponto de cada sequência; arrastes, scroll e bordas de botões mantêm sua ordem. Fila limitada a 256 eventos: em sobrecarga extrema cancela o gesto, sem inventar cliques. Perda de foco ou dispositivo limpa eventos pendentes. Controles não encolhem ao clicar com mouse. O objetivo é reduzir atrasos e evitar cliques com geometria de outro frame; desempenho físico ainda não medido.
+
 ## Precisão do mouse RC10
 
 Eventos de botão não modificam a posição após inicialização do cursor. Um clique fixa seu ponto espacial até movimento físico intencional (5 pixels de entrada Android); arraste recebe apenas movimentos reais, sem eventos artificiais por frame. A soltura preserva o alvo do clique, e a troca de captura relativa/absoluta reancora a origem. A posição em modo mono usa a projeção correspondente ao campo de visão. Sem suavização de movimento em hover. Clique esquerdo mantém seleção; direito e meio mantêm as opções da RC9. Requer validação física do mouse e headset.

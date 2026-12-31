@@ -119,6 +119,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         dragging = false
         if (nativeMouse) {
             mouseHoverExit()
+            native(MotionEvent.ACTION_HOVER_MOVE,startX,startY,0,0,downTime)
             native(MotionEvent.ACTION_DOWN, startX,startY,1,0)
             native(MotionEvent.ACTION_BUTTON_PRESS,startX,startY,1,1)
         } else send(MotionEvent.ACTION_DOWN, startX, startY)

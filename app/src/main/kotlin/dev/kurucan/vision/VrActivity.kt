@@ -351,6 +351,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onPause() {
+        mouseFrames.reset()
         if (view.hasPointerCapture()) view.releasePointerCapture()
         post { it.mouseOff(); it.cancelPress() }
         if (wakeArmed) endWake()
@@ -397,7 +398,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) { hideBars(); if (::view.isInitialized) reportMousePresence() }
-        else if (::view.isInitialized) { if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.cancelMouseButtons(); it.cancelPress() } }
+        else if (::view.isInitialized) { mouseFrames.reset(); if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.cancelMouseButtons(); it.cancelPress() } }
     }
 
     private fun hideBars() = window.insetsController?.run {
@@ -641,6 +642,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var lookPitch = 0f
 
     private var mouseDevice = -1
+    private val mouseFrames = MouseFrameQueue()
     private fun mouseConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
         InputDevice.getDevice(id)?.let { d -> !d.isVirtual && (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)) } == true
     }
@@ -648,6 +650,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val connected = mouseConnected()
         val changed = mouseAttached != connected
         mouseAttached = connected
+        if (!connected && changed) mouseFrames.reset()
         post { it.mousePresence(connected) }
         if (changed && started && prefs.s24Profile) applyCamera()
     }
@@ -658,6 +661,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             reportMousePresence()
             if (deviceId != mouseDevice) return
             mouseDevice = -1
+            mouseFrames.reset()
             if (view.hasPointerCapture()) view.releasePointerCapture()
             post { it.mouseOff() }
         }
@@ -679,7 +683,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         mouseDevice = e.deviceId
         if (!mouseAttached) { mouseAttached = true; if (prefs.s24Profile) applyCamera() }
         val action = e.actionMasked
-        if (action == MotionEvent.ACTION_CANCEL) { post { it.cancelMouseButtons() }; return true }
+        if (action == MotionEvent.ACTION_CANCEL) { mouseFrames.reset(); return true }
         if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_HOVER_ENTER) return true
         val relative = captured || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
         val move = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
@@ -687,7 +691,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (action == MotionEvent.ACTION_BUTTON_PRESS) mask = mask or e.actionButton
         if (action == MotionEvent.ACTION_BUTTON_RELEASE) mask = mask and e.actionButton.inv()
         if (action == MotionEvent.ACTION_DOWN && mask == 0) mask = MotionEvent.BUTTON_PRIMARY
-        if (action == MotionEvent.ACTION_UP) mask = 0
+        if (action == MotionEvent.ACTION_UP) mask = e.buttonState and MotionEvent.BUTTON_PRIMARY.inv()
         var x=e.x; var y=e.y
         if (relative && move) for (i in 0 until e.historySize) { x+=e.getHistoricalX(i); y+=e.getHistoricalY(i) }
         // UI coordinates belong to the actual View, not to the eye render target.
@@ -701,10 +705,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             view.requestFocus()
             view.requestPointerCapture()
         }
-        post { scene ->
-            if (scene.mouseInput(x, y, relative, move, buttons, vw, vh, stereo, h, v))
-                runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }
-        }
+        // Motion is delivered on the same frame as the pose and hit geometry used to draw the cursor.
+        mouseFrames.offer(MousePacket(x,y,relative,move,buttons,vw,vh,stereo,h,v))
         return true
     }
 
@@ -879,6 +881,12 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         } else aim(s)
         s.pointWithHand(headM, dt, stereo, touching)
         s.update(dt)
+        for (packet in mouseFrames.drain()) {
+            if (packet.cancel) s.cancelQueuedMouse()
+            else if (s.mouseInput(packet.x,packet.y,packet.relative,packet.move,packet.buttons,
+                    packet.width,packet.height,packet.stereo,packet.scrollH,packet.scrollV))
+                runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }
+        }
         if (stereo) drawStereo(s) else drawMono(s)
         recordDemo(s, dt)
     }
