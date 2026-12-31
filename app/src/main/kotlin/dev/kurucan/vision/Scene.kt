@@ -59,10 +59,14 @@ class Scene(
     val environment = Environment(::drawUnit)
     private val text = TextPainter(context)
 
-    private val mascot=Panel(yaw=-35f,pitch=-4f,dist=2.1f)
+    private val mascot=Panel(dist=3.15f,free=true)
+    private val mascotWorld=MascotWorld()
+    private val mascotShadow=Panel(pitch=-90f,dist=3.15f,free=true).apply {
+        add(Element(0f,0f,.48f,.19f,Shaders.SHADOW).apply { radius=.09f;color=floatArrayOf(0f,0f,0f,.27f);blocks=false })
+    }
     private val mascotContext=context.applicationContext
     private val mascotTextures=MinervaMascot.textures(context)
-    private val animationAvailable=MascotAnimationAtlas.available(context)
+    private val animationAvailable=MascotAnimationAtlas.available(context) || MascotAnimationAtlas.available(context,true)
     private var animationTextures=intArrayOf()
     private var loadedClip:MascotMotion.Clip?=null
     private var playingClip:MascotMotion.Clip?=null
@@ -2491,7 +2495,7 @@ class Scene(
         mascotPose=pose.coerceIn(0,MinervaMascot.COUNT-1)
         mascotUntil=if(duration>0L) SystemClock.uptimeMillis()+duration else 0L
         mascot.elements.clear()
-        mascot.add(Element(0f,0f,1.02f*MinervaMascot.WIDTH/MinervaMascot.HEIGHT,1.02f,Shaders.IMAGE).apply {
+        mascot.add(Element(0f,0f,MascotWorld.HEIGHT*MinervaMascot.WIDTH/MinervaMascot.HEIGHT,MascotWorld.HEIGHT,Shaders.IMAGE).apply {
             tex=mascotTextures[mascotPose]; blocks=false
         })
     }
@@ -2499,12 +2503,12 @@ class Scene(
     private fun showAnimationFrame(frame:Int) {
         val tex=animationTextures.getOrNull(frame) ?: return
         val element=mascot.elements.firstOrNull()
-        val w=1.02f*MascotMotion.WIDTH/MascotMotion.HEIGHT
-        if(element!=null) { element.tex=tex; element.w=w; element.h=1.02f }
-        else mascot.add(Element(0f,0f,w,1.02f,Shaders.IMAGE).apply { this.tex=tex;blocks=false })
+        val w=MascotWorld.HEIGHT*MascotMotion.WIDTH/MascotMotion.HEIGHT
+        if(element!=null) { element.tex=tex; element.w=w; element.h=MascotWorld.HEIGHT }
+        else mascot.add(Element(0f,0f,w,MascotWorld.HEIGHT,Shaders.IMAGE).apply { this.tex=tex;blocks=false })
     }
     private fun playMascot(clip:MascotMotion.Clip) {
-        if(!animationAvailable) { toast("Importe a biblioteca RC43");return }
+        if(!MascotAnimationAtlas.supports(mascotContext,clip)) { toast("Importe a biblioteca correspondente");return }
         if(loadedClip!=clip || animationTextures.isEmpty()) {
             val next=MascotAnimationAtlas.textures(mascotContext,clip)
             if(next.isEmpty()) { toast("Não foi possível carregar a animação");return }
@@ -2513,9 +2517,14 @@ class Scene(
         }
         mascotManual=true; mascotUntil=0L; animationElapsed=0f
         playingClip=clip; showAnimationFrame(0)
+        if(clip==MascotMotion.Clip.WALK) {
+            if(!mascotWorld.initialized) mascotWorld.anchor(eye,home.targetYaw,prefs.mascotLeft)
+            prefs.mascotLeft=mascotWorld.x>0f
+            mascotWorld.beginWalk(prefs.mascotLeft)
+        }
     }
     private fun buildAnimationOptions() {
-        optionRows("MINERVA · Animações",MascotMotion.Clip.entries.map { clip ->
+        optionRows("MINERVA · Animações",MascotMotion.Clip.entries.filter { MascotAnimationAtlas.supports(mascotContext,it) }.map { clip ->
             clip.title to { dismissOptions();prefs.mascotVisible=true;playMascot(clip) }
         },::buildMascotOptions)
     }
@@ -2531,11 +2540,12 @@ class Scene(
         optionRows("MINERVA · Mascote",listOf(
             (if(prefs.mascotVisible) "Ocultar mascote" else "Mostrar mascote") to { prefs.mascotVisible=!prefs.mascotVisible; dismissOptions() },
             "Repouso / automático" to { mascotManual=false; mascotReact(0); dismissOptions() },
-            "Animações · 5 sequências" to { buildAnimationOptions() },
+            "Animações disponíveis" to { buildAnimationOptions() },
             "Reflexão" to { mascotManual=true; mascotReact(1); dismissOptions() },
             "Sorriso" to { mascotManual=true; mascotReact(2); dismissOptions() },
             "Saudação" to { mascotManual=true; mascotReact(3); dismissOptions() },
-            (if(prefs.mascotLeft) "Mover para direita" else "Mover para esquerda") to { prefs.mascotLeft=!prefs.mascotLeft; dismissOptions() }
+            "Caminhar para outro lado" to { dismissOptions();playMascot(MascotMotion.Clip.WALK) },
+            "Trazer Minerva para perto" to { dismissOptions();mascotReact(0);mascotWorld.anchor(eye,headYawNow(),prefs.mascotLeft) }
         ),::buildOptions)
     }
 
@@ -3264,9 +3274,9 @@ class Scene(
         if (home.alpha > 0.01f) add(home)
         if (scan.alpha > 0.01f) add(scan)
         // Nearer windows cover farther ones.
-        windows.filter { it.panel.alpha>.01f || it.panel.visible }.sortedBy { w -> hypot(hypot(w.panel.pos[0] - eye[0], w.panel.pos[1] - eye[1]), w.panel.pos[2] - eye[2]) - if (w === focused) 0.3f else 0f }
-            .forEach { add(it.panel) }
-        if(mascot.alpha>.01f) add(mascot)
+        val worldPanels=windows.filter { it.panel.alpha>.01f || it.panel.visible }.map { it.panel }.toMutableList()
+        if(mascot.alpha>.01f && mascot.elements.isNotEmpty()) worldPanels.add(mascot)
+        worldPanels.sortedBy { p -> hypot(hypot(p.pos[0]-eye[0],p.pos[1]-eye[1]),p.pos[2]-eye[2]) }.forEach { add(it) }
     }
 
     private fun pick(): Hit? {
@@ -3419,16 +3429,45 @@ class Scene(
         for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
         val dockHeld=isDown && pressed?.panel===dock
         dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
-        mascot.visible=MinervaMascot.visible(prefs.mascotVisible,mascotTextures.isNotEmpty() || animationAvailable,homeVisible,scanning,cinema!=null,focusMode,options.visible)
-        mascot.targetYaw=home.targetYaw+(if(prefs.mascotLeft) 35f else -35f)
-        if(mascot.visible && !mascotWelcomed) { mascotWelcomed=true; if(!mascotManual) { if(animationAvailable) playMascot(MascotMotion.Clip.GREET) else mascotReact(3,2200L) } }
-        if(mascot.visible) playingClip?.let { clip ->
+        // World-space billboard: fixed feet, upright yaw, not attached to a head-relative UI panel.
+        mascot.visible=prefs.mascotVisible && (mascotTextures.isNotEmpty() || animationAvailable) && !scanning && cinema==null && !focusMode && !environment.isCamera
+        if(mascot.visible && !mascotWorld.initialized) {
+            mascotWorld.anchor(eye,home.targetYaw,prefs.mascotLeft)
+            if(mascotTextures.isNotEmpty()) mascotReact(0)
+        }
+        if(mascot.visible && !homeVisible && !mascotWelcomed) {
+            mascotWelcomed=true
+            if(!mascotManual) {
+                val first=if(MascotAnimationAtlas.supports(mascotContext,MascotMotion.Clip.GREET)) MascotMotion.Clip.GREET else MascotMotion.Clip.WALK
+                if(animationAvailable) playMascot(first) else mascotReact(3,2200L)
+            }
+        }
+        if(mascot.visible && mascot.elements.isEmpty() && animationAvailable) {
+            val first=MascotMotion.Clip.entries.firstOrNull { MascotAnimationAtlas.supports(mascotContext,it) }
+            if(first!=null) { playMascot(first);playingClip=null;showAnimationFrame(0) }
+        }
+        if(mascot.visible && !options.visible) playingClip?.let { clip ->
             animationElapsed+=dt.coerceIn(0f,.1f)*1000f
-            showAnimationFrame(MascotMotion.frame(clip,animationElapsed.toLong()))
-            if(animationElapsed>=MascotMotion.duration(clip)) { playingClip=null;showAnimationFrame(0) }
+            val t=animationElapsed.toLong()
+            if(clip==MascotMotion.Clip.WALK) {
+                mascotWorld.walk(t)
+                showAnimationFrame(((t/clip.stepMs)%MascotMotion.FRAMES).toInt())
+                if(t>=MascotWorld.WALK_MS) { playingClip=null; mascotReact(0) }
+            } else {
+                showAnimationFrame(MascotMotion.frame(clip,t))
+                if(t>=MascotMotion.duration(clip)) { playingClip=null;mascotReact(0) }
+            }
         }
         if(mascotUntil>0L && now>=mascotUntil) mascotReact(0)
-        mascot.update(ease,eye,MotionPolicy.windowEase(dt,mascot.visible))
+        if(mascotWorld.initialized) {
+            mascotWorld.position(mascot.targetPos)
+            mascot.targetYaw=deg(atan2(eye[0]-mascot.targetPos[0],eye[2]-mascot.targetPos[2]))
+            mascot.targetPitch=0f
+            mascot.settle();mascot.update(1f,eye,MotionPolicy.windowEase(dt,mascot.visible))
+            mascotShadow.targetPos[0]=mascot.pos[0];mascotShadow.targetPos[1]=mascotWorld.floor+.012f;mascotShadow.targetPos[2]=mascot.pos[2]
+            mascotShadow.visible=mascot.visible && mascot.elements.isNotEmpty()
+            mascotShadow.settle();mascotShadow.update(1f,eye,MotionPolicy.windowEase(dt,mascotShadow.visible))
+        }
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
             val captured=isDown && pressed?.panel===w.panel
@@ -3493,6 +3532,7 @@ class Scene(
         }
         if (wallAlpha > 0.02f) drawWalls(viewProj)
         Gl.bind(0, environment.texture)
+        if(mascotShadow.alpha>.01f) for(e in mascotShadow.elements) drawElement(mascotShadow,e)
         for (panel in panels().asReversed()) for (e in panel.elements) drawElement(panel, e)
         drawPointer()
     }
@@ -3520,6 +3560,7 @@ class Scene(
         val scale = if (mouse.active) 1f else 1f - e.press * 0.05f
         val lift=if(mouse.active) 0f else e.lift*e.hover
         place(panel.matrix, e.x, e.y, e.z + lift * 0.6f, scale)
+        if(panel===mascot && playingClip==MascotMotion.Clip.WALK && mascotWorld.walkingLeft) Matrix.scaleM(model,0,-1f,1f,1f)
         glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
         glUniform1i(program["uMode"], e.mode)
         glUniform2f(program["uSize"], e.w, e.h)

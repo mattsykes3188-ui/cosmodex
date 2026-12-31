@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Spatial Companion RC44
+
+Minerva is a world-space upright sprite with independent XYZ position, a session-local estimated ground plane (1.60 m below initial eye), floor shadow and movement between two world positions. She does not follow head translation/rotation; recall explicitly relocates the anchor. Window/sprite painter ordering uses center distance; this native renderer has no per-pixel depth buffer, so crossing/intersecting planes are approximate. Virtual panorama is not a physical terrain mesh; mascot disabled in passthrough/focus/cinema. Import RC43 atlas and optional Minerva_RC44_Animacoes_Extras.png via separate picker. Five extra clips: walk, irritation, shyness, affection, floor sitting. Walk can mirror art, uses a fixed path with no navigation/collision solver. Menus pause animation but do not hide her. No voice/AI automation. Device validation pending.
+
 ## Animation Engine RC43
 
 Importar Minerva_RC43_Animacoes.png (2560 × 2880, cinco linhas de oito quadros 320 × 576) na tela inicial Android. Ctrl+Alt+I > Animações reproduz sentar, comemorar, alongar, bocejar ou saudar, com pausa/retorno conforme o clipe. Saudação inicial automática; sem reações constantes. A animação pausa quando invisível. Uma sequência por vez permanece em texturas GL; a troca decodifica uma linha no compositor e pode causar breve atraso ainda não medido. Mantém compatibilidade com a prancha RC42. Sentar é pose livre, não ancorada à borda. A arte fica em importação local; não está no Git. Teste no aparelho pendente.
