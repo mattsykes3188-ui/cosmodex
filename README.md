@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Minerva V9.1 — Living Companion
+
+A prévia espacial V9.1 e seus 35 atlas WebP foram versionados em `app/src/main/assets/minerva_v9`. Para gerar o HTML autônomo, execute `python3 tools/build_minerva_v91_preview.py`. Consulte [documentação V9.1](docs/minerva-v9.1.md). A prévia não substitui o compositor Android.
+
 ## Living Minerva RC45
 
 Rotina opcional, ligada por padrão: depois de 18 segundos de repouso elegível, alterna caminhada, sentar no chão, alongamento e bocejo conforme as bibliotecas importadas. Entre ações, espera 24–36 segundos de repouso elegível. A pose sentada automática permanece por 12 segundos extras. Não inicia ações durante menus, launcher, arraste, foco/cinema ou nos quatro segundos após tecla/clique; animações em andamento pausam durante menus/gestos. Caminhada automática usa os dois pontos fixos do mundo e é evitada se a trajetória estimada cruzar o volume de um monitor; não é navegação por terreno nem colisão por pixel. Ctrl+Alt+I alterna a rotina ou escolhe poses manualmente; selecionar manualmente mantém repouso até reativar automático. Sem novas imagens ou permissões. Compatível com as duas pranchas RC43/RC44.
