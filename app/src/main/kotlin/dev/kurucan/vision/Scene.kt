@@ -31,6 +31,7 @@ class Scene(
     interface Host {
         /** Creates the virtual display and launches the app in the background. */
         fun openWindow(window: AppWindow)
+        fun launchInDesktop(window: AppWindow, app: AppEntry)
         fun closeWindow(window: AppWindow)
         fun launchOnPhone(component: String)
         fun settingsChanged()
@@ -138,6 +139,9 @@ class Scene(
     private var lastHandAt = 0L
     private var handNeedsOpen = false
     private val mouse = SpatialMouse()
+    private var mousePresent = false
+    private var hoverWindow: AppWindow? = null
+    private var contextWindow: AppWindow? = null
     private var handFresh = false
     private var handPressed = false
     private var closeness = 0f
@@ -584,8 +588,14 @@ class Scene(
         label(home,"Compatibilidade DeX depende da One UI",0f,-0.12f,0.036f,600)
         launcherChip(if(w == null) "Criar monitor" else "Abrir monitor",0f,-0.26f,0.76f,true) { openDesktop() }
         if(w != null) {
-            launcherChip("Atualizar", -0.28f,-0.44f,0.45f,false) { buildHome() }
-            launcherChip("Encerrar", 0.28f,-0.44f,0.45f,false) { close(w); buildHome() }
+            launcherChip("Atualizar", -0.52f,-0.44f,0.32f,false) { buildHome() }
+            launcherChip("Navegador", 0f,-0.44f,0.45f,false) {
+                val browser = apps.firstOrNull { it.component.startsWith("com.android.chrome/") || it.component.startsWith("com.sec.android.app.sbrowser/") }
+                if (browser == null) toast("Nenhum navegador compatível encontrado")
+                else if (!w.launchReady) toast("Aguarde o monitor iniciar")
+                else { host.launchInDesktop(w,browser); restoreWindow(w) }
+            }
+            launcherChip("Encerrar", 0.52f,-0.44f,0.32f,false) { close(w); buildHome() }
         } else label(home,"Sem HDMI · sem root · sem ajustes globais",0f,-0.44f,0.030f,500)
     }
 
@@ -736,7 +746,7 @@ class Scene(
         }
         toggle("Selecionar pelo olhar", prefs.dwell) { prefs.dwell = it }
         toggle("Gestos com as mãos", prefs.hands) { prefs.hands = it }
-        toggle("Cursor pela mão", prefs.handPointer) { prefs.handPointer = it }
+        toggle("Mouse relativo (opcional)", prefs.relativeMouse) { prefs.relativeMouse = it }
         toggle("Modo óculos VR", prefs.stereo) { prefs.stereo = it }
         toggle("Menu pela palma", prefs.wristMenu) { prefs.wristMenu = it }
         toggle("Gravar vídeo (1080p)", prefs.demo) { prefs.demo = it }
@@ -775,7 +785,7 @@ class Scene(
 
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-        val hand = if (mouse.active) "   ·   Mouse" else if (recovery.active) "   ·   Olhar" else if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
+        val hand = if (mouse.active || mousePresent) "   ·   Mouse" else if (recovery.active) "   ·   Olhar" else if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
         val diagnostics = if (prefs.showDiagnostics) "   ·   " + performanceText.substringBefore(" ·") else ""
         val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand + diagnostics +
             "|v" + voiceStatus +
@@ -1153,6 +1163,8 @@ class Scene(
     fun close(win: AppWindow) {
         if (win !in windows) return
         if (pressed?.panel === win.panel) cancelPress()
+        if (hoverWindow === win) { win.mouseHoverExit(); hoverWindow = null }
+        if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
         windows.remove(win)
         if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
         if (cinema === win) exitCinema(false)
@@ -1255,15 +1267,16 @@ class Scene(
         val clock = SystemClock.uptimeMillis()
         if (handSeen && clock - lastHandAt > 700L) handGone()
         val wasRecovery = recovery.active
-        recovery.tick(clock, stereo, mouse.active, prefs.hands, handSeen && clock - lastHandAt <= 700L, closeness < 0.35f)
+        recovery.tick(clock, stereo, mouse.active || mousePresent, prefs.hands, handSeen && clock - lastHandAt <= 700L, closeness < 0.35f)
         if (!wasRecovery && recovery.active) {
             cancelPress(); wrist.visible = false; dwell = 0f; dwellElement = null; dwellSpent = false
-            toast("Controle de emergência pelo olhar")
+            // The emergency control is available without interrupting the workspace.
         } else if (wasRecovery && !recovery.active) {
             cancelPress(); handNeedsOpen = false; dwell = 0f; dwellElement = null; dwellSpent = false
             toast("Controle pelas mãos restaurado")
         }
         if (mouse.active) { aimMouse(); return }
+        if (mousePresent) return // a connected mouse owns input even before the first movement
         if (recovery.active) { pointerActive = true; return }
         if (!handSeen || touching) return
         pointerActive = true
@@ -1319,7 +1332,7 @@ class Scene(
         val now = SystemClock.uptimeMillis()
         lastHandAt = now
         if (close < 0.35f) handNeedsOpen = false
-        if (!recovery.active && !mouse.active && prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
+        if (!mousePresent && !recovery.active && !mouse.active && prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
             if (palmSince == 0L) palmSince = now
             else if (now - palmSince > 450 && !wrist.visible) openWrist()
             if (wrist.visible) wristUntil = maxOf(wristUntil, now + 2500)
@@ -1345,37 +1358,82 @@ class Scene(
 
     private fun aimMouse() { pointerActive = true; toWorld(mouse.x, mouse.y, ray) }
 
-    /** Returns true when middle click hands control back to gaze/hand. */
+    fun mousePresence(connected: Boolean) {
+        if (mousePresent == connected) return
+        mousePresent = connected
+        if (connected) {
+            if (handPressed) cancelPress()
+            wrist.visible = false; wrist.alpha = 0f
+            recoveryPanel.visible = false; recoveryPanel.alpha = 0f
+            dwell = 0f; dwellElement = null
+        } else mouseOff()
+    }
+
+    fun cancelMouseButtons() {
+        if (mouse.active) cancelPress()
+        contextWindow?.endContextMouse(); contextWindow = null
+        mouse.releaseButtons()
+    }
+
+    private fun updateMouseHover() {
+        if (!mouse.active || isDown || contextWindow != null) return
+        val target = hit
+        val win = target?.element?.window
+        val next = win?.takeIf { it.desktop && it.acceptsInput }
+        if (hoverWindow !== next) {
+            hoverWindow?.mouseHoverExit()
+            hoverWindow = next
+        }
+        if (next != null && target != null)
+            next.mouseHover(target.x / next.width + .5f, .5f - target.y / next.height)
+    }
+
+    /** Middle button is always the Minerva menu. Right click in DeX is native context click. */
     fun mouseInput(x: Float, y: Float, relative: Boolean, move: Boolean, buttons: Int,
                    width: Int, height: Int, stereo: Boolean, scrollH: Float, scrollV: Float): Boolean {
+        mousePresence(true)
         val wasActive = mouse.active
-        val edges = mouse.update(x, y, relative, move, buttons, width, height, stereo, scrollH != 0f || scrollV != 0f)
+        val wasSecondary = mouse.secondaryDown
+        val edges = mouse.update(x,y,relative,move,buttons,width,height,stereo,scrollH != 0f || scrollV != 0f)
         if (!mouse.active) return false
-        if (!wasActive) {
-            cancelPress(); wrist.visible = false; dwell = 0f
-            toast("Mouse ativo · direito: menu · meio: mãos")
-        }
+        if (!wasActive) { cancelPress(); wrist.visible = false; wrist.alpha = 0f; dwell = 0f }
         aimMouse()
         hit = pick()
-        if (edges.hands) { mouseOff(); return true }
+        if (edges.hands) {
+            cancelMouseButtons()
+            if (scanning) finishScan("Mapeamento ignorado") else onHome()
+            return false
+        }
+        val target = hit
+        val desktop = target?.element?.window?.takeIf { it.desktop && it.acceptsInput }
         if (edges.home) {
             cancelPress()
-            if (scanning) finishScan("Mapeamento ignorado") else onHome()
-        } else {
+            if (desktop != null && target != null) {
+                contextWindow = desktop
+                desktop.beginContextMouse(target.x / desktop.width + .5f, .5f - target.y / desktop.height)
+            } else if (scanning) finishScan("Mapeamento ignorado") else onHome()
+        }
+        if (wasSecondary && !mouse.secondaryDown) {
+            contextWindow?.endContextMouse(); contextWindow = null
+        }
+        if (contextWindow == null) {
             if (edges.press) press()
+            if (isDown && move) drag()
             if (edges.release) release()
             if (scrollH != 0f || scrollV != 0f) onScroll(scrollH, scrollV)
+            updateMouseHover()
         }
         return false
     }
 
     fun mouseOff() {
-        if (!mouse.active) return
-        cancelPress(); mouse.clear(); handGone()
+        cancelMouseButtons()
+        hoverWindow?.mouseHoverExit(); hoverWindow = null
+        mouse.clear(); handGone()
     }
 
     fun handPress() {
-        if (isDown || recovery.active || mouse.active || handNeedsOpen || !handSeen) return
+        if (isDown || mousePresent || recovery.active || mouse.active || handNeedsOpen || !handSeen) return
         handPressed = true
         handNow.copyInto(handPressAt)
         gazeStart = floatArrayOf(rayYaw(), rayPitch())
@@ -1428,7 +1486,7 @@ class Scene(
         val e = h?.element
         if (e?.window != null) {
             focus(e.window!!)
-            e.window!!.touchDown(h.x / e.w + 0.5f, 0.5f - h.y / e.h, handPressed)
+            e.window!!.touchDown(h.x / e.w + 0.5f, 0.5f - h.y / e.h, handPressed, mouse.active)
         }
         pressYaw = rayYaw()
         pressPitch = rayPitch()
@@ -1530,7 +1588,7 @@ class Scene(
     }
 
     private fun panels(): List<Panel> = buildList {
-        if (recoveryPanel.alpha > 0.01f) add(recoveryPanel)
+        if (!mousePresent && !mouse.active && recoveryPanel.alpha > 0.01f) add(recoveryPanel)
         if (wrist.alpha > 0.01f) add(wrist)
         if (toast.alpha > 0.01f) add(toast)
         if (status.alpha > 0.01f) add(status)
@@ -1566,7 +1624,7 @@ class Scene(
 
     private fun simulateHandLoss() {
         if (!prefs.stereo) { toast("Use o modo óculos VR para este teste"); return }
-        if (mouse.active) { toast("Clique do meio para liberar o mouse e testar"); return }
+        if (mouse.active || mousePresent) { toast("Desconecte o mouse para simular a recuperação sem mouse"); return }
         cancelPress(); handGone()
         recovery.simulate(SystemClock.uptimeMillis())
         recoverySignature = ""
@@ -1576,7 +1634,7 @@ class Scene(
     }
 
     private fun updateRecoveryPanel(now: Long, ease: Float) {
-        val visible = recovery.active && !mouse.active
+        val visible = recovery.active && !mouse.active && !mousePresent && (prefs.hands || recovery.simulated(now) || recovery.fullGaze || recovery.retryPending)
         recoveryPanel.visible = visible
         if (visible) {
             val yaw = deg(atan2(headNow[8], headNow[10]))
@@ -1630,9 +1688,9 @@ class Scene(
 
     private fun updateDwell(dt: Float) {
         val e = hit?.element
-        val emergency = recovery.active && !mouse.active
+        val emergency = recovery.active && !mouse.active && !mousePresent
         val allowed = if (emergency) hit?.panel === recoveryPanel || recovery.fullGaze else prefs.dwell && !handSeen
-        if (mouse.active || !allowed || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
+        if (mousePresent || mouse.active || !allowed || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
             dwell = 0f
             dwellElement = e
             return
@@ -1694,7 +1752,7 @@ class Scene(
         if (tab == Tab.APPS) layoutPages()
 
         hit = pick()
-        if (isDown) drag()
+        if (isDown) drag() else updateMouseHover()
         updateDwell(dt)
         val over = hit?.element
         for (p in panels()) for (e in p.elements) {
@@ -1807,14 +1865,14 @@ class Scene(
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
-        val ring = if (mouse.active) 0f else if (recovery.active) dwell else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
+        val ring = if (mouse.active || mousePresent) 0f else if (recovery.active) dwell else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
             glUniform2f(quad["uSize"], t * 0.042f, t * 0.042f)
             glUniform1f(quad["uParam"], ring)
             drawUnit()
         }
-        if (handSeen && !mouse.active && !recovery.active) drawFingertips(t)
+        if (handSeen && !mousePresent && !mouse.active && !recovery.active) drawFingertips(t)
     }
 
     private fun billboard(dir: FloatArray, t: Float) {

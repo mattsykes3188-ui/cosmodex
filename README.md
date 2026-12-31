@@ -21,13 +21,13 @@ Em Apps > DeX Lab > Criar monitor, a Minerva tenta abrir um monitor virtual de 1
 
 ## Recuperação sem mouse
 
-No VR, se as mãos ficarem indisponíveis, aparece um painel de emergência. Fixe o olhar em um botão por 1,8 s. Use **Olhar** para habilitar seleção geral ou **Mãos** para tentar recuperar o detector. Em Ajustes, **Simular perda da mão (15 s)** ignora temporariamente os dados das mãos para testar a recuperação. Não é necessário retirar o celular para esse teste. Se o renderizador inteiro travar, a recuperação interna pode não responder.
+No VR sem mouse conectado, se as mãos ficarem indisponíveis, o painel de emergência permanece acessível. Com mouse conectado, ele não aparece. Fixe o olhar em um botão por 1,8 s. Use **Olhar** para habilitar seleção geral ou **Mãos** para tentar recuperar o detector. Em Ajustes, **Simular perda da mão (15 s)** ignora temporariamente os dados das mãos para testar a recuperação. Não é necessário retirar o celular para esse teste. Se o renderizador inteiro travar, a recuperação interna pode não responder.
 
 ## Recursos
 
 - Desktop espacial com até três janelas Android compatíveis, launcher, dock, favoritos, minimizar, restaurar, mover e redimensionar.
 - Dois cenários panorâmicos procedurais: Praia e Cinema. Câmera opcional separada.
-- Controle por olhar, botão, mouse Bluetooth com cursor espacial, controle Bluetooth e rastreamento experimental das mãos. O clique do meio retorna ao controle por mãos/olhar.
+- Controle por olhar, botão, mouse Bluetooth com cursor espacial, controle Bluetooth e rastreamento experimental das mãos. Mouse conectado tem prioridade; clique do meio abre o menu, direito abre contexto dentro do desktop experimental.
 - Layouts Trabalho e Pessoal, calibração óptica e resolução estereoscópica adaptativa.
 - Diagnóstico de FPS e proteção térmica. Não há garantia de desempenho ou compatibilidade de todos os aplicativos.
 

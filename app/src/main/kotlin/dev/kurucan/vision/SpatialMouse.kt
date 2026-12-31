@@ -6,6 +6,8 @@ class SpatialMouse {
     var x = 0f; private set
     var y = 0f; private set
     private var buttons = 0
+    val primaryDown get() = buttons and 1 != 0
+    val secondaryDown get() = buttons and 2 != 0
     data class Edges(val press: Boolean, val release: Boolean, val home: Boolean, val hands: Boolean)
 
     fun update(px: Float, py: Float, relative: Boolean, move: Boolean, mask: Int,
@@ -30,5 +32,6 @@ class SpatialMouse {
         buttons = mask and 7
         return Edges(rising and 1 != 0, falling and 1 != 0, rising and 2 != 0, rising and 4 != 0)
     }
+    fun releaseButtons() { buttons = 0 }
     fun clear() { active=false; buttons=0; x=0f; y=0f }
 }

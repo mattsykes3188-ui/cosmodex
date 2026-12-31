@@ -16,6 +16,7 @@ class Prefs(context: Context) {
     var workspaceLayout by int("workspaceLayout", 0, 0..1)
     var stereo by bool("stereo", true)
     var dwell by bool("dwell", false)
+    var relativeMouse by bool("relativeMouse", false)
     var hands by bool("hands", false)
     /** Scan the room on entry so windows stay fixed in the room. */
     var room by bool("room", true)

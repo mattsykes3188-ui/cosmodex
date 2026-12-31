@@ -170,6 +170,22 @@ class ShellService(base: Context) : IShellService.Stub() {
         event.recycle()
     }
 
+    override fun mouse(displayId: Int, action: Int, x: Float, y: Float, buttons: Int, changed: Int, downTime: Long) {
+        if (!displays.containsKey(displayId) || !x.isFinite() || !y.isFinite()) return
+        val props = MotionEvent.PointerProperties().apply { id=0; toolType=MotionEvent.TOOL_TYPE_MOUSE }
+        val coords = MotionEvent.PointerCoords().apply { this.x=x; this.y=y; pressure=if(buttons==0) 0f else 1f }
+        val event = MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),action,1,arrayOf(props),arrayOf(coords),
+            0,buttons,1f,1f,0,0,InputDevice.SOURCE_MOUSE,0)
+        try {
+            if (changed != 0) {
+                val set = MotionEvent::class.java.getMethod("setActionButton",Int::class.javaPrimitiveType)
+                set.invoke(event,changed)
+            }
+            send(event,displayId)
+        } catch(e:Exception) { Log.w(TAG,"mouse button",e) }
+        finally { event.recycle() }
+    }
+
     override fun scroll(displayId: Int, x: Float, y: Float, h: Float, v: Float) {
         val now = SystemClock.uptimeMillis()
         val props = MotionEvent.PointerProperties().apply {

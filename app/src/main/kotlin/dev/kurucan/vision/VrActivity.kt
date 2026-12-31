@@ -300,6 +300,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             preserveEGLContextOnPause = true
             setRenderer(this@VrActivity)
             isFocusableInTouchMode = true
+            pointerIcon = android.view.PointerIcon.getSystemIcon(this@VrActivity, android.view.PointerIcon.TYPE_NULL)
             setOnCapturedPointerListener { _, event -> handleMouse(event, true) }
         }
         setContentView(view)
@@ -337,6 +338,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f }
         resumedAt = SystemClock.uptimeMillis()
         started = true
+        reportMousePresence()
         head.start()
         thermal.start()
         view.onResume()
@@ -505,6 +507,14 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }
     }
 
+    override fun launchInDesktop(window: AppWindow, app: AppEntry) {
+        io.execute {
+            if (window.closed || !window.desktop || !window.launchReady || window.displayId < 0) return@execute
+            val result = runCatching { val service = shell.service ?: error("Shizuku indisponível"); service.launch(window.displayId, app.component) }
+            post { it.toast(if(result.isSuccess && result.getOrNull()==null) "Solicitação de abertura enviada ao desktop" else "Não foi possível iniciar o app no desktop") }
+        }
+    }
+
     // Serialize display release with creation on the same IO executor.
     private fun releaseWindowDisplay(window: AppWindow) {
         val id = window.displayId
@@ -575,7 +585,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun settingsChanged() {
         stereo = prefs.stereo
         lensDirty = true
-        runOnUiThread(::applyCamera)
+        runOnUiThread { if (!prefs.relativeMouse && view.hasPointerCapture()) view.releasePointerCapture(); applyCamera() }
     }
 
     override fun reconnect() = runOnUiThread(shell::bind)
@@ -612,10 +622,15 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var lookPitch = 0f
 
     private var mouseDevice = -1
+    private fun mouseConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
+        InputDevice.getDevice(id)?.let { d -> !d.isVirtual && (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)) } == true
+    }
+    private fun reportMousePresence() { val connected = mouseConnected(); post { it.mousePresence(connected) } }
     private val mouseDevices = object : android.hardware.input.InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = Unit
-        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceAdded(deviceId: Int) = reportMousePresence()
+        override fun onInputDeviceChanged(deviceId: Int) = reportMousePresence()
         override fun onInputDeviceRemoved(deviceId: Int) {
+            reportMousePresence()
             if (deviceId != mouseDevice) return
             mouseDevice = -1
             if (view.hasPointerCapture()) view.releasePointerCapture()
@@ -637,7 +652,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (!started) return true
         mouseDevice = e.deviceId
         val action = e.actionMasked
-        if (action == MotionEvent.ACTION_CANCEL) { post { it.mouseOff() }; return true }
+        if (action == MotionEvent.ACTION_CANCEL) { post { it.cancelMouseButtons() }; return true }
         if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_HOVER_ENTER) return true
         val relative = captured || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
         val move = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
@@ -646,19 +661,19 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (action == MotionEvent.ACTION_BUTTON_RELEASE) mask = mask and e.actionButton.inv()
         if (action == MotionEvent.ACTION_DOWN && mask == 0) mask = MotionEvent.BUTTON_PRIMARY
         if (action == MotionEvent.ACTION_UP) mask = 0
-        val x = e.x
-        val y = e.y
+        val x = if (relative && move && e.historySize > 0) e.x + (0 until e.historySize).sumOf { e.getHistoricalX(it).toDouble() }.toFloat() else e.x
+        val y = if (relative && move && e.historySize > 0) e.y + (0 until e.historySize).sumOf { e.getHistoricalY(it).toDouble() }.toFloat() else e.y
         val h = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_HSCROLL) else 0f
         val v = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_VSCROLL) else 0f
         val buttons = mask
         // Capture hides the Android pointer and delivers unbounded relative movement.
         // If capture is unavailable, absolute coordinates still drive the spatial ray.
-        if (stereo && move && !relative && buttons == 0 && !view.hasPointerCapture() && hasWindowFocus()) {
+        if (prefs.relativeMouse && stereo && move && !relative && buttons == 0 && !view.hasPointerCapture() && hasWindowFocus()) {
             view.requestFocus()
             view.requestPointerCapture()
         }
         post { scene ->
-            if (scene.mouseInput(x, y, relative, move || (!relative && buttons != 0), buttons, width, height, stereo, h, v))
+            if (scene.mouseInput(x, y, relative, move || !relative, buttons, width, height, stereo, h, v))
                 runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }
         }
         return true
@@ -758,7 +773,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }
         lensProgram = Program(Shaders.LENS_V, Shaders.LENS_F)
         scene = Scene(this, prefs, shell, thermal, room, this).also { if (apps.isNotEmpty()) it.setApps(apps) }
-        runOnUiThread(::applyCamera) // don't lose requests that arrived before the scene
+        runOnUiThread { applyCamera(); reportMousePresence() } // don't lose requests that arrived before the scene
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
