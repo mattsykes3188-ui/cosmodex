@@ -19,12 +19,14 @@ data class SavedMonitor(
 data class WorkspaceSnapshot(
     val monitors:List<SavedMonitor>, val focusedSlot:Int=0,
     val arc:Boolean=false,val arcYaw:Float=0f,val arcPitch:Float=0f,
+    val arcBend:Int=-1,val arcTilt:Float=arcPitch,
 ) {
     fun valid()=monitors.size in 1..3 && monitors.all { it.valid() } &&
         monitors.map { it.component }.distinct().size==monitors.size &&
         monitors.map { it.slot }.distinct().size==monitors.size &&
         (focusedSlot==0 || monitors.any { it.slot==focusedSlot && !it.placement.minimized }) &&
-        arcYaw.isFinite() && arcYaw in -180f..180f && arcPitch.isFinite() && arcPitch in -30f..30f
+        arcYaw.isFinite() && arcYaw in -180f..180f && arcPitch.isFinite() && arcPitch in -30f..30f &&
+        GroupErgonomics.validBend(arcBend) && arcTilt.isFinite() && arcTilt in -45f..45f
     fun canRestore(installed:Set<String>,running:Set<String>) =
         valid() && WorkspacePlan.canRestore(monitors.map { it.placement },installed,running)
     companion object {

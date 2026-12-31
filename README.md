@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Ergonomia espacial RC24
+
+Gerenciador de monitores > Ergonomia do grupo (ou busca de comandos). Quatro opções de curvatura: plano 0°, leve 15°, curvo 30° e imersivo 45° entre telas adjacentes. A curva reorganiza os painéis ao redor do centro do conjunto e preserva suas escalas e resoluções. Altura move o grupo verticalmente em passos de 15 cm, com centro limitado aproximadamente a ±30°; inclinação gira cada painel em passos de 5° (até ±45°), sem alterar sua posição. Distância RC23 permanece. Workspaces preservam curvatura e inclinação com leitura compatível dos layouts antigos. Curvatura pode ser recusada se o grupo estiver perto demais. Reflow de monitores pode reajustar a geometria; calibração física e conforto precisam de teste no headset.
+
 ## Profundidade espacial RC23
 
 No arco conectado, os botões de aproximar e afastar de qualquer janela movimentam o conjunto em passos de 0,30 m. Ctrl+Alt+PgUp/PgDn também funciona; no gerenciador, abra Distância do grupo. A transformação é uma translação comum na direção central do arco, preservando escala, orientação e distância entre telas. O limite de 1,15 a 6 m se refere à projeção dos centros sobre esse eixo (não à distância da borda à face). A organização salva preserva as poses. Reorganizar por abertura, fechamento ou redimensionamento recalcula o arco usando uma distância aproximada mantida na sessão; isso pode alterar o encaixe. Sem grupo, os controles individuais continuam existentes. Modo cinema e sala mapeada não usam o ajuste coletivo.

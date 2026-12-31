@@ -18,7 +18,8 @@ object WorkspaceSnapshotCodec {
         }
         return JSONObject().put("version",2).put("monitors",items).put("focus",snapshot.focusedSlot)
             .put("arc",snapshot.arc).put("arcYaw",snapshot.arcYaw.toDouble())
-            .put("arcPitch",snapshot.arcPitch.toDouble()).toString()
+            .put("arcPitch",snapshot.arcPitch.toDouble()).put("arcBend",snapshot.arcBend)
+            .put("arcTilt",snapshot.arcTilt.toDouble()).toString()
     }
     fun decode(raw:String?):WorkspaceSnapshot? = runCatching {
         if(raw==null || raw.length>16384) return null
@@ -35,6 +36,7 @@ object WorkspaceSnapshotCodec {
                 e.getDouble("facingPitch").toFloat(),e.getBoolean("chatWeb"))
         }
         WorkspaceSnapshot(items,obj.getInt("focus"),obj.getBoolean("arc"),obj.getDouble("arcYaw").toFloat(),
-            obj.getDouble("arcPitch").toFloat()).also { require(it.valid()) }
+            obj.getDouble("arcPitch").toFloat(),obj.optInt("arcBend",-1),
+            obj.optDouble("arcTilt",obj.getDouble("arcPitch")).toFloat()).also { require(it.valid()) }
     }.getOrNull()
 }

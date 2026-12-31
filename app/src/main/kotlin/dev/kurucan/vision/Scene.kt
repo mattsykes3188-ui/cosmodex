@@ -90,6 +90,8 @@ class Scene(
     private var arcMode = false
     private var arcYaw = 0f
     private var arcPitch = 0f
+    private var arcBend=-1
+    private var arcTilt=0f
     private var arcLayoutDistance=2.2f
     private var arcLayoutScale=(2.2f/2f).pow(.85f)
     private data class GroupStart(val window:AppWindow,val pose:GroupMotion.Pose,val target:GroupMotion.Pose,val moved:Boolean,val distance:Float)
@@ -577,7 +579,7 @@ class Scene(
                 angle(w.panel.targetYaw-anchor),w.panel.targetPitch.coerceIn(-80f,80f),w.chatWeb)
         }
         val selected=focused?.takeIf { !it.minimized && !it.closed }?.monitorSlot ?: 0
-        val snapshot=WorkspaceSnapshot(entries,selected,arcMode,angle(arcYaw-anchor),arcPitch.coerceIn(-30f,30f))
+        val snapshot=WorkspaceSnapshot(entries,selected,arcMode,angle(arcYaw-anchor),arcPitch.coerceIn(-30f,30f),arcBend,arcTilt)
         if(!snapshot.valid()) { toast("Layout fora dos limites; não foi salvo"); return }
         prefs.saveWorkspaceSnapshot(slot,snapshot)
         if(homeVisible) buildHome()
@@ -626,13 +628,14 @@ class Scene(
         val savedComponents=snapshot.monitors.map { it.component }.toSet()
         arcMode=snapshot.arc && !room.active && windows.all { it.app.component in savedComponents }
         arcYaw=anchor+snapshot.arcYaw; arcPitch=snapshot.arcPitch
+        arcBend=snapshot.arcBend; arcTilt=snapshot.arcTilt
         if(arcMode) {
             val members=snapshot.monitors.filterNot { it.placement.minimized }
             if(members.isNotEmpty()) {
                 arcLayoutDistance=members.map { it.placement.distance }.average().toFloat().coerceIn(1.15f,6f)
                 arcLayoutScale=members.maxOf { it.scale }
             } else resetArcDepth()
-        } else resetArcDepth()
+        } else { resetArcDepth(); arcBend=-1; arcTilt=0f }
         val target=windows.firstOrNull { it.monitorSlot==snapshot.focusedSlot && !it.minimized }
             ?:windows.lastOrNull { !it.minimized }
         if(target!=null) focus(target) else { releaseKeyboard(); focused=null }
@@ -679,8 +682,14 @@ class Scene(
             val dir=FloatArray(3)
             Panel.direction(yaw,arcPitch,dir)
             for (j in 0..2) p.targetPos[j]=eye[j]+dir[j]*d
-            p.targetYaw=yaw; p.targetPitch=arcPitch; p.targetScale=placements[i].scale
+            p.targetYaw=yaw; p.targetPitch=arcTilt; p.targetScale=placements[i].scale
             w.distance=d; w.movedByUser=true
+        }
+        if(arcBend>=0) {
+            val dir=GroupDepth.axis(arcYaw,arcPitch)
+            val anchor=viewer()+GroupMotion.Vec(dir.x*d,dir.y*d,dir.z*d)
+            val poses=GroupErgonomics.curve(ordered.map { poseOf(it) },ordered.map { maxOf(it.width,.88f) },arcYaw,arcBend,anchor)
+            ordered.zip(poses).forEach { (w,pose) -> applyGroupPose(w,pose,settle=false) }
         }
         dockDirty=true
     }
@@ -767,7 +776,7 @@ class Scene(
                 if (windows.none { !it.closed && !it.minimized }) toast("Abra pelo menos uma janela")
                 else if(!arcMode && room.active) toast("Grupo disponível nos ambientes sem mapeamento")
                 else if (arcMode) { unlinkArc(); setHome(false) }
-                else { resetArcDepth(); arcMode=true; arcYaw=optionYaw; arcPitch=optionPitch.coerceIn(-30f,30f); layoutArc(); setHome(false) }
+                else { resetArcDepth(); arcBend=-1; arcMode=true; arcYaw=optionYaw; arcPitch=optionPitch.coerceIn(-30f,30f); arcTilt=arcPitch; layoutArc(); setHome(false) }
             },
             "ChatGPT · abrir" to { buildChatOptions() },
             "Aplicativos" to { dismissOptions(); setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) },
@@ -1473,6 +1482,71 @@ class Scene(
         else { cancelPress(); push(w,if(near) 1f/1.4f else 1.4f) }
     }
 
+    private fun ergonomicMembers():List<AppWindow> {
+        if(scanning || !arcMode || cinema!=null || room.active) {
+            toast("Agrupe as telas no ambiente virtual"); return emptyList()
+        }
+        cancelPress()
+        return windows.filter { !it.closed && !it.minimized }.sortedBy { it.monitorSlot }
+    }
+
+    private fun setGroupCurve(bend:Int) {
+        val members=ergonomicMembers()
+        if(members.isEmpty()) return
+        val poses=GroupErgonomics.curve(members.map { poseOf(it) },members.map { maxOf(it.width,.88f) },arcYaw,bend)
+        // Reject a preset if a member center would move behind the minimum group depth.
+        val axis=GroupDepth.axis(arcYaw,arcPitch); val origin=viewer()
+        if(poses.any { p -> val v=p.pos-origin; v.x*axis.x+v.y*axis.y+v.z*axis.z < GroupDepth.NEAR-.05f }) {
+            toast("Afaste o grupo antes de mudar a curva"); return
+        }
+        arcBend=bend
+        members.zip(poses).forEach { (w,p) -> applyGroupPose(w,p,settle=false); w.movedByUser=true }
+        dockDirty=true
+        toast(if(bend==0) "Grupo plano" else "Curva · "+bend+"° por tela")
+    }
+
+    private fun adjustGroupHeight(delta:Float) {
+        val members=ergonomicMembers()
+        if(members.isEmpty()) return
+        val poses=GroupErgonomics.lift(members.map { poseOf(it) },viewer(),delta)
+        members.zip(poses).forEach { (w,p) -> applyGroupPose(w,p,settle=false); w.movedByUser=true }
+        arcPitch=SpatialNavigation.bearing(GroupErgonomics.center(poses),viewer()).pitch.coerceIn(-30f,30f)
+        toast(String.format(Locale.US,"Altura · %+.0f°",arcPitch))
+    }
+
+    private fun adjustGroupTilt(delta:Float) {
+        val members=ergonomicMembers()
+        if(members.isEmpty()) return
+        val poses=GroupErgonomics.tilt(members.map { poseOf(it) },delta)
+        members.zip(poses).forEach { (w,p) -> applyGroupPose(w,p,settle=false); w.movedByUser=true }
+        arcTilt=poses.map { it.pitch }.average().toFloat().coerceIn(-45f,45f)
+        toast(String.format(Locale.US,"Inclinação · %+.0f°",arcTilt))
+    }
+
+    private fun buildErgonomicsOptions() {
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        rows.add("Curvatura · "+(if(arcBend<0) "Auto" else "$arcBend°") to { buildCurveOptions() })
+        rows.add("Altura + 15 cm" to { adjustGroupHeight(GroupErgonomics.HEIGHT_STEP); buildErgonomicsOptions() })
+        rows.add("Altura − 15 cm" to { adjustGroupHeight(-GroupErgonomics.HEIGHT_STEP); buildErgonomicsOptions() })
+        rows.add("Inclinar + 5°" to { adjustGroupTilt(GroupErgonomics.TILT_STEP); buildErgonomicsOptions() })
+        rows.add("Inclinar − 5°" to { adjustGroupTilt(-GroupErgonomics.TILT_STEP); buildErgonomicsOptions() })
+        rows.add("Distância do grupo" to { buildDepthOptions() })
+        rows.add("Voltar" to { buildMonitorManager() })
+        optionRows("ERGONOMIA · ${arcTilt.toInt()}°",rows)
+    }
+
+    private fun buildCurveOptions() {
+        val rows=GroupErgonomics.bends.map { bend ->
+            ((if(bend==arcBend) "✓ " else "")+when(bend) {
+                0 -> "Plano · 0°"
+                15 -> "Leve · 15°"
+                30 -> "Curvo · 30°"
+                else -> "Imersivo · 45°"
+            }) to { setGroupCurve(bend); buildCurveOptions() }
+        }
+        optionRows("CURVATURA ENTRE TELAS",rows+("Voltar" to { buildErgonomicsOptions() }))
+    }
+
     private fun buildDepthOptions() {
         val depth=GroupDepth.move(windows.filter { !it.closed && !it.minimized }.map { poseOf(it) },viewer(),arcYaw,arcPitch,0f).depth
         optionRows(if(arcMode) String.format(Locale.US,"GRUPO · %.1f m",depth) else "DISTÂNCIA",listOf(
@@ -1750,9 +1824,11 @@ class Scene(
         if(arcMode) { unlinkArc() }
         else {
             resetArcDepth()
+            arcBend=-1
             arcMode=true
             arcYaw=deg(atan2(headNow[8],headNow[10]))
             arcPitch=deg(asin((-headNow[9]).coerceIn(-1f,1f))).coerceIn(-30f,30f)
+            arcTilt=arcPitch
             layoutArc()
         }
         setHome(false)
@@ -1788,6 +1864,7 @@ class Scene(
             addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }
             addCommand("locate","Localizar monitores","perdido direção fora da visão navegação") { openOptions(); buildNavigationOptions() }
             addCommand("recall","Trazer monitor ativo","recuperar grupo frente visão") { recallFocused() }
+            addCommand("ergonomics","Ergonomia do grupo","curvatura altura inclinação monitor panorâmico") { openOptions(); buildErgonomicsOptions() }
             addCommand("near","Aproximar monitores","distância profundidade perto grupo") { depthShortcut(true) }
             addCommand("far","Afastar monitores","distância profundidade longe grupo") { depthShortcut(false) }
             addCommand("gather","Reunir janelas","organizar centralizar telas") { gather() }
@@ -2076,6 +2153,7 @@ class Scene(
         }
         rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
         if(arcMode) {
+            rows.add("Ergonomia do grupo" to { buildErgonomicsOptions() })
             rows.add("Distância do grupo" to { buildDepthOptions() })
             rows.add("Grupo · arraste qualquer barra" to { dismissOptions(); toast("Arraste uma barra superior para mover o grupo") })
         }
