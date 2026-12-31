@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Busca de comandos RC21
+
+Ctrl+Alt+K, menu contextual > Buscar comandos ou Central > Comandos. Digite nomes de apps e funções em português, com ou sem acentos. Setas e Enter selecionam; Esc fecha, mouse e roda também funcionam. Busca local em lista de ações fixas, apps instalados e monitores existentes; texto não é interpretado como shell, URL ou prompt de IA. O texto de busca é temporário, até 64 caracteres, não vai para os apps e não é salvo. Atalhos abrem ChatGPT, central, foco, grupo, monitores, espaços, lentes, perfis e organização. Teclado físico necessário para digitar; sem IME ou voz nesta versão. Limites de displays, Shizuku e proteção térmica preservados.
+
 ## Central de controle RC20
 
 Dock > Central, menu contextual > Central de controle ou Ctrl+Alt+C abre o painel sem fechar apps. Leituras atualizadas a cada segundo: temperatura da bateria, carga, estado térmico Android, RAM disponível/total, FPS do compositor e conexão do serviço Shizuku; rodapé indica mouse ativo e número de telas. Dados desconhecidos não são tratados como medições reais. Alterne Auto/Nitidez/Economia, orçamento adaptativo e encaixe, foco, grupo, volume e acesse espaços, janelas e lentes. Ações de organização podem fechar o painel. As leituras mudam apenas as texturas de texto, sem recriar áreas de clique. Nenhuma alteração de Wi-Fi, Bluetooth ou notificações Android. Proteções térmicas mantidas; modo Nitidez continua subordinado ao limite térmico.

@@ -786,7 +786,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             else -> {
                 if (gamepad || e.isSystem) return super.dispatchKeyEvent(e)
                 if (started && (e.action==KeyEvent.ACTION_DOWN || e.action==KeyEvent.ACTION_UP))
-                    mouseFrames.offer(MousePacket.keyboard(KeyboardPacket(e.deviceId,e.action,e.keyCode,e.metaState,e.repeatCount)))
+                    mouseFrames.offer(MousePacket.keyboard(KeyboardPacket(e.deviceId,e.action,e.keyCode,e.metaState,e.repeatCount,e.unicodeChar)))
             }
         }
         return true
@@ -894,7 +894,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         s.update(dt)
         for (packet in mouseFrames.drain()) {
             if (packet.cancel) { s.cancelQueuedMouse(); s.releaseKeyboard() }
-            else if (packet.key != null) { val k=packet.key; s.onKey(k.action,k.code,k.meta,k.device,k.repeat) }
+            else if (packet.key != null) { val k=packet.key; s.onKey(k.action,k.code,k.meta,k.device,k.repeat,k.unicode) }
             else if (s.mouseInput(packet.x,packet.y,packet.relative,packet.move,packet.buttons,
                     packet.width,packet.height,packet.stereo,packet.scrollH,packet.scrollV))
                 runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }

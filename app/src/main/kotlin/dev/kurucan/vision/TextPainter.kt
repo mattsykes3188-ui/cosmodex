@@ -26,7 +26,10 @@ class TextPainter(context: Context) {
     }
     private val glyphs = HashMap<Glyph, Tex>()
 
-    fun text(value: String, weight: Int = 500, maxEm: Float = 40f): Tex = cache.getOrPut("$weight|$maxEm|$value") {
+    fun text(value: String, weight: Int = 500, maxEm: Float = 40f): Tex = cache.getOrPut("$weight|$maxEm|$value") { transientText(value,weight,maxEm) }
+
+    /** Caller owns this texture; used for transient typed query text. */
+    fun transientText(value:String,weight:Int=500,maxEm:Float=40f):Tex {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = font
             fontVariationSettings = "'wght' $weight"
@@ -40,7 +43,7 @@ class TextPainter(context: Context) {
             ceil(paint.measureText(line)).toInt().coerceAtLeast(1) + 16, ceil(m.descent - m.ascent).toInt(), Bitmap.Config.ARGB_8888,
         )
         Canvas(bitmap).drawText(line, 8f, -m.ascent, paint)
-        upload(bitmap)
+        return upload(bitmap)
     }
 
     fun glyph(glyph: Glyph): Tex = glyphs.getOrPut(glyph) {

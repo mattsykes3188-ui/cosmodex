@@ -62,6 +62,13 @@ class Scene(
     private val status = Panel(pitch = 19.5f, dist = 2f)
     private val dock = Panel(pitch = -25f, dist = 1.65f)
     private val options = Panel(dist = 1.5f)
+    private var paletteOpen=false
+    private var paletteQuery=""
+    private var paletteIndex=0
+    private var paletteQueryTex=0
+    private data class PaletteAction(val item:CommandSearch.Item,val run:()->Unit)
+    private var paletteActions:List<PaletteAction> = emptyList()
+    private var paletteMatches:List<PaletteAction> = emptyList()
     private var centerOpen=false
     private var centerRefreshAt=-1L
     private data class CenterReading(val element:Element,val em:Float,val value:()->String,var previous:String="")
@@ -636,6 +643,7 @@ class Scene(
 
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
+        clearPalette()
         optionsRows=emptyList(); optionsPage=0
         centerOpen=false; centerReadings.clear()
     }
@@ -691,6 +699,7 @@ class Scene(
     }
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>) {
+        clearPalette()
         centerOpen=false; centerReadings.clear()
         optionsTitle=title; optionsRows=rows; optionsPage=0
         renderOptions()
@@ -734,6 +743,7 @@ class Scene(
 
     private fun buildOptions() {
         optionRows("MINERVA · Opções",listOf(
+            "Buscar comandos" to { buildCommandPalette() },
             "Central de controle" to { buildControlCenter() },
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
@@ -1610,7 +1620,7 @@ class Scene(
     }
 
     /** Keep app typing isolated from the shell shortcuts and route up to the original display. */
-    fun onKey(action:Int,code:Int,meta:Int,device:Int=0,repeat:Int=0):Boolean {
+    fun onKey(action:Int,code:Int,meta:Int,device:Int=0,repeat:Int=0,unicode:Int=0):Boolean {
         val id=device to code
         if(action==KeyEvent.ACTION_UP) {
             if(consumedShortcuts.remove(id)) return true
@@ -1619,8 +1629,14 @@ class Scene(
             return true
         }
         if(action!=KeyEvent.ACTION_DOWN) return false
-        if(id in consumedShortcuts) return true
+        if(id in consumedShortcuts && !(paletteOpen && repeat>0 && code in listOf(KeyEvent.KEYCODE_DEL,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN))) return true
         val command = meta and KeyEvent.META_CTRL_ON != 0 && meta and KeyEvent.META_ALT_ON != 0
+        if(paletteOpen && options.visible) {
+            if(command && code==KeyEvent.KEYCODE_K && repeat==0) dismissOptions()
+            else handlePaletteKey(code,meta,unicode,repeat)
+            consumedShortcuts.add(id)
+            return true
+        }
         if(command && repeat==0 && !scanning) {
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
@@ -1629,6 +1645,7 @@ class Scene(
                 KeyEvent.KEYCODE_M -> { showMonitorManager(); true }
                 KeyEvent.KEYCODE_D -> { toggleFocusMode(); true }
                 KeyEvent.KEYCODE_C -> { toggleControlCenter(); true }
+                KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
                 KeyEvent.KEYCODE_G -> { gather(); true }
                 KeyEvent.KEYCODE_H -> { setHome(!homeVisible); true }
@@ -1690,6 +1707,126 @@ class Scene(
         setHome(false)
     }
 
+    private fun clearPalette() {
+        paletteOpen=false; paletteQuery=""; paletteIndex=0
+        paletteActions=emptyList(); paletteMatches=emptyList()
+        if(paletteQueryTex!=0) { Gl.delete(paletteQueryTex); paletteQueryTex=0 }
+    }
+
+    private fun toggleCommandPalette() {
+        if(scanning) return
+        if(paletteOpen && options.visible) { dismissOptions(); return }
+        cancelPress()
+        openOptions()
+        buildCommandPalette()
+    }
+
+    private fun buildCommandPalette() {
+        clearPalette()
+        centerOpen=false; centerReadings.clear()
+        optionsRows=emptyList(); optionsPage=0
+        paletteOpen=true
+        paletteActions=buildList {
+            fun addCommand(id:String,title:String,keywords:String="",category:String="Sistema",run:()->Unit) {
+                add(PaletteAction(CommandSearch.Item(id,title,keywords,category),run))
+            }
+            addCommand("center","Central de controle","ram bateria temperatura fps desempenho") { openOptions(); buildControlCenter() }
+            addCommand("chat","ChatGPT · abrir sessão","ia chat produção navegador") { openOptions(true) }
+            addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
+            addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
+            addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }
+            addCommand("gather","Reunir janelas","organizar centralizar telas") { gather() }
+            addCommand("recenter","Centralizar visão","reorientar headset") { host.recenter() }
+            addCommand("workspace","Espaços salvos","trabalho pessoal produção layout") { setHome(true); show(Tab.WORKSPACE) }
+            addCommand("reading","Leitura e lentes","nitidez ipd calibração") { setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
+            addCommand("apps","Todos os aplicativos","launcher início") { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
+            for((mode,name) in listOf("Auto","Nitidez","Economia").withIndex()) {
+                addCommand("render"+mode,"Desempenho · "+name,"perfil gpu resolução") {
+                    prefs.renderMode=mode; toast("Perfil · "+name)
+                }
+            }
+            windows.filterNot { it.closed }.sortedBy { it.monitorSlot }.forEach { w ->
+                addCommand("monitor"+w.monitorSlot,"Monitor "+w.monitorSlot+" · "+w.app.label,"tela janela "+w.monitorSlot,"Monitor") {
+                    selectMonitor(w.monitorSlot)
+                }
+            }
+            apps.distinctBy { it.component }.forEach { app ->
+                addCommand("app:"+app.component,app.label,app.component,"Aplicativo") { open(app) }
+            }
+        }
+        refreshPaletteMatches()
+    }
+
+    private fun refreshPaletteMatches() {
+        val byId=paletteActions.associateBy { it.item.id }
+        paletteMatches=CommandSearch.search(paletteActions.map { it.item },paletteQuery).mapNotNull { byId[it.id] }
+        paletteIndex=CommandSearch.select(paletteIndex,paletteMatches.size)
+        renderPalette()
+    }
+
+    private fun runPalette(index:Int) {
+        val action=paletteMatches.getOrNull(index)?.run ?: return
+        dismissOptions()
+        action()
+    }
+
+    private fun shiftPalette(delta:Int) {
+        val next=CommandSearch.select(paletteIndex+delta,paletteMatches.size)
+        if(next!=paletteIndex) { paletteIndex=next; renderPalette() }
+    }
+
+    private fun handlePaletteKey(code:Int,meta:Int,unicode:Int,repeat:Int) {
+        if(code==KeyEvent.KEYCODE_ESCAPE) { dismissOptions(); return }
+        if(code==KeyEvent.KEYCODE_DPAD_UP) { shiftPalette(-1); return }
+        if(code==KeyEvent.KEYCODE_DPAD_DOWN) { shiftPalette(1); return }
+        if(code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if(repeat==0) runPalette(paletteIndex)
+            return
+        }
+        val ctrl=meta and KeyEvent.META_CTRL_ON !=0
+        val alt=meta and KeyEvent.META_ALT_ON !=0
+        val next=when {
+            ctrl && code==KeyEvent.KEYCODE_A -> ""
+            code==KeyEvent.KEYCODE_DEL -> CommandSearch.erase(paletteQuery)
+            ctrl || alt || meta and KeyEvent.META_META_ON !=0 -> paletteQuery
+            else -> CommandSearch.append(paletteQuery,unicode)
+        }
+        if(next!=paletteQuery) { paletteQuery=next; paletteIndex=0; refreshPaletteMatches() }
+    }
+
+    private fun renderPalette() {
+        if(paletteQueryTex!=0) { Gl.delete(paletteQueryTex); paletteQueryTex=0 }
+        options.rebuild {
+            options.add(Element(0f,0f,1.24f,.91f,Shaders.SOLID).apply {
+                radius=.05f; color=SpatialStyle.surface(); blocks=true
+            })
+            label(options,"MINERVA / COMANDOS",-.55f,.388f,.024f,700,22f,align=-1f,alpha=.8f)
+            button(options,Glyph.CLOSE,.52f,.373f,.09f) { dismissOptions() }
+            options.add(Element(0f,.267f,1.10f,.105f,Shaders.SOLID).apply {
+                radius=.024f; color=SpatialStyle.control(); blocks=true
+            })
+            val query=if(paletteQuery.isEmpty()) "Digite para buscar…" else paletteQuery+" |"
+            val tex=text.transientText(query,550,28f); paletteQueryTex=tex.id
+            val h=.034f*tex.height/TextPainter.PX; val w=h*tex.width/tex.height
+            options.add(Element(-.49f+w/2f,.267f,w,h,Shaders.IMAGE).apply { this.tex=tex.id; z=.01f })
+            val start=CommandSearch.page(paletteIndex)*CommandSearch.PAGE
+            paletteMatches.drop(start).take(CommandSearch.PAGE).forEachIndexed { i,entry ->
+                val index=start+i
+                val y=.13f-i*.104f
+                options.add(Element(0f,y,1.10f,.092f,Shaders.SOLID).apply {
+                    radius=.022f; color=if(index==paletteIndex) SpatialStyle.selected() else SpatialStyle.control()
+                    onClick={ runPalette(index) }
+                })
+                label(options,entry.item.title,-.49f,y+.012f,.035f,600,27f,align=-1f).z=.01f
+                label(options,entry.item.category,-.49f,y-.024f,.023f,500,19f,align=-1f,alpha=.7f).z=.01f
+            }
+            if(paletteMatches.isEmpty()) label(options,"Nenhum comando encontrado",0f,-.04f,.039f,550)
+            button(options,Glyph.BACK,-.49f,-.39f,.081f) { shiftPalette(-CommandSearch.PAGE) }
+            button(options,Glyph.NEXT,.49f,-.39f,.081f) { shiftPalette(CommandSearch.PAGE) }
+            label(options,if(paletteMatches.isEmpty()) "0 resultados" else "${paletteIndex+1}/${paletteMatches.size} · ↑↓ Enter · Esc",0f,-.39f,.026f,550,32f)
+        }
+    }
+
     private fun toggleControlCenter() {
         if(scanning) return
         if(centerOpen && options.visible) { dismissOptions(); return }
@@ -1722,6 +1859,7 @@ class Scene(
     }
 
     private fun buildControlCenter() {
+        clearPalette()
         centerOpen=true
         centerReadings.clear(); centerRefreshAt=-1L
         optionsRows=emptyList(); optionsPage=0
@@ -1768,7 +1906,7 @@ class Scene(
             action(.42f,-.265f,"Vol +") { host.volume(1); buildControlCenter() }
             action(-.42f,-.365f,"Janelas") { buildMonitorManager() }
             action(0f,-.365f,"Lentes") { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
-            action(.42f,-.365f,"Centralizar") { dismissOptions(); host.recenter() }
+            action(.42f,-.365f,"Comandos") { buildCommandPalette() }
             centerReading(0f,-.456f,.025f) {
                 val mouseState=if(mousePresent || mouse.active) "Mouse ativo" else "Sem mouse"
                 val n=windows.count { !it.closed }
@@ -1824,6 +1962,7 @@ class Scene(
         val target = hit ?: return
         val win = target.element?.window
         if(options.visible) {
+            if(paletteOpen) { if(target.panel===options && v!=0f) shiftPalette(if(v<0) 1 else -1); return }
             if(centerOpen) return
             if(target.panel===options && v!=0f) {
                 val next=(optionsPage+if(v<0) 1 else -1).coerceIn(0,SpatialStyle.pages(optionsRows.size)-1)

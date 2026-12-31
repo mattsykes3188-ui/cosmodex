@@ -1,6 +1,6 @@
 package dev.kurucan.vision
 
-data class KeyboardPacket(val device:Int,val action:Int,val code:Int,val meta:Int,val repeat:Int)
+data class KeyboardPacket(val device:Int,val action:Int,val code:Int,val meta:Int,val repeat:Int,val unicode:Int=0)
 
 /** UI-thread producer, GL-frame consumer. Keyboard and mouse edges share one order. */
 data class MousePacket(
