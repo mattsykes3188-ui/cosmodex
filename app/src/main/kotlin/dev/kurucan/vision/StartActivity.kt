@@ -29,6 +29,14 @@ class StartActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private lateinit var list: LinearLayout
 
+    private val mascotPicker=registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if(uri!=null) {
+            val ok=MinervaMascot.import(this,uri)
+            if(ok) prefs.mascotVisible=true
+            Toast.makeText(this,if(ok) "Minerva importada" else "Selecione a prancha PNG RC42 (1024 × 832)",Toast.LENGTH_SHORT).show()
+            render()
+        }
+    }
     private var pendingStereo = true
     private val roomPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -83,7 +91,7 @@ class StartActivity : ComponentActivity() {
         list.removeAllViews()
         list.addView(label("COSMONEX  /  SPATIAL OS", 12f, 650, 0.68f))
         list.addView(label("MINERVA", 38f, 700))
-        list.addView(label("SPATIAL OS  ·  RC16", 12f, 650, 0.75f))
+        list.addView(label("SPATIAL OS  ·  "+BuildConfig.VERSION_NAME, 12f, 650, 0.75f))
         list.addView(label("Seu desktop Android em realidade virtual · " + BuildConfig.VERSION_NAME, 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
 
         card {
@@ -119,6 +127,13 @@ class StartActivity : ComponentActivity() {
                     cameraPermission.launch(Manifest.permission.CAMERA)
                 else prefs.hands = it
             })
+        }
+
+        card {
+            addView(label("Mascote Minerva",18f,650))
+            addView(label(if(MinervaMascot.available(this@StartActivity)) "Prancha importada · 4 poses" else "Importe o arquivo Minerva_RC42_Poses.png para ativar a mascote.",14f,400,.8f))
+            addView(button("Importar prancha da Minerva",false) { mascotPicker.launch("image/png") },params(top=10))
+            addView(toggle("Mostrar mascote",prefs.mascotVisible) { prefs.mascotVisible=it })
         }
 
         card {

@@ -59,6 +59,12 @@ class Scene(
     val environment = Environment(::drawUnit)
     private val text = TextPainter(context)
 
+    private val mascot=Panel(yaw=-35f,pitch=-4f,dist=2.1f)
+    private val mascotTextures=MinervaMascot.textures(context)
+    private var mascotPose=0
+    private var mascotUntil=0L
+    private var mascotManual=false
+    private var mascotWelcomed=false
     private val home = Panel(dist = 2f)
     private val tabs = Panel(yaw = 29f, dist = 2f)
     private val status = Panel(pitch = 19.5f, dist = 2f)
@@ -2132,7 +2138,7 @@ class Scene(
             return true
         }
         if(command && repeat==0 && !scanning) {
-            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F,KeyEvent.KEYCODE_B,KeyEvent.KEYCODE_J)) cancelPress()
+            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F,KeyEvent.KEYCODE_B,KeyEvent.KEYCODE_J,KeyEvent.KEYCODE_I)) cancelPress()
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
@@ -2144,6 +2150,7 @@ class Scene(
                 KeyEvent.KEYCODE_B -> { showClipboard(); true }
                 KeyEvent.KEYCODE_L -> { recallFocused(); true }
                 KeyEvent.KEYCODE_J -> { recallDock(); true }
+                KeyEvent.KEYCODE_I -> { showMascotOptions(); true }
                 KeyEvent.KEYCODE_P -> { showPresetOptions(); true }
                 KeyEvent.KEYCODE_T -> { showRecentOptions(); true }
                 KeyEvent.KEYCODE_R -> { switchPrevious(); true }
@@ -2243,6 +2250,7 @@ class Scene(
             addCommand("diagnostic","Diagnóstico de sessão","testes mouse teclado fps estabilidade") { openOptions(); buildSessionDiagnostics() }
             addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
             addCommand("dockRecall","Trazer barra de aplicativos","dock recuperar menu barra inferior") { recallDock() }
+            addCommand("mascot","Mascote Minerva","personagem poses sorriso ocultar mostrar") { showMascotOptions() }
             addCommand("chat","ChatGPT · estação de trabalho","ia chat produção navegador pesquisa revisão") { openOptions(true) }
             addCommand("chatRoutes","ChatGPT · abrir outra tela","nova sessão navegador aplicativo") { openOptions(); buildChatRoutes() }
             addCommand("clipboard","Área de transferência","copiar colar texto produção clipboard") { showClipboard() }
@@ -2466,6 +2474,35 @@ class Scene(
     private fun directionOf(w:AppWindow):SpatialNavigation.Direction {
         val b=SpatialNavigation.bearing(poseOf(w,true).pos,viewer())
         return SpatialNavigation.direction(b.yaw,b.pitch,headYawNow(),headPitchNow())
+    }
+
+    private fun mascotReact(pose:Int,duration:Long=0L) {
+        if(mascotTextures.isEmpty()) return
+        mascotPose=pose.coerceIn(0,MinervaMascot.COUNT-1)
+        mascotUntil=if(duration>0L) SystemClock.uptimeMillis()+duration else 0L
+        mascot.elements.clear()
+        mascot.add(Element(0f,0f,1.02f*MinervaMascot.WIDTH/MinervaMascot.HEIGHT,1.02f,Shaders.IMAGE).apply {
+            tex=mascotTextures[mascotPose]; blocks=false
+        })
+    }
+
+    private fun showMascotOptions() {
+        if(scanning) return
+        cancelPress(); openOptions(); buildMascotOptions()
+    }
+    private fun buildMascotOptions() {
+        if(mascotTextures.isEmpty()) {
+            optionRows("MINERVA · Importe a prancha",listOf("Importar na tela inicial Android" to { toast("Saia do VR e use Importar prancha da Minerva") }),::buildOptions)
+            return
+        }
+        optionRows("MINERVA · Mascote",listOf(
+            (if(prefs.mascotVisible) "Ocultar mascote" else "Mostrar mascote") to { prefs.mascotVisible=!prefs.mascotVisible; dismissOptions() },
+            "Repouso / automático" to { mascotManual=false; mascotReact(0); dismissOptions() },
+            "Reflexão" to { mascotManual=true; mascotReact(1); dismissOptions() },
+            "Sorriso" to { mascotManual=true; mascotReact(2); dismissOptions() },
+            "Saudação" to { mascotManual=true; mascotReact(3); dismissOptions() },
+            (if(prefs.mascotLeft) "Mover para direita" else "Mover para esquerda") to { prefs.mascotLeft=!prefs.mascotLeft; dismissOptions() }
+        ),::buildOptions)
     }
 
     private fun recallDock() {
@@ -3006,7 +3043,7 @@ class Scene(
 
     private fun focus(win: AppWindow?) {
         if (win!=null && (win.closed || win.minimized || win !in windows)) return
-        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true }
+        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true; if(win!=null && !mascotManual) mascotReact(3,1400L) }
         if(win!=null) recentMonitors.touch(win)
     }
 
@@ -3195,11 +3232,13 @@ class Scene(
         // Nearer windows cover farther ones.
         windows.filter { it.panel.alpha>.01f || it.panel.visible }.sortedBy { w -> hypot(hypot(w.panel.pos[0] - eye[0], w.panel.pos[1] - eye[1]), w.panel.pos[2] - eye[2]) - if (w === focused) 0.3f else 0f }
             .forEach { add(it.panel) }
+        if(mascot.alpha>.01f) add(mascot)
     }
 
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
+            if(panel===mascot) continue
             // Visibility may change within the same batch of input events, before the next frame.
             val w=windows.firstOrNull { it.panel===panel }
             if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue
@@ -3346,6 +3385,11 @@ class Scene(
         for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
         val dockHeld=isDown && pressed?.panel===dock
         dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
+        mascot.visible=MinervaMascot.visible(prefs.mascotVisible,mascotTextures.isNotEmpty(),homeVisible,scanning,cinema!=null,focusMode,options.visible)
+        mascot.targetYaw=home.targetYaw+(if(prefs.mascotLeft) 35f else -35f)
+        if(mascot.visible && !mascotWelcomed) { mascotWelcomed=true; if(!mascotManual) mascotReact(3,2200L) }
+        if(mascotUntil>0L && now>=mascotUntil) mascotReact(0)
+        mascot.update(ease,eye,MotionPolicy.windowEase(dt,mascot.visible))
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
             val captured=isDown && pressed?.panel===w.panel

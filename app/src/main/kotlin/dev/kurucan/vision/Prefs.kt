@@ -11,6 +11,8 @@ class Prefs(context: Context) {
     var speakAnswers by bool("speakAnswers", false)
     var speechRate by int("speechRate", 100, 75..125)
     var desktopDock by bool("desktopDock", true)
+    var mascotVisible by bool("mascotVisible", true)
+    var mascotLeft by bool("mascotLeft", false)
     fun launcherPins(): Set<String>? = store.getStringSet("minerva_pins", null)?.toSet()
     fun saveLauncherPins(pins: Set<String>) { store.edit().putStringSet("minerva_pins", pins.toSet()).apply() }
     var workspaceLayout by int("workspaceLayout", 0, 0..1)

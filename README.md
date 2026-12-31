@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Mascote RC42
+
+Importe a prancha transparente Minerva_RC42_Poses.png (1024 × 832, quatro células de 256 × 832) na tela inicial Android. O arquivo fica localmente no armazenamento privado; a versão do Git não incorpora a arte binária. Ctrl+Alt+I ou busca Mascote Minerva abre as poses e permite ocultar ou trocar de lado. Quatro poses discretas da arte original, saudação inicial e ao trocar o foco; repouso automático ou pose manual. Renderizada atrás das janelas, sem área de clique; oculta em cinema, foco, menus e launcher. Sem animação contínua, voz nova ou agentes. A prévia HTML incorpora a arte. Teste físico pendente.
+
 ## Movimentação RC41
 
 Arraste a pequena alça abaixo da barra de apps para mover o dock independentemente dos monitores; a posição é mantida durante a sessão. Ctrl+Alt+J ou buscar Trazer barra de aplicativos recupera a barra. Centralizar visão restaura a posição padrão. Janelas têm barra superior e alça inferior sempre disponível, inclusive inativas; arraste uma delas para mover. Grupo conectado continua se movendo junto. Em ambiente virtual, arraste individual preserva escala e orientação relativa; encaixe magnético conserva a escala. Sala mapeada mantém restrições de parede. Ctrl+Alt+L recupera a tela ativa; pelo menu contextual Trazer janela para cá é possível reposicionar individualmente. Sem mudanças no conteúdo dos aplicativos. Teste físico necessário.
