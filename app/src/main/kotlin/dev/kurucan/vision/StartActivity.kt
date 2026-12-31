@@ -104,7 +104,7 @@ class StartActivity : ComponentActivity() {
             addView(label("Conecte o mouse Bluetooth nas configurações do Android antes de colocar os óculos. Na Minerva, mova o mouse para assumir o cursor; clique esquerdo seleciona e arrasta, direito abre opções espaciais (ou contexto do DeX), roda rola e clique do meio abre opções Minerva. Volume + e controle Bluetooth continuam disponíveis.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(label("Se perder a mão no VR, olhe para o painel de emergência abaixo da visão por 1,8 segundo. Selecione Olhar para navegar ou Mãos para tentar recuperar a câmera. Em Ajustes, use Simular perda da mão (15 s).", 14f, 400, 0.82f))
             addView(toggle("Mouse relativo (opcional)", prefs.relativeMouse) { prefs.relativeMouse = it })
-            addView(label("Teclado: Ctrl+Alt+1/2/3 alterna monitores; M abre gerenciador; K busca comandos; C central; D foco; A une/separa arco; G reúne; H abre Apps; F alterna cinema. Mantenha Ctrl+Alt para os atalhos.", 13f, 400, 0.8f))
+            addView(label("Teclado: Ctrl+Alt+1/2/3 alterna monitores; M abre gerenciador; K busca comandos; C central; D foco; L traz monitor; A une/separa arco; G reúne; H abre Apps; F alterna cinema. Mantenha Ctrl+Alt para os atalhos.", 13f, 400, 0.8f))
             addView(toggle("Dock do desktop espacial", prefs.desktopDock) { prefs.desktopDock = it })
             addView(toggle("Mostrar FPS no painel", prefs.showDiagnostics) { prefs.showDiagnostics = it })
             addView(toggle("Perfil GPU S24 FE", prefs.s24Profile) { prefs.s24Profile = it })

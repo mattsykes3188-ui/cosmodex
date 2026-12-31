@@ -78,6 +78,9 @@ class Scene(
     private var optionsRows:List<Pair<String,()->Unit>> = emptyList()
     private val keyOwners = KeyOwners<AppWindow>()
     private val consumedShortcuts = mutableSetOf<Pair<Int,Int>>()
+    private val navigationHud=Panel(dist=1.45f)
+    private var navigationSignature=""
+    private var navigationReadAt=-1L
     private val heatHud = Panel(dist = 1.65f)
     private var heatSignature = ""
     private var optionYaw = 0f
@@ -747,6 +750,7 @@ class Scene(
             "Central de controle" to { buildControlCenter() },
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
+            "Localizar e trazer telas" to { buildNavigationOptions() },
             (if(focusMode) "Mostrar todas as telas" else "Concentrar no monitor") to { toggleFocusMode() },
             (if (arcMode) "Desagrupar telas" else "Unir e mover em grupo") to {
                 leaveFocusMode()
@@ -1646,6 +1650,7 @@ class Scene(
                 KeyEvent.KEYCODE_D -> { toggleFocusMode(); true }
                 KeyEvent.KEYCODE_C -> { toggleControlCenter(); true }
                 KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
+                KeyEvent.KEYCODE_L -> { recallFocused(); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
                 KeyEvent.KEYCODE_G -> { gather(); true }
                 KeyEvent.KEYCODE_H -> { setHome(!homeVisible); true }
@@ -1735,6 +1740,8 @@ class Scene(
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
             addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
             addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }
+            addCommand("locate","Localizar monitores","perdido direção fora da visão navegação") { openOptions(); buildNavigationOptions() }
+            addCommand("recall","Trazer monitor ativo","recuperar grupo frente visão") { recallFocused() }
             addCommand("gather","Reunir janelas","organizar centralizar telas") { gather() }
             addCommand("recenter","Centralizar visão","reorientar headset") { host.recenter() }
             addCommand("workspace","Espaços salvos","trabalho pessoal produção layout") { setHome(true); show(Tab.WORKSPACE) }
@@ -1915,6 +1922,95 @@ class Scene(
         }
     }
 
+    private fun viewer()=GroupMotion.Vec(eye[0],eye[1],eye[2])
+    private fun headYawNow()=deg(atan2(headNow[8],headNow[10]))
+    private fun headPitchNow()=deg(asin((-headNow[9]).coerceIn(-1f,1f)))
+    private fun poseOf(w:AppWindow,rendered:Boolean=false):GroupMotion.Pose {
+        val p=w.panel
+        val v=if(rendered) p.pos else p.targetPos
+        return GroupMotion.Pose(GroupMotion.Vec(v[0],v[1],v[2]),
+            if(rendered) p.yaw else p.targetYaw,if(rendered) p.pitch else p.targetPitch,
+            if(rendered) p.scale else p.targetScale)
+    }
+
+    private fun directionOf(w:AppWindow):SpatialNavigation.Direction {
+        val b=SpatialNavigation.bearing(poseOf(w,true).pos,viewer())
+        return SpatialNavigation.direction(b.yaw,b.pitch,headYawNow(),headPitchNow())
+    }
+
+    private fun recallFocused() {
+        val w=focused?.takeIf { !it.closed }
+            ?:windows.firstOrNull { !it.closed && !it.minimized }
+        if(w==null) { toast("Nenhum monitor para trazer"); return }
+        recallMonitor(w)
+    }
+
+    private fun recallMonitor(w:AppWindow) {
+        if(scanning || w.closed || w !in windows) return
+        cancelPress(); dismissOptions(); exitCinema(true)
+        // Restore before computing poses; an explicitly minimized member may cause the usual arc layout.
+        restoreWindow(w)
+        val yaw=headYawNow(); val pitch=headPitchNow().coerceIn(-30f,30f)
+        if(arcMode && !room.active) {
+            val members=windows.filter { !it.closed && !it.minimized }
+            val selected=poseOf(w)
+            val pivot=viewer()
+            val before=SpatialNavigation.bearing(selected.pos,pivot)
+            val result=SpatialNavigation.recall(selected,members.map { poseOf(it) },pivot,yaw,pitch)
+            members.zip(result).forEach { (member,pose) -> applyGroupPose(member,pose,settle=false); member.movedByUser=true }
+            arcYaw+=SpatialGesture.angle(yaw-before.yaw)
+            arcPitch=(arcPitch+pitch-before.pitch).coerceIn(-30f,30f)
+        } else if(room.active) {
+            if(arcMode) { toast("Desagrupe para trazer na sala mapeada"); return }
+            place(w,yaw,pitch,w.distance)
+            w.movedByUser=true
+        } else {
+            val original=poseOf(w)
+            val result=SpatialNavigation.recall(original,listOf(original),viewer(),yaw,pitch).single()
+            applyGroupPose(w,result,settle=false)
+            w.movedByUser=true
+        }
+        dockDirty=true
+        toast(if(arcMode) "Grupo trazido à visão" else "Monitor "+w.monitorSlot+" recuperado")
+    }
+
+    private fun buildNavigationOptions() {
+        val rows=windows.filterNot { it.closed }.sortedBy { it.monitorSlot }.map { w ->
+            val direction=if(w.minimized) "Min." else directionOf(w).label.ifEmpty { "À frente" }
+            ("Trazer "+w.monitorSlot+" · "+direction) to { recallMonitor(w) }
+        }
+        optionRows("LOCALIZAR · Ctrl+Alt+L",rows+("Voltar" to { buildMonitorManager() }))
+    }
+
+    private fun updateNavigationHud(now:Long,ease:Float) {
+        val w=focused?.takeIf { !it.closed && !it.minimized }
+        val allowed=w!=null && !homeVisible && !scanning && cinema==null && !options.visible
+        val direction=if(allowed && w!=null) directionOf(w) else SpatialNavigation.Direction.CENTER
+        // Freeze the actionable target while a gesture is held.
+        if(!isDown && (navigationReadAt<0 || now-navigationReadAt>=250L)) {
+            navigationReadAt=now
+            navigationHud.visible=allowed && direction!=SpatialNavigation.Direction.CENTER
+            if(navigationHud.visible && w!=null) {
+                val signature=w.monitorSlot.toString()+direction.name
+                if(signature!=navigationSignature) {
+                    navigationSignature=signature
+                    navigationHud.rebuild {
+                        navigationHud.add(Element(0f,0f,.66f,.15f,Shaders.SOLID).apply {
+                            radius=.038f; color=SpatialStyle.surface(); onClick={ recallFocused() }
+                        })
+                        label(navigationHud,"Monitor "+w.monitorSlot+" · "+direction.label,0f,.029f,.031f,650,20f).z=.008f
+                        label(navigationHud,"Trazer · Ctrl+Alt+L",0f,-.035f,.025f,500,22f,alpha=.8f).z=.008f
+                    }
+                }
+                navigationHud.targetYaw=headYawNow()
+                navigationHud.targetPitch=(headPitchNow()+12f).coerceIn(-65f,65f)
+                if(navigationHud.alpha<.05f) { navigationHud.yaw=navigationHud.targetYaw; navigationHud.pitch=navigationHud.targetPitch }
+            }
+        }
+        if(!allowed) navigationHud.visible=false
+        navigationHud.update(if(isDown) 0f else ease,eye)
+    }
+
     private fun showMonitorManager() {
         if(scanning) return
         openOptions()
@@ -1932,6 +2028,7 @@ class Scene(
         }
         rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
         if(arcMode) rows.add("Grupo · arraste qualquer barra" to { dismissOptions(); toast("Arraste uma barra superior para mover o grupo") })
+        rows.add("Localizar e trazer telas" to { buildNavigationOptions() })
         rows.add((if(focusMode) "Sair do foco" else "Modo concentração") to { toggleFocusMode() })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
         rows.add((if(prefs.magneticWindows) "Encaixe magnético: ligado" else "Encaixe magnético: desligado") to { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildMonitorManager() })
@@ -2484,6 +2581,7 @@ class Scene(
     private fun panels(): List<Panel> = buildList {
         if (options.visible) add(options)
         if (heatHud.alpha > 0.01f) add(heatHud)
+        if(navigationHud.alpha>.01f) add(navigationHud)
         if (!mousePresent && !mouse.active && recoveryPanel.alpha > 0.01f) add(recoveryPanel)
         if (wrist.alpha > 0.01f) add(wrist)
         if (toast.alpha > 0.01f) add(toast)
@@ -2659,6 +2757,7 @@ class Scene(
         }
         updateRecoveryPanel(now, ease)
         updateHeatHud(ease)
+        updateNavigationHud(now,ease)
         if (options.visible) { refreshControlCenter(now); options.update(1f,eye) }
         if (tab == Tab.APPS) layoutPages()
 

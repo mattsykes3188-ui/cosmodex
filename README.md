@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Navegação espacial RC22
+
+Quando o centro do monitor ativo fica fora da região frontal aproximada (±25° horizontal, ±18° vertical), surge um indicador de direção clicável. Ctrl+Alt+L traz o monitor ativo para frente; menu Localizar e trazer telas permite selecionar qualquer monitor. No arco, a recuperação aplica uma transformação comum ao conjunto visível, preservando dimensões e distâncias relativas. O modo foco continua ativo quando aplicável. Na sala mapeada, a recuperação individual respeita as paredes, e grupo não é recuperado automaticamente. O indicador não é uma medição exata do campo óptico; não reorganiza telas automaticamente. A seleção normal Ctrl+Alt+1/2/3 mantém o comportamento existente.
+
 ## Busca de comandos RC21
 
 Ctrl+Alt+K, menu contextual > Buscar comandos ou Central > Comandos. Digite nomes de apps e funções em português, com ou sem acentos. Setas e Enter selecionam; Esc fecha, mouse e roda também funcionam. Busca local em lista de ações fixas, apps instalados e monitores existentes; texto não é interpretado como shell, URL ou prompt de IA. O texto de busca é temporário, até 64 caracteres, não vai para os apps e não é salvo. Atalhos abrem ChatGPT, central, foco, grupo, monitores, espaços, lentes, perfis e organização. Teclado físico necessário para digitar; sem IME ou voz nesta versão. Limites de displays, Shizuku e proteção térmica preservados.
