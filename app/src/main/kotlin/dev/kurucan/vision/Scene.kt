@@ -40,6 +40,7 @@ class Scene(
         fun reconnect()
         fun volume(step: Int): String
         fun exit()
+        fun requestVoice()
     }
 
     private enum class Tab { APPS, ENVIRONMENTS, SETTINGS }
@@ -163,11 +164,12 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.19f, 0.72f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        button(tabs, Glyph.APPS, 0f, 0.255f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
-        button(tabs, Glyph.ENVIRONMENT, 0f, 0.085f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
-        button(tabs, Glyph.SETTINGS, 0f, -0.085f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
-        button(tabs, Glyph.EXIT, 0f, -0.255f, 0.15f) { host.exit() }
+        tabs.add(Element(0f, 0f, 0.19f, 0.89f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
+        button(tabs, Glyph.APPS, 0f, 0.34f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
+        button(tabs, Glyph.ENVIRONMENT, 0f, 0.17f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
+        button(tabs, Glyph.SETTINGS, 0f, 0f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
+        button(tabs, Glyph.MIC, 0f, -0.17f, 0.15f) { host.requestVoice() }
+        button(tabs, Glyph.EXIT, 0f, -0.34f, 0.15f) { host.exit() }
     }
 
     private fun show(next: Tab) {
@@ -176,6 +178,33 @@ class Scene(
         home.elements.clear()
         home.alpha = 0f
         buildHome()
+    }
+
+    fun voiceCommand(raw: String) {
+        val command = VoiceCommand.parse(raw)
+        when (command.kind) {
+            VoiceCommand.Kind.OPEN -> {
+                val aliases = mapOf("chat gpt" to "chatgpt", "navegador" to "chrome", "youtube" to "youtube")
+                val name = aliases[command.argument] ?: command.argument
+                val exact = apps.filter { VoiceCommand.normalize(it.label) == name }
+                val candidates = if (exact.isNotEmpty()) exact else apps.filter { VoiceCommand.normalize(it.label).startsWith(name) }
+                if (candidates.size == 1) open(candidates.first())
+                else toast(if (candidates.isEmpty()) "Aplicativo não encontrado: $name" else "Mais de um aplicativo. Diga o nome completo.")
+            }
+            VoiceCommand.Kind.HOME -> { show(Tab.APPS); setHome(true) }
+            VoiceCommand.Kind.SETTINGS -> { show(Tab.SETTINGS); setHome(true) }
+            VoiceCommand.Kind.ENVIRONMENTS -> { show(Tab.ENVIRONMENTS); setHome(true) }
+            VoiceCommand.Kind.GATHER -> gather()
+            VoiceCommand.Kind.RECENTER -> host.recenter()
+            VoiceCommand.Kind.BACK -> if (focused != null && !homeVisible) onBack() else { show(Tab.APPS); setHome(true) }
+            VoiceCommand.Kind.CINEMA -> focused?.let { toggleCinema(it) } ?: toast("Abra um aplicativo primeiro")
+            VoiceCommand.Kind.VOLUME_UP -> toast("Volume: " + host.volume(1))
+            VoiceCommand.Kind.VOLUME_DOWN -> toast("Volume: " + host.volume(-1))
+            VoiceCommand.Kind.NEXT -> if (tab == Tab.APPS && homeVisible) goTo(page + 1) else toast("Abra o launcher primeiro")
+            VoiceCommand.Kind.PREVIOUS -> if (tab == Tab.APPS && homeVisible) goTo(page - 1) else toast("Abra o launcher primeiro")
+            VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, início, ajustes, reunir ou centralizar")
+            VoiceCommand.Kind.UNKNOWN -> toast("Comando não reconhecido. Diga: ajuda")
+        }
     }
 
     private fun buildHome(): Unit = home.rebuild {
@@ -611,6 +640,7 @@ class Scene(
             add(Triple(Glyph.APPS, "Início") { if (windows.isNotEmpty()) setHome(!homeVisible) })
             add(Triple(Glyph.ARRANGE, "Reunir") { gather() })
             add(Triple(Glyph.RECENTER, "Centralizar") { host.recenter() })
+            add(Triple(Glyph.MIC, "Voz") { host.requestVoice() })
             if (real) add(Triple(Glyph.IMMERSE, "Imersão $immersion%") {
                 setImmersion(if (immersion >= 100) 0 else if (immersion >= 50) 100 else 50)
                 toast(if (immersion == 0) "Mundo real" else "Imersão $immersion%")

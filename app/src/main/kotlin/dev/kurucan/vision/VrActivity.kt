@@ -2,6 +2,10 @@ package dev.kurucan.vision
 
 import android.content.ComponentName
 import android.content.Intent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import androidx.activity.result.contract.ActivityResultContracts
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.opengl.GLES30.*
@@ -54,6 +58,77 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     @Volatile private var scanWanted = true
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var voiceTimeout: Runnable? = null
+    private val voicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && started) beginVoice() else if (started) post { it.toast("Microfone não autorizado") }
+    }
+
+    override fun requestVoice() = runOnUiThread {
+        if (!started || isFinishing) return@runOnUiThread
+        if (recognizer != null) {
+            stopVoice()
+            post { it.toast("Escuta encerrada") }
+        } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+        } else beginVoice()
+    }
+
+    private fun stopVoice() {
+        voiceTimeout?.let { main.removeCallbacks(it) }
+        voiceTimeout = null
+        val current = recognizer
+        recognizer = null
+        current?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+    }
+
+    private fun beginVoice() {
+        if (!started || recognizer != null || isFinishing) return
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            post { it.toast("Reconhecimento local indisponível neste celular") }
+            return
+        }
+        try {
+            val current = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = current
+            current.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === current) post { it.toast("Ouvindo… diga um comando") } }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                override fun onError(error: Int) {
+                    if (recognizer !== current) return
+                    stopVoice()
+                    if (started) post { it.toast("Voz indisponível ou não reconhecida. Tente novamente ($error)") }
+                }
+                override fun onResults(results: Bundle?) {
+                    if (recognizer !== current) return
+                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    stopVoice()
+                    if (started) post { if (phrase.isNullOrBlank()) it.toast("Nenhum comando reconhecido") else it.voiceCommand(phrase) }
+                }
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            current.startListening(intent)
+            voiceTimeout = Runnable {
+                if (recognizer === current) {
+                    stopVoice()
+                    if (started) post { it.toast("Tempo de escuta encerrado") }
+                }
+            }.also { main.postDelayed(it, 12000) }
+            post { it.toast("Iniciando microfone…") }
+        } catch (_: Exception) {
+            stopVoice()
+            post { it.toast("Não foi possível iniciar a voz local") }
+        }
+    }
 
     @Volatile private var scene: Scene? = null
     @Volatile private var apps: List<AppEntry> = emptyList()
@@ -143,6 +218,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onStop() {
+        stopVoice()
         // Nothing runs in the background: sensors, camera, GPU and virtual displays stop.
         post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, null) } } }
         view.queueEvent(::stopDemo) // finalize the file cleanly (before GL stops)
@@ -156,6 +232,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onDestroy() {
+        stopVoice()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         camera.close()
         io.shutdownNow()
@@ -398,6 +475,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 if (!stereo && e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e)
                 if (down && e.repeatCount == 0) post { it.onHome() }
             }
+            KeyEvent.KEYCODE_BUTTON_X -> if (down && e.repeatCount == 0) requestVoice()
             KeyEvent.KEYCODE_BUTTON_B -> if (down && e.repeatCount == 0) post { it.onBack() }
             KeyEvent.KEYCODE_BACK -> return super.dispatchKeyEvent(e)
             else -> {
