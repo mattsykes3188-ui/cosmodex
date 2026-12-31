@@ -101,6 +101,7 @@ class StartActivity : ComponentActivity() {
         card {
             addView(label("Controle e interação", 18f, 650))
             addView(label("Use o botão de volume +, controle Bluetooth, mouse ou botão dos óculos.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
+            addView(toggle("Dock do desktop espacial", prefs.desktopDock) { prefs.desktopDock = it })
             addView(toggle("Selecionar pelo olhar", prefs.dwell) { prefs.dwell = it })
             addView(toggle("Rastrear mãos (câmera traseira livre)", prefs.hands) {
                 if (it && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)

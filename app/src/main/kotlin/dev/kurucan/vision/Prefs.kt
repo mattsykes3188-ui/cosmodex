@@ -10,6 +10,7 @@ class Prefs(context: Context) {
 
     var speakAnswers by bool("speakAnswers", false)
     var speechRate by int("speechRate", 100, 75..125)
+    var desktopDock by bool("desktopDock", true)
     var stereo by bool("stereo", true)
     var dwell by bool("dwell", false)
     var hands by bool("hands", false)

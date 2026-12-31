@@ -57,6 +57,9 @@ class Scene(
     private val home = Panel(dist = 2f)
     private val tabs = Panel(yaw = 29f, dist = 2f)
     private val status = Panel(pitch = 19.5f, dist = 2f)
+    private val dock = Panel(pitch = -31f, dist = 1.65f)
+    private var dockDirty = true
+    private var dockQuick = false
     private val toast = Panel(pitch = -17f, dist = 1.5f)
     private val scan = Panel(pitch = -11f, dist = 1.6f)
     /** Small menu that opens above the hand when the palm faces the user. */
@@ -149,6 +152,7 @@ class Scene(
 
     fun setApps(list: List<AppEntry>) {
         apps = list
+        dockDirty = true
         buildHome()
     }
 
@@ -237,6 +241,67 @@ class Scene(
             }
             VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, aumentar janela, reunir ou ajustes")
             VoiceCommand.Kind.UNKNOWN -> toast("Comando não reconhecido. Diga: ajuda")
+        }
+    }
+
+    /** Dock lives on its own panel so apps remain visible while using quick controls. */
+    private fun buildDock(): Unit = dock.rebuild {
+        val running = windows.map { it.app.component }
+        val items = DesktopDock.select(apps.map { it.component }, running)
+            .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
+        val step = 0.19f
+        val total = items.size + 3
+        val w = total * step + 0.08f
+        dock.add(Element(0f, 0f, w, 0.23f, Shaders.GLASS).apply {
+            radius = 0.09f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
+        })
+        fun x(i: Int) = (i - (total - 1) / 2f) * step
+        button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true) }
+        label(dock, "Apps", x(0), -0.075f, 0.032f, 600).z = 0.008f
+        items.forEachIndexed { i, app ->
+            val px = x(i + 1)
+            val win = windows.firstOrNull { it.app.component == app.component }
+            if (app.backTex == 0) {
+                app.backTex = Gl.texture(app.back)
+                app.frontTex = Gl.texture(app.front)
+            }
+            dock.add(Element(px, 0.027f, 0.152f, 0.152f, Shaders.SOLID).apply {
+                radius = 0.042f
+                color = if (win != null && win === focused) floatArrayOf(0.28f, 0.79f, 1f, 0.7f)
+                else floatArrayOf(1f, 1f, 1f, 0.08f)
+                onClick = {
+                    if (win != null && !win.closed) { focus(win); toast("Foco: " + app.label) }
+                    else open(app)
+                }
+            })
+            dock.add(Element(px, 0.027f, 0.118f, 0.118f, Shaders.IMAGE).apply {
+                radius = 0.033f; tex = app.backTex; front = app.frontTex; z = 0.006f
+            })
+            if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
+                radius = 0.0055f; color = floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
+            })
+            else label(dock, app.label, px, -0.078f, 0.029f, 500, 5f).z = 0.008f
+        }
+        button(dock, Glyph.MIC, x(total - 2), 0.025f, 0.14f, glass = true) { host.requestVoice() }
+        label(dock, "Voz", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
+        button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = dockQuick) { dockQuick = !dockQuick; dockDirty = true }
+        label(dock, "Atalhos", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
+        if (dockQuick) {
+            val actions = listOf(
+                Triple(Glyph.ARRANGE, "Reunir") { gather() },
+                Triple(Glyph.RECENTER, "Centro") { host.recenter() },
+                Triple(Glyph.MINUS, "Vol -") { toast("Volume: " + host.volume(-1)) },
+                Triple(Glyph.PLUS, "Vol +") { toast("Volume: " + host.volume(1)) },
+                Triple(Glyph.WAKE, "Ei Link") { host.toggleWake() }
+            )
+            dock.add(Element(0f, -0.25f, 1.02f, 0.23f, Shaders.GLASS).apply {
+                radius = 0.07f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
+            })
+            actions.forEachIndexed { i, item ->
+                val px = (i - 2) * 0.19f
+                button(dock, item.first, px, -0.225f, 0.13f, selected = item.first == Glyph.WAKE && wakeArmed) { item.third() }
+                label(dock, item.second, px, -0.32f, 0.028f, 600).z = 0.008f
+            }
         }
     }
 
@@ -486,7 +551,7 @@ class Scene(
 
     fun voiceIndicator(message: String, armed: Boolean) {
         voiceStatus = message
-        if (wakeArmed != armed) { wakeArmed = armed; buildTabs() }
+        if (wakeArmed != armed) { wakeArmed = armed; buildTabs(); dockDirty = true }
         statusText = ""
         refreshStatus()
     }
@@ -546,7 +611,7 @@ class Scene(
     // ---------------------------------------------------------------- windows
 
     private fun open(app: AppEntry) {
-        windows.firstOrNull { it.app === app }?.let {
+        windows.firstOrNull { it.app.component == app.component }?.let {
             windows.remove(it)
             windows.add(it)
             it.movedByUser = false
@@ -567,6 +632,10 @@ class Scene(
             toast("Limite de $MAX_WINDOWS janelas. Feche uma primeiro")
             return
         }
+        if (app.backTex == 0) {
+            app.backTex = Gl.texture(app.back)
+            app.frontTex = Gl.texture(app.front)
+        }
         val window = AppWindow(app, app.landscape, shell)
         windows.add(window)
         buildWindow(window)
@@ -580,7 +649,7 @@ class Scene(
     fun onShellReady() {
         val app = waiting ?: return
         waiting = null
-        if (homeVisible) open(app)
+        if (!scanning && (homeVisible || windows.isNotEmpty())) open(app)
     }
 
     /** The newest goes in the middle, the others on either side; windows moved by the user are left alone. */
@@ -596,6 +665,7 @@ class Scene(
             place(w, yaw, 0f, 2f)
         }
         focused = windows.lastOrNull()
+        dockDirty = true
     }
 
     private fun buildWindow(win: AppWindow): Unit = win.panel.rebuild {
@@ -667,6 +737,7 @@ class Scene(
         )
         cinema = win
         focused = win
+        dockDirty = true
         place(win, deg(atan2(headNow[8], headNow[10])), 3f, 4.5f)
         // Make it span ~70 degrees (relative to the wall distance if snapped).
         p.targetScale = (1.4f * win.distance / win.width).coerceIn(1f, 9f)
@@ -848,6 +919,8 @@ class Scene(
     private fun setHome(visible: Boolean) {
         homeVisible = visible || windows.isEmpty()
         if (homeVisible) {
+            dockQuick = false
+            dockDirty = true
             exitCinema(true)
             // The home view opens in the current gaze direction.
             val yaw = rayYaw()
@@ -1039,7 +1112,7 @@ class Scene(
     }
 
     private fun focus(win: AppWindow) {
-        focused = win
+        if (focused !== win) { focused = win; dockDirty = true }
     }
 
     private fun drag() {
@@ -1106,6 +1179,7 @@ class Scene(
         if (toast.alpha > 0.01f) add(toast)
         if (status.alpha > 0.01f) add(status)
         if (tabs.alpha > 0.01f) add(tabs)
+        if (dock.alpha > 0.01f) add(dock)
         if (home.alpha > 0.01f) add(home)
         if (scan.alpha > 0.01f) add(scan)
         // Nearer windows cover farther ones.
@@ -1174,6 +1248,9 @@ class Scene(
         home.visible = homeVisible && !scanning
         tabs.visible = home.visible
         status.visible = home.visible || voiceStatus.isNotEmpty()
+        dock.visible = prefs.desktopDock && !homeVisible && !scanning && cinema == null && windows.isNotEmpty()
+        dock.targetYaw = home.targetYaw
+        if (dock.visible && dockDirty) { buildDock(); dockDirty = false }
         val grabbing = isDown && pressed?.element?.grab == true
         wallAlpha += ((if (scanning) 1f else if (grabbing) 0.8f else 0f) - wallAlpha) * ease
         pageAnim += (page - pageAnim) * ease
@@ -1181,7 +1258,7 @@ class Scene(
             if (hit?.panel === wrist) wristUntil = maxOf(wristUntil, now + 2000)
             if (now > wristUntil || scanning) wrist.visible = false
         }
-        for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
+        for (p in listOf(home, tabs, status, toast, scan, wrist, dock)) p.update(ease, eye)
         for (w in windows) {
             w.panel.visible = !homeVisible && !scanning && (cinema == null || cinema === w)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
