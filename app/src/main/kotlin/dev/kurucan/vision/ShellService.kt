@@ -118,7 +118,7 @@ class ShellService(base: Context) : IShellService.Stub() {
         val coords = MotionEvent.PointerCoords().apply {
             this.x = x
             this.y = y
-            pressure = if (action == MotionEvent.ACTION_UP) 0f else 1f
+            pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
             size = 1f
         }
         val event = MotionEvent.obtain(

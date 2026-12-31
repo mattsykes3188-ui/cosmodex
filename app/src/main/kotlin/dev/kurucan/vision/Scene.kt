@@ -112,6 +112,14 @@ class Scene(
     private var grabYaw = 0f
     private var grabPitch = 0f
     private var grabDistance = 2f
+    private var gestureMoved = false
+    private var grabStartDistance = 2f
+    private var grabInitialYaw = 0f
+    private var grabInitialPitch = 0f
+    private var resizeInitialW = 0f
+    private var resizeInitialH = 0f
+    private var resizeStartX = 0f
+    private var resizeStartY = 0f
     private var pressYaw = 0f
     private var pressPitch = 0f
     /** Head position in the room. */
@@ -968,7 +976,9 @@ class Scene(
     }
 
     fun close(win: AppWindow) {
-        if (!windows.remove(win)) return
+        if (win !in windows) return
+        if (pressed?.panel === win.panel) cancelPress()
+        windows.remove(win)
         if (cinema === win) exitCinema(false)
         if (pressed?.element?.window === win) pressed = null
         hit = null
@@ -987,6 +997,7 @@ class Scene(
 
     fun onDisplayRotated(displayId: Int) {
         val win = windows.firstOrNull { it.displayId == displayId } ?: return
+        if (pressed?.panel === win.panel) cancelPress()
         if (win.flip(false)) buildWindow(win)
     }
 
@@ -996,6 +1007,7 @@ class Scene(
     }
 
     private fun setHome(visible: Boolean) {
+        if (isDown) cancelPress()
         homeVisible = visible || windows.isEmpty()
         if (homeVisible) {
             dockQuick = false
@@ -1158,6 +1170,20 @@ class Scene(
         gazeStart = null
     }
 
+    /** Tracking loss / Android cancellation is not a click or a resize commit. */
+    fun cancelPress() {
+        val p = pressed
+        pressed = null
+        isDown = false
+        handPressed = false
+        gazeStart = null
+        gestureMoved = false
+        p?.element?.window?.touchCancel()
+        if (p?.element?.corner == true) {
+            windows.firstOrNull { it.panel === p.panel }?.let { w -> w.preview = null; buildWindow(w) }
+        }
+    }
+
     /** true if the press landed on something. */
     fun press(): Boolean {
         if (isDown) return true
@@ -1168,6 +1194,7 @@ class Scene(
         downAt = SystemClock.uptimeMillis()
         longFired = false
         swiped = false
+        gestureMoved = false
         // Pressing outside the wrist menu closes it.
         if (wrist.visible && h?.panel !== wrist) wrist.visible = false
         val e = h?.element
@@ -1186,6 +1213,18 @@ class Scene(
             grabDistance = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.3f)
             grabYaw = angle(deg(atan2(-to[0], -to[2])) - grabYaw)
             grabPitch = deg(asin((to[1] / grabDistance).coerceIn(-1f, 1f))) - grabPitch
+            grabInitialYaw = rayYaw() + grabYaw
+            grabInitialPitch = rayPitch() + grabPitch
+            grabStartDistance = grabDistance
+        }
+        if (e?.corner == true) {
+            windows.firstOrNull { it.panel === h.panel }?.let { w ->
+                focus(w)
+                resizeInitialW = w.width
+                resizeInitialH = w.height
+                resizeStartX = h.x + e.x
+                resizeStartY = h.y + e.y
+            }
         }
         return e != null
     }
@@ -1203,22 +1242,31 @@ class Scene(
             e?.corner == true -> {
                 val w = windows.firstOrNull { it.panel === p.panel } ?: return
                 if (!p.panel.intersect(eye, ray, tmp)) return
-                // Doubled around the center: the window grows equally on both sides and stays in place.
-                val nw = w.clampMeters((tmp[0] - 0.026f) * 2)
-                val nh = w.clampMeters((-tmp[1] - 0.027f) * 2)
+                val dx = tmp[0] - resizeStartX
+                val dy = resizeStartY - tmp[1]
+                if (!gestureMoved && hypot(dx, dy) < 0.022f) return
+                gestureMoved = true
+                val nw = w.clampMeters(SpatialGesture.resizeFrom(resizeInitialW, dx))
+                val nh = w.clampMeters(SpatialGesture.resizeFrom(resizeInitialH, dy))
                 val old = w.preview
-                if (old == null || abs(old[0] - nw) > 0.004f || abs(old[1] - nh) > 0.004f) {
+                if (old == null || abs(old[0] - nw) > 0.012f || abs(old[1] - nh) > 0.012f) {
                     w.preview = floatArrayOf(nw, nh)
                     buildWindow(w)
                 }
             }
             e?.grab == true -> {
                 val w = windows.firstOrNull { it.panel === p.panel } ?: return
-                w.movedByUser = true
-                // Reaching forward pushes the window away, pulling back brings it closer.
                 val reach = if (handPressed && depthAtPress > 0.05f) handDepth / depthAtPress else 1f
-                val factor = if (abs(reach - 1f) < 0.06f) 1f else (reach - if (reach > 1f) 0.06f else -0.06f).coerceIn(0.4f, 2.5f).pow(3f)
-                place(w, rayYaw() + grabYaw, (rayPitch() + grabPitch).coerceIn(-60f, 60f), grabDistance * factor)
+                val yawDelta = angle(rayYaw() - pressYaw)
+                val pitchDelta = rayPitch() - pressPitch
+                if (!gestureMoved && !SpatialGesture.intentionalMove(yawDelta, pitchDelta, reach, handPressed)) return
+                gestureMoved = true
+                w.movedByUser = true
+                val factor = SpatialGesture.reachFactor(reach)
+                val zone = if (handPressed) 1.5f else 0.6f
+                place(w, grabInitialYaw + SpatialGesture.deadZone(yawDelta, zone),
+                    (grabInitialPitch + SpatialGesture.deadZone(pitchDelta, zone)).coerceIn(-60f, 60f),
+                    grabStartDistance * factor)
                 if (room.active || factor != 1f) showDistance(w)
             }
             p.panel === home && tab == Tab.APPS -> {
@@ -1248,8 +1296,8 @@ class Scene(
         }
         else if (!longFired && !swiped) {
             // Small slips during a hand press must not cancel the click.
-            val steady = handPressed && hypot(angle(rayYaw() - pressYaw), rayPitch() - pressPitch) < 6f
-            if (steady || hit?.element === e) e.onClick?.invoke()
+            val steady = handPressed && hypot(angle(rayYaw() - pressYaw), rayPitch() - pressPitch) < 2.5f
+            if (hit?.element === e || (steady && hit?.panel === p.panel && hit?.element == null)) e.onClick?.invoke()
         }
     }
 
@@ -1289,7 +1337,7 @@ class Scene(
 
     private fun updateDwell(dt: Float) {
         val e = hit?.element
-        if (!prefs.dwell || handSeen || isDown || e == null || e.grab) {
+        if (!prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner) {
             dwell = 0f
             dwellElement = e
             return
@@ -1454,7 +1502,8 @@ class Scene(
         glUniform1f(quad["uPad"], 0.004f)
         glUniform1f(quad["uHover"], 0f)
         glUniform1f(quad["uAlpha"], 1f)
-        glUniform4f(quad["uColor"], 1f, 1f, 1f, 0.85f)
+        if (isDown && gestureMoved) glUniform4f(quad["uColor"], 0.40f, 0.85f, 1f, 0.96f)
+        else glUniform4f(quad["uColor"], 1f, 1f, 1f, 0.85f)
         val size = t * if (isDown) 0.009f else 0.013f
         glUniform1i(quad["uMode"], Shaders.SOLID)
         glUniform2f(quad["uSize"], size, size)

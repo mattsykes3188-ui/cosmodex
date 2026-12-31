@@ -337,6 +337,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onPause() {
+        post { it.cancelPress() }
         if (wakeArmed) endWake()
         else stopVoice()
         super.onPause()
@@ -449,6 +450,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         override fun onHand(tips: FloatArray, closeness: Float, depth: Float, palm: Float) = post { it.handAt(tips, closeness, depth, palm) }
         override fun onHandLost() = post { it.handGone() }
         override fun onPinchUp() = post { it.handRelease() }
+        override fun onPinchCancel() = post { it.cancelPress() }
     }
 
     // ---------------------------------------------------------------- Scene.Host (called from the GL thread)
@@ -561,7 +563,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             if (stereo) {
                 // Cardboard button: touching anywhere on the screen means "click".
                 if (action == MotionEvent.ACTION_DOWN) s.press()
-                else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) s.release()
+                else if (action == MotionEvent.ACTION_UP) s.release()
+                else if (action == MotionEvent.ACTION_CANCEL) s.cancelPress()
                 return@post
             }
             when (action) {
@@ -580,7 +583,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     aim(s)
-                    s.release()
+                    if (action == MotionEvent.ACTION_CANCEL) s.cancelPress() else s.release()
                     touching = false
                     looking = false
                 }

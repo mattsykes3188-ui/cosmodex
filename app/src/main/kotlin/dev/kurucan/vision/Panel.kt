@@ -86,9 +86,10 @@ class Panel(var yaw: Float = 0f, var pitch: Float = 0f, var dist: Float, val fre
     /** Where the ray hits the panel plane (x, y within the panel and distance along the ray); false if behind. */
     fun intersect(origin: FloatArray, dir: FloatArray, out: FloatArray): Boolean {
         val s = scale * scale // columns are scaled: transpose / s = inverse
-        val x = origin[0] - pos[0]
-        val y = origin[1] - pos[1]
-        val z = origin[2] - pos[2]
+        // Intersect the rendered plane, including its entrance animation translation.
+        val x = origin[0] - matrix[12]
+        val y = origin[1] - matrix[13]
+        val z = origin[2] - matrix[14]
         fun local(c: Int, a: Float, b: Float, d: Float) = (matrix[c] * a + matrix[c + 1] * b + matrix[c + 2] * d) / s
         val dz = local(8, dir[0], dir[1], dir[2])
         if (dz * scale > -0.05f) return false

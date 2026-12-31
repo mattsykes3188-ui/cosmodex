@@ -113,6 +113,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     private var lastY = 0f
 
     fun touchUp() = if (dragging) send(MotionEvent.ACTION_UP, lastX, lastY) else send(MotionEvent.ACTION_UP, startX, startY)
+    fun touchCancel() = if (dragging) send(MotionEvent.ACTION_CANCEL, lastX, lastY) else send(MotionEvent.ACTION_CANCEL, startX, startY)
 
     private fun send(action: Int, x: Float, y: Float) {
         shell.call { it.touch(displayId, action, x.coerceIn(0f, pixelW - 1f), y.coerceIn(0f, pixelH - 1f), downTime) }
