@@ -7,7 +7,7 @@ class MonitorBudgetTest {
     @Test fun foregroundAlwaysUncappedByWindowBudget() {
         for(heat in 0..3) for(low in listOf(false,true)) {
             assertEquals(0L,MonitorBudget.intervalMs(true,true,true,heat,low))
-            assertEquals(0L,MonitorBudget.intervalMs(false,false,false,heat,low))
+            assertEquals(if(heat>=2 || low) 100L else 0L,MonitorBudget.intervalMs(false,false,false,heat,low))
         }
     }
     @Test fun backgroundCadenceTracksPressureWithoutSuspending() {

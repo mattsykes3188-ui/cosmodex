@@ -1841,7 +1841,7 @@ class Scene(
             return true
         }
         if(command && repeat==0 && !scanning) {
-            if(isDown) cancelPress()
+            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F)) cancelPress()
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
