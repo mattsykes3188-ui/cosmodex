@@ -64,7 +64,7 @@ class Environment(private val drawQuad: () -> Unit) {
     val texture get() = if (shown == CAMERA) roomPano?.tex ?: cameraTex else pano?.tex ?: 0
 
     fun select(kind: Int) {
-        wanted = kind.coerceIn(0, THEATER)
+        wanted = WorldCatalog.normalize(kind)
     }
 
     fun thumbnail(kind: Int): Int {
@@ -77,8 +77,10 @@ class Environment(private val drawQuad: () -> Unit) {
         drawQuad()
         Gl.bind(0, t.tex)
         glGenerateMipmap(GL_TEXTURE_2D)
+        val tex = t.tex
+        t.releaseFramebuffer()
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
-        return t.tex
+        return tex
     }
 
     /** Spreads heavy generation across frames: doesn't stall or overheat the GPU. */
@@ -135,6 +137,7 @@ class Environment(private val drawQuad: () -> Unit) {
 
     /** Room scanning was disabled; the camera image is head-locked again. */
     fun dropRoom() {
+        roomPano?.release()
         roomPano = null
     }
 

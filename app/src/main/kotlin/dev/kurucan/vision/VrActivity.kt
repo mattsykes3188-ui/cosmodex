@@ -47,6 +47,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var roomOpened = false
     /** Peak rotation speed, decaying slowly; camera frames arrive late. */
     private var motion = 0f
+    private val renderPolicy = RenderPolicy()
+    private var activeRenderScale = 1.2f
     private var statFrames = 0
     private var statWorst = 0f
     private var statSince = 0L
@@ -327,6 +329,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun onStart() {
         super.onStart()
+        view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f }
         started = true
         head.start()
         thermal.start()
@@ -392,8 +395,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     // ---------------------------------------------------------------- heat and camera
 
     private fun onHeat(next: ThermalGuard.Level) {
-        // By design, resolution and refresh rate never drop with heat. Heat is limited by stopping the
-        // camera (43 °C) and leaving VR (47 °C).
+        // Resolution is constrained by RenderPolicy; retain camera shutdown and critical exit.
         level = next
         when (next) {
             ThermalGuard.Level.HOT -> {
@@ -661,15 +663,27 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onDrawFrame(gl: GL10?) {
         val s = scene ?: return
         val now = System.nanoTime()
-        val dt = ((now - lastFrame) * 1e-9f).coerceIn(0.001f, 0.05f)
+        val raw = if (lastFrame == 0L) 1f / 60f else (now - lastFrame) * 1e-9f
+        val dt = raw.coerceIn(0.001f, 0.05f)
         lastFrame = now
+        val mode = prefs.renderMode
+        renderPolicy.constrain(mode, level.ordinal)
+        if (statSince == 0L || raw > 1f) { statSince = now; statFrames = 0; statWorst = 0f }
         statFrames++
-        statWorst = max(statWorst, dt)
+        statWorst = max(statWorst, raw)
         if (now - statSince > 2_000_000_000L) {
-            android.util.Log.i("Vision", "frame: ${statFrames * 1_000_000_000L / (now - statSince)}/s worst=${(statWorst * 1000).toInt()}ms heat=$level")
+            val fps = (statFrames * 1_000_000_000L / (now - statSince)).toInt()
+            val worst = (statWorst * 1000).toInt()
+            renderPolicy.sample(fps, worst, mode, level.ordinal)
+            s.renderStats(fps, worst, if (stereo) renderPolicy.scale else 1f)
+            android.util.Log.i("Minerva", "frame: $fps/s worst=${worst}ms heat=$level scale=${renderPolicy.scale}")
             statFrames = 0
             statWorst = 0f
             statSince = now
+        }
+        if (activeRenderScale != renderPolicy.scale) {
+            activeRenderScale = renderPolicy.scale
+            lensDirty = true
         }
 
         if (!room.active && prefs.environment == Environment.CAMERA) synchronized(camera.lock) { camera.frame?.let(s.environment::uploadCamera) }
@@ -785,15 +799,17 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         glDisableVertexAttribArray(1)
     }
 
+    private val eyeShift = FloatArray(16)
+    private val eyeViewScratch = FloatArray(16)
     private fun drawEye(s: Scene, l: Float, b: Float, r: Float, t: Float, eyeX: Float, head: FloatArray = headM) {
         tans[0] = l; tans[1] = b; tans[2] = r; tans[3] = t
         Matrix.frustumM(proj, 0, l * NEAR, r * NEAR, b * NEAR, t * NEAR, NEAR, 50f)
         Matrix.transposeM(view4, 0, head, 0)
         Matrix.translateM(view4, 0, -room.position[0], -room.position[1], -room.position[2])
-        val shift = FloatArray(16)
+        val shift = eyeShift
         Matrix.setIdentityM(shift, 0)
         shift[12] = -eyeX
-        val eyeView = FloatArray(16)
+        val eyeView = eyeViewScratch
         Matrix.multiplyMM(eyeView, 0, shift, 0, view4, 0)
         Matrix.multiplyMM(viewProj, 0, proj, 0, eyeView, 0)
         s.draw(head, viewProj, tans)
@@ -895,7 +911,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lensMesh = Gl.buffer(data)
 
         // At the center, 1 = the screen's native resolution.
-        val quality = MAX_QUALITY
+        val quality = activeRenderScale
         val density = prefs.lensMm / 1000f * metrics.xdpi / 0.0254f * quality
         val ew = max(64, ((lens.outer + lens.inner) * density).toInt())
         val eh = max(64, (lens.vertical * 2 * density).toInt())

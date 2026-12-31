@@ -48,7 +48,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         pixelW = w
         pixelH = h
         texture.setDefaultBufferSize(pixelW, pixelH)
-        shell.call { it.resizeDisplay(displayId, pixelW, pixelH, DPI) }
+        if (displayId >= 0) shell.call { it.resizeDisplay(displayId, pixelW, pixelH, DPI) }
     }
 
     /** Closest size within limits (meters). */

@@ -48,7 +48,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             }
             if (Regex("\\b(nao|nunca|sem|exceto)\\b").containsMatchIn(text)) return VoiceCommand(Kind.UNKNOWN)
             for ((kind, phrases) in commands) if (text in phrases) return VoiceCommand(kind)
-            val envs = mapOf("lago" to "lago", "lua" to "lua", "dunas" to "dunas", "mundo real" to "mundo real")
+            val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)
             }

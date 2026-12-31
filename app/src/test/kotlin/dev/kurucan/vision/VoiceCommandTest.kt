@@ -15,7 +15,7 @@ class VoiceCommandTest {
     @Test fun acceptsNaturalPhrases() {
         assertEquals(VoiceCommand.Kind.GATHER, VoiceCommand.parse("Cosmodex, pode organizar as janelas por favor?").kind)
         assertEquals(VoiceCommand.Kind.BIGGER, VoiceCommand.parse("Quero deixar essa janela maior").kind)
-        assertEquals(VoiceCommand(VoiceCommand.Kind.ENVIRONMENT, "lua"), VoiceCommand.parse("Mudar para a Lua"))
+        assertEquals(VoiceCommand(VoiceCommand.Kind.ENVIRONMENT, "praia"), VoiceCommand.parse("Mudar para a praia"))
         assertEquals("whatsapp", VoiceCommand.appName(VoiceCommand.parse("Abra o zap").argument))
         assertEquals(VoiceCommand.Kind.CINEMA_ON, VoiceCommand.parse("Ativar o modo cinema").kind)
     }

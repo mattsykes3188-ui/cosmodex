@@ -21,14 +21,22 @@ class Prefs(context: Context) {
     var room by bool("room", true)
     /** On: the pointer follows the hand. Off: the gazed point is selected and the hand only clicks. */
     var handPointer by bool("handPointer", true)
-    var environment by int("environment", 0, 0..5)
+    private var worldId by int("environment", 0, 0..5)
+    var environment: Int
+        get() = WorldCatalog.normalize(worldId)
+        set(value) { worldId = WorldCatalog.normalize(value) }
+    var renderMode by int("renderMode", 0, 0..2)
+    fun workspace(slot: Int): List<WindowPlacement> = WorkspaceCodec.decode(store.getString("workspace_" + slot.coerceIn(0, 1), null))
+    fun saveWorkspace(slot: Int, entries: List<WindowPlacement>) {
+        store.edit().putString("workspace_" + slot.coerceIn(0, 1), WorkspaceCodec.encode(entries)).apply()
+    }
     var ambientLevel by int("ambientLevel", 100, 40..100)
     /** Small menu that opens when the palm faces the user. */
     var wristMenu by bool("wristMenu", true)
     /** When on, a flat (undistorted) demo video is recorded during the VR session. */
     var demo by bool("demo", false)
     /** Virtual environment blended into the real world (0 Lake, 1 Moon, 2 Dunes). */
-    var blendKind by int("blendKind", 0, 0..2)
+    var blendKind by int("blendKind", 0, 0..0)
     var ipdMm by int("ipd", 63, 54..74)
     /** Screen-to-lens distance; smaller value = wider view. */
     var lensMm by int("lens", 42, 32..60)

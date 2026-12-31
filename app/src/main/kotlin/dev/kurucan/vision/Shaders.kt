@@ -274,6 +274,35 @@ vec3 dunes(vec3 d){
     s+=(hash(vec3(gl_FragCoord.xy,f))-0.5)*0.018; c=mix(c,mix(s,vec3(0.97,0.82,0.72),(1.0-f/4.0)*0.55),m); }
   return c;
 }
+// Stationary beach panorama: a ground plane, shoreline and ocean horizon.
+vec3 beach(vec3 d){
+  float y=max(d.y,0.0);
+  vec3 sun=normalize(vec3(-0.62,0.30,-1.0));
+  float sd=max(dot(sun,d),0.0);
+  vec3 sky=mix(vec3(0.85,0.86,0.78),vec3(0.23,0.54,0.73),smoothstep(0.0,0.7,y));
+  sky+=vec3(0.7,0.42,0.15)*(0.21*pow(sd,14.0)+0.9*pow(sd,1100.0));
+  if(d.y>=0.0){
+    float cl=smoothstep(0.53,0.76,fbm(vec3(d.xz/(y+0.18)*1.7,8.0),5));
+    return mix(sky,vec3(0.94,0.91,0.84),cl*0.66*smoothstep(0.01,0.15,y));
+  }
+  float t=1.55/max(-d.y,0.0008);
+  vec2 p=d.xz*t;
+  float shore=-5.2+0.7*sin(p.x*0.22)+0.3*sin(p.x*0.71);
+  float wet=shore-p.y;
+  float fadeDetail=exp(-t*0.025);
+  float grain=noise(vec3(p*20.0,4.0));
+  vec3 sand=vec3(0.78,0.65,0.46)*(0.90+0.20*grain*fadeDetail);
+  sand=mix(sand,vec3(0.54,0.43,0.28),smoothstep(-2.0,0.1,wet)*0.65);
+  float wave=sin(p.y*2.8+0.6*sin(p.x*0.55))+0.3*sin(p.y*7.1+p.x*0.6);
+  vec3 water=mix(vec3(0.20,0.58,0.57),vec3(0.025,0.23,0.33),smoothstep(0.0,22.0,wet));
+  water+=vec3(0.10,0.15,0.12)*wave*0.22*fadeDetail;
+  water=mix(water,sky,0.40*pow(1.0+d.y,5.0));
+  float foam=exp(-abs(wet-0.20-0.22*wave)*3.1)*0.8;
+  foam+=0.20*pow(max(0.0,wave),5.0)*exp(-max(wet,0.0)*0.6);
+  vec3 c=mix(sand,water,smoothstep(-0.12,0.44,wet));
+  c=mix(c,vec3(0.92,0.93,0.84),clamp(foam,0.0,0.9));
+  return mix(c,sky, smoothstep(100.0,650.0,t));
+}
 // Architectural scenes use analytic room intersections, not frame-by-frame ray marching.
 float rectMask(vec2 p, vec2 lo, vec2 hi) {
   vec2 a=smoothstep(lo-vec2(0.008),lo+vec2(0.008),p);
@@ -349,7 +378,7 @@ void main(){
   vec3 d;
   if(uThumb==1) d=normalize(vec3(vP.x*0.9,0.14-vP.y*0.62,-1.0));
   else { float az=vP.x*PI, el=vP.y*PI*0.5; d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)); }
-  vec3 c = uKind==0?lake(d):uKind==1?moon(d):uKind==4?interior(d,false):uKind==5?interior(d,true):dunes(d);
+  vec3 c = uKind==5?interior(d,true):beach(d);
   c = c/(1.0+max(c-0.85,0.0)); // soften highlights
   c += (hash(vec3(gl_FragCoord.xy,3.0))-0.5)/170.0; // break up color banding
   o = vec4(clamp(c*(uKind==1?1.0:0.86),0.0,1.0),1.0);

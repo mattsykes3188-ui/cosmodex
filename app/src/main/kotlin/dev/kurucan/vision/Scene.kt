@@ -46,7 +46,7 @@ class Scene(
         fun silenceAssistant()
     }
 
-    private enum class Tab { APPS, ENVIRONMENTS, SETTINGS, ASSISTANT }
+    private enum class Tab { APPS, WORKSPACE, ENVIRONMENTS, SETTINGS, ASSISTANT }
 
     private val quad = Program(Shaders.QUAD_V, Shaders.quadF(false))
     private val quadExternal = Program(Shaders.QUAD_V, Shaders.quadF(true))
@@ -92,7 +92,7 @@ class Scene(
     private var voiceStatus = ""
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
-    private var environmentPage = 0
+    private var performanceText = "Aguardando medição"
 
     private val windows = ArrayList<AppWindow>()
     private var focused: AppWindow? = null
@@ -154,7 +154,7 @@ class Scene(
     private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     init {
-        for (i in 0..2) thumbnails[i] = environment.thumbnail(i)
+        thumbnails[WorldCatalog.BEACH] = environment.thumbnail(WorldCatalog.BEACH)
         environment.select(prefs.environment)
         buildTabs()
         buildHome()
@@ -191,18 +191,18 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.22f, 1.10f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
+        tabs.add(Element(0f, 0f, 0.22f, 1.24f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
         val items = listOf(
             Triple(Glyph.APPS, "Apps") { show(Tab.APPS) },
+            Triple(Glyph.ARRANGE, "Espaços") { show(Tab.WORKSPACE) },
             Triple(Glyph.ENVIRONMENT, "Mundos") { show(Tab.ENVIRONMENTS) },
             Triple(Glyph.SETTINGS, "Ajustes") { show(Tab.SETTINGS) },
             Triple(Glyph.ASSISTANT, "IA") { show(Tab.ASSISTANT) },
             Triple(Glyph.EXIT, "Sair") { host.exit() }
         )
         items.forEachIndexed { i, item ->
-            val y = 0.42f - i * 0.21f
-            val selected = (i == 0 && tab == Tab.APPS) || (i == 1 && tab == Tab.ENVIRONMENTS) ||
-                (i == 2 && tab == Tab.SETTINGS) || (i == 3 && tab == Tab.ASSISTANT)
+            val y = 0.49f - i * 0.196f
+            val selected = i == tab.ordinal
             button(tabs, item.first, 0f, y, 0.14f, selected = selected) { item.third() }
             label(tabs, item.second, 0f, y - 0.078f, 0.027f, 600).z = 0.01f
         }
@@ -258,8 +258,8 @@ class Scene(
             VoiceCommand.Kind.NEARER -> withWindow { exitCinema(true); push(it, 1 / 1.4f) }
             VoiceCommand.Kind.FARTHER -> withWindow { exitCinema(true); push(it, 1.4f) }
             VoiceCommand.Kind.ENVIRONMENT -> {
-                val id = listOf("lago", "lua", "dunas", "mundo real").indexOf(command.argument)
-                if (id in 0..3) selectEnvironment(id) else toast("Ambiente não reconhecido")
+                val id = mapOf("praia" to WorldCatalog.BEACH, "cinema" to WorldCatalog.CINEMA, "mundo real" to WorldCatalog.CAMERA)[command.argument]
+                if (id != null) selectEnvironment(id) else toast("Ambiente não reconhecido")
             }
             VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, aumentar janela, reunir ou ajustes")
             VoiceCommand.Kind.UNKNOWN -> toast("Comando não reconhecido. Diga: ajuda")
@@ -314,7 +314,7 @@ class Scene(
             val actions = listOf(
                 Triple(Glyph.ARRANGE, "Reunir") { gather() },
                 Triple(Glyph.RECENTER, "Centro") { host.recenter() },
-                Triple(Glyph.MINUS, "Vol -") { toast("Volume: " + host.volume(-1)) },
+                Triple(Glyph.APPS, "Espaços") { setHome(true); show(Tab.WORKSPACE) },
                 Triple(Glyph.PLUS, "Vol +") { toast("Volume: " + host.volume(1)) },
                 Triple(Glyph.CINEMA, if (prefs.workspaceLayout == 0) "Panorama" else "Compacto") { prefs.workspaceLayout = 1 - prefs.workspaceLayout; gather(); dockDirty = true }
             )
@@ -332,6 +332,7 @@ class Scene(
     private fun buildHome(): Unit = home.rebuild {
         val title = when (tab) {
             Tab.APPS -> "Aplicativos"
+            Tab.WORKSPACE -> "Espaços de trabalho"
             Tab.ENVIRONMENTS -> "Ambientes"
             Tab.SETTINGS -> "Ajustes"
             Tab.ASSISTANT -> "Link Assistant"
@@ -342,6 +343,7 @@ class Scene(
         }
         when (tab) {
             Tab.APPS -> buildApps()
+            Tab.WORKSPACE -> buildWorkspace()
             Tab.ENVIRONMENTS -> buildEnvironments()
             Tab.SETTINGS -> buildSettings()
             Tab.ASSISTANT -> buildAssistant()
@@ -472,70 +474,106 @@ class Scene(
         buildHome()
     }
 
+    private fun saveWorkspace(slot: Int) {
+        if (windows.isEmpty()) { toast("Abra aplicativos antes de salvar"); return }
+        exitCinema(true)
+        val entries = windows.filterNot { it.closed }.map { w ->
+            val to = FloatArray(3) { w.panel.targetPos[it] - eye[it] }
+            val d = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.5f)
+            WindowPlacement(w.app.component, angle(deg(atan2(-to[0], -to[2])) - home.yaw),
+                deg(asin((to[1] / d).coerceIn(-1f, 1f))).coerceIn(-80f,80f), d.coerceIn(0.5f,12f),
+                w.pixelW, w.pixelH, w.size, w.minimized)
+        }
+        prefs.saveWorkspace(slot, entries)
+        buildHome()
+        toast("Espaço salvo")
+    }
+
+    private fun applyPlacement(w: AppWindow, entry: WindowPlacement, anchor: Float) {
+        w.size = entry.size
+        w.preview = null
+        w.resizeTo(entry.width * AppWindow.METERS_PER_PX * entry.size + 0.0001f,
+            entry.height * AppWindow.METERS_PER_PX * entry.size + 0.0001f)
+        w.minimized = entry.minimized
+        w.movedByUser = true
+        place(w, anchor + entry.yaw, entry.pitch, entry.distance)
+        buildWindow(w)
+        dockDirty = true
+    }
+
+    private fun restoreWorkspace(slot: Int) {
+        val entries = prefs.workspace(slot)
+        if (!WorkspacePlan.canRestore(entries, apps.map { it.component }.toSet(), windows.map { it.app.component }.toSet())) {
+            toast("Espaço vazio, app ausente ou limite de 3 janelas"); return
+        }
+        if (shell.service == null) { toast("Conecte o Shizuku primeiro"); return }
+        exitCinema(true)
+        val anchor = home.yaw
+        entries.forEach { entry ->
+            apps.firstOrNull { it.component == entry.component }?.let { open(it, entry, anchor) }
+        }
+        focused = windows.lastOrNull { !it.minimized }
+        dockDirty = true
+        setHome(windows.all { it.minimized } && !prefs.desktopDock)
+        toast("Layout restaurado · apps reabertos quando necessário")
+    }
+
+    fun renderStats(fps: Int, worstMs: Int, scale: Float) {
+        performanceText = "${fps} FPS · pico ${worstMs} ms · ${(scale * 100).toInt()}%"
+    }
+
+    private fun buildWorkspace() {
+        home.add(Element(0f, -0.02f, 1.65f, 1.16f, Shaders.GLASS).apply {
+            radius = 0.10f; color = floatArrayOf(0.025f,0.045f,0.075f,0.66f); blocks = false
+        })
+        for (slot in 0..1) {
+            val y = 0.36f - slot * 0.28f
+            val entries = prefs.workspace(slot)
+            label(home, if (slot == 0) "Trabalho" else "Pessoal", -0.68f, y, 0.049f, 700, align = -1f)
+            label(home, if (entries.isEmpty()) "Sem layout salvo" else "${entries.size} janelas salvas", -0.68f, y - 0.085f, 0.033f, 500, align = -1f)
+            launcherChip("Salvar", 0.23f, y - 0.035f, 0.30f, false) { saveWorkspace(slot) }
+            launcherChip("Restaurar", 0.60f, y - 0.035f, 0.34f, entries.isNotEmpty()) { restoreWorkspace(slot) }
+        }
+        label(home, "Desempenho", -0.68f, -0.23f, 0.041f, 600, align = -1f)
+        val mode = prefs.renderMode
+        for ((i, name) in listOf("Auto", "Nitidez", "Economia").withIndex()) {
+            launcherChip(name, -0.48f + 0.48f*i, -0.35f, 0.40f, i == mode) { prefs.renderMode = i; buildHome() }
+        }
+        label(home, performanceText, 0f, -0.49f, 0.033f, 600, 35f)
+    }
+
     private fun buildEnvironments() {
-        val names = listOf("Lago", "Lua", "Dunas", "Mundo real", "Atelier", "Cinema")
-        val ids = if (environmentPage == 0) listOf(4, 5, 0, 3) else listOf(1, 2)
-        home.add(Element(0f, -0.02f, 1.65f, 1.33f, Shaders.GLASS).apply {
+        home.add(Element(0f, -0.02f, 1.65f, 1.12f, Shaders.GLASS).apply {
             radius = 0.10f; color = floatArrayOf(0.025f, 0.045f, 0.075f, 0.62f); blocks = false
         })
-        for ((index, id) in ids.withIndex()) {
-            val x = if (index % 2 == 0) -0.40f else 0.40f
-            val y = if (index < 2) 0.28f else -0.15f
-            if (id != Environment.CAMERA && thumbnails[id] == 0) thumbnails[id] = environment.thumbnail(id)
-            val card = if (id != Environment.CAMERA) Element(x, y, 0.72f, 0.34f, Shaders.IMAGE).apply { tex = thumbnails[id] }
-            else Element(x, y, 0.72f, 0.34f, Shaders.GLASS).apply { color = floatArrayOf(0.05f, 0.10f, 0.15f, 0.65f) }
-            card.radius = 0.045f
-            card.lift = 0.03f
-            card.onClick = {
-                prefs.environment = id
-                environment.select(id)
-                if (id != Environment.CAMERA) { immersion = 0; environment.immersion = 0f }
-                host.settingsChanged()
-                buildHome()
-            }
-            home.add(card)
-            label(home, if (prefs.environment == id) "● " + names[id] else names[id], x, y - 0.125f, 0.041f, 650).apply { z = 0.01f }
+        fun select(id: Int) {
+            prefs.environment = id
+            environment.select(id)
+            immersion = 0; environment.immersion = 0f
+            host.settingsChanged()
+            buildHome()
         }
-        launcherChip(if (environmentPage == 0) "Mais mundos ›" else "‹ Espaços", 0f, -0.385f, 0.48f, false) {
-            environmentPage = 1 - environmentPage; buildHome()
+        for ((index, id) in WorldCatalog.virtual.withIndex()) {
+            val x = if (index == 0) -0.40f else 0.40f
+            if (thumbnails[id] == 0) thumbnails[id] = environment.thumbnail(id)
+            home.add(Element(x, 0.21f, 0.72f, 0.39f, Shaders.IMAGE).apply {
+                radius = 0.05f; tex = thumbnails[id]; lift = 0.03f; onClick = { select(id) }
+            })
+            label(home, (if (prefs.environment == id) "● " else "") + if (index == 0) "Praia" else "Cinema", x, -0.035f, 0.048f, 650)
         }
-        if (prefs.environment != Environment.CAMERA) {
-            val y = -0.56f
-            label(home, "Luz ambiente", -0.62f, y, 0.041f, 600, align = -1f)
+        launcherChip("Câmera · mundo real", 0f, -0.19f, 0.74f, prefs.environment == Environment.CAMERA) { select(Environment.CAMERA) }
+        val y = -0.40f
+        if (prefs.environment == Environment.CAMERA) {
+            label(home, "Imersão praia", -0.63f, y, 0.040f, 600, align = -1f)
+            button(home, Glyph.MINUS, 0.22f, y, 0.10f, glass = true) { setImmersion(immersion - 25); buildHome() }
+            label(home, "$immersion%", 0.41f, y, 0.039f, 650)
+            button(home, Glyph.PLUS, 0.62f, y, 0.10f, glass = true) { setImmersion(immersion + 25); buildHome() }
+        } else {
+            label(home, "Luz ambiente", -0.63f, y, 0.041f, 600, align = -1f)
             button(home, Glyph.MINUS, 0.22f, y, 0.10f, glass = true) { prefs.ambientLevel -= 10; buildHome() }
             label(home, "${prefs.ambientLevel}%", 0.41f, y, 0.039f, 650)
             button(home, Glyph.PLUS, 0.62f, y, 0.10f, glass = true) { prefs.ambientLevel += 10; buildHome() }
-            return
         }
-        // Gradually turns the real world into the selected landscape.
-        val y = -0.56f
-        home.add(Element(0f, y, 1.26f, 0.14f, Shaders.GLASS).apply { radius = 0.07f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        label(home, "Mesclar", -0.57f, y, 0.042f, 600, align = -1f).z = 0.005f
-        for ((k, name) in listOf("Lago", "Lua", "Dunas").withIndex()) {
-            val x = -0.2f + k * 0.17f
-            home.add(Element(x, y, 0.15f, 0.085f, Shaders.SOLID).apply {
-                radius = 0.0425f
-                color = floatArrayOf(1f, 1f, 1f, if (prefs.blendKind == k) 0.32f else 0.1f)
-                hitPad = 0.01f
-                onClick = {
-                    prefs.blendKind = k
-                    environment.immersionKind = k
-                    if (immersion == 0) setImmersion(50)
-                    buildHome()
-                }
-            })
-            label(home, name, x, y, 0.036f, 600).z = 0.008f
-        }
-        for ((glyph, x, d) in listOf(Triple(Glyph.MINUS, 0.3f, -25), Triple(Glyph.PLUS, 0.55f, 25))) {
-            home.add(Element(x, y, 0.095f, 0.095f, Shaders.SOLID).apply {
-                radius = 0.0475f
-                color = floatArrayOf(1f, 1f, 1f, 0.14f)
-                hitPad = 0.012f
-                onClick = { setImmersion(immersion + d); buildHome() }
-            })
-            home.add(Element(x, y, 0.048f, 0.048f, Shaders.IMAGE).apply { tex = text.glyph(glyph).id; z = 0.008f })
-        }
-        label(home, "$immersion%", 0.425f, y, 0.04f, 650).z = 0.005f
     }
 
     /** How much of the real world turns into the landscape; when raised from 0 it starts from the current gaze direction. */
@@ -672,9 +710,9 @@ class Scene(
 
     // ---------------------------------------------------------------- windows
 
-    private fun open(app: AppEntry) {
+    private fun open(app: AppEntry, saved: WindowPlacement? = null, anchor: Float = home.yaw) {
         windows.firstOrNull { it.app.component == app.component }?.let {
-            restoreWindow(it)
+            if (saved != null) applyPlacement(it, saved, anchor) else restoreWindow(it)
             return
         }
         if (shell.service == null) {
@@ -697,8 +735,7 @@ class Scene(
         val window = AppWindow(app, app.landscape, shell)
         windows.add(window)
         focused = window
-        buildWindow(window)
-        arrange()
+        if (saved == null) { buildWindow(window); arrange() } else applyPlacement(window, saved, anchor)
         window.panel.settle()
         setHome(false)
         host.openWindow(window)
