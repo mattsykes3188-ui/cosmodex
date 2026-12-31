@@ -2,6 +2,7 @@ package dev.kurucan.vision
 
 import android.content.Context
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
@@ -29,7 +30,10 @@ object AssistantClient {
     }
     fun clear(context: Context) { prefs(context).edit().clear().apply() }
 
-    fun ask(config: Config, question: String): String {
+    data class Reply(val text: String, val success: Boolean)
+    fun ask(config: Config, question: String): String = askResult(config, question).text
+
+    fun askResult(config: Config, question: String, history: List<ConversationBuffer.Exchange> = emptyList()): Reply {
         var connection: HttpsURLConnection? = null
         return try {
             require(validEndpoint(config.endpoint) && validToken(config.token))
@@ -42,7 +46,15 @@ object AssistantClient {
             c.doOutput = true
             c.setRequestProperty("Authorization", "Bearer " + config.token)
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val data = JSONObject().put("question", question.take(1000)).toString().toByteArray(Charsets.UTF_8)
+            val payload = JSONObject().put("question", question.take(1000))
+            if (history.isNotEmpty()) {
+                val context = JSONArray()
+                history.takeLast(2).forEach {
+                    context.put(JSONObject().put("question", it.question.take(1000)).put("answer", it.answer.take(1500)))
+                }
+                payload.put("history", context)
+            }
+            val data = payload.toString().toByteArray(Charsets.UTF_8)
             c.setFixedLengthStreamingMode(data.size)
             c.outputStream.use { it.write(data) }
             when (c.responseCode) {
@@ -59,14 +71,15 @@ object AssistantClient {
                         String(out, 0, total)
                     }
                     val answer = JSONObject(text).optString("answer").trim()
-                    if (answer.isBlank()) "A IA não retornou texto." else if (answer.length > 2200) answer.take(2200) + "…" else answer
+                    if (answer.isBlank()) Reply("A IA não retornou texto.", false)
+                    else Reply(if (answer.length > 2200) answer.take(2200) + "…" else answer, true)
                 }
-                401, 403 -> "Acesso recusado. Confira o token do servidor."
-                429 -> "Limite de consultas atingido. Tente mais tarde."
-                else -> "Servidor indisponível (HTTP " + c.responseCode + ")."
+                401, 403 -> Reply("Acesso recusado. Confira o token do servidor.", false)
+                429 -> Reply("Limite de consultas atingido. Tente mais tarde.", false)
+                else -> Reply("Servidor indisponível (HTTP " + c.responseCode + ").", false)
             }
         } catch (_: Exception) {
-            "Não foi possível consultar a IA. Confira a conexão e o servidor."
+            Reply("Não foi possível consultar a IA. Confira a conexão e o servidor.", false)
         } finally { connection?.disconnect() }
     }
 }

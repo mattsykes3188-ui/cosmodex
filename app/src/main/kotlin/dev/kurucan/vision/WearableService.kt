@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -29,6 +30,7 @@ object WearableSession {
     @Volatile var status = ""
     @Volatile var answer = ""
     @Volatile var route = ""
+    @Volatile var metrics = ""
 }
 
 /** One explicitly initiated foreground session. No persistent hotword or boot receiver. */
@@ -38,6 +40,8 @@ class WearableService : Service() {
         const val STOP = "com.cosmonex.cosmodex.WEARABLE_STOP"
         const val PREFER_BT = "prefer_bluetooth"
         const val MULTI = "multi_turn"
+        const val TURNS = "turn_count"
+        const val CONTEXT = "session_context"
         private const val CHANNEL = "wearable_voice"
         private const val ID = 82
     }
@@ -50,6 +54,22 @@ class WearableService : Service() {
     private var deadline = 0L
     private var turns = 0
     private var maxTurns = 1
+    private var memory = ConversationBuffer(false)
+    private var sessionStart = 0L
+    private var listenStart = 0L
+    private var speechEnd = 0L
+    private var readyMs: Long? = null
+    private var resultMs: Long? = null
+    private var apiMs: Long? = null
+    private var batteryStart: Int? = null
+    private var thermalRegistered = false
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
+        if (!finished && session) {
+            updateMetrics()
+            if (status >= PowerManager.THERMAL_STATUS_SEVERE) end("Sessão encerrada por temperatura elevada")
+        }
+    }
     private var route: WearableAudioRoute? = null
     private var preferBluetooth = false
     private var job: java.util.concurrent.Future<*>? = null
@@ -84,7 +104,16 @@ class WearableService : Service() {
         WearableSession.active = true
         WearableSession.answer = ""
         preferBluetooth = intent.getBooleanExtra(PREFER_BT, false)
-        maxTurns = if (intent.getBooleanExtra(MULTI, false)) 3 else 1
+        maxTurns = WearablePolicy.validTurns(intent.getIntExtra(TURNS, if (intent.getBooleanExtra(MULTI, false)) 3 else 1))
+        memory = ConversationBuffer(intent.getBooleanExtra(CONTEXT, false))
+        sessionStart = SystemClock.elapsedRealtime()
+        batteryStart = battery()
+        WearableSession.metrics = ""
+        updateMetrics()
+        if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
+            end("Celular quente. Aguarde o resfriamento."); return START_NOT_STICKY
+        }
+        thermalRegistered = runCatching { power.addThermalStatusListener(mainExecutor, thermalListener); true }.getOrDefault(false)
         val duration = WearablePolicy.duration(maxTurns)
         deadline = SystemClock.elapsedRealtime() + duration
         main.postDelayed(overallTimeout, duration)
@@ -123,6 +152,27 @@ class WearableService : Service() {
         WearableSession.status = message
         if (session && !finished) getSystemService(NotificationManager::class.java).notify(ID, notification(notificationMessage))
     }
+    private fun battery(): Int? = getSystemService(BatteryManager::class.java)
+        .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
+
+    private fun updateMetrics() {
+        if (sessionStart == 0L) return
+        val seconds = (SystemClock.elapsedRealtime() - sessionStart) / 1000L
+        val batteryNow = battery()
+        val therm = when (power.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "normal"
+            PowerManager.THERMAL_STATUS_LIGHT -> "leve"
+            PowerManager.THERMAL_STATUS_MODERATE -> "moderado"
+            else -> "elevado"
+        }
+        val lines = mutableListOf("Diagnóstico · $turns/$maxTurns interações · ${seconds}s", "Estado térmico Android: $therm")
+        if (batteryStart != null && batteryNow != null) lines.add("Bateria: $batteryStart% → $batteryNow% (indicador aproximado)")
+        readyMs?.let { lines.add("Microfone pronto: ${it}ms") }
+        resultMs?.let { lines.add("Fim da fala → resultado: ${it}ms") }
+        apiMs?.let { lines.add("Última consulta IA: ${it}ms") }
+        WearableSession.metrics = lines.joinToString("\n")
+    }
+
     private fun releaseMic() {
         main.removeCallbacks(listenTimeout)
         val current = recognizer
@@ -134,22 +184,27 @@ class WearableService : Service() {
         if (preferBluetooth && route?.confirmed() != true) { end("Rota Bluetooth indisponível"); return }
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) { end("Reconhecimento local indisponível"); return }
         try {
+            listenStart = SystemClock.elapsedRealtime()
+            speechEnd = 0L
+            readyMs = null
+            resultMs = null
             val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === r) publish("Microfone ativo · interação ${turns + 1}/$maxTurns") }
+                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === r) { readyMs = SystemClock.elapsedRealtime() - listenStart; updateMetrics(); publish("Microfone ativo · interação ${turns + 1}/$maxTurns") } }
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
+                override fun onEndOfSpeech() { if (recognizer === r) speechEnd = SystemClock.elapsedRealtime() }
                 override fun onPartialResults(partialResults: Bundle?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 override fun onError(error: Int) { if (recognizer === r) end("Voz indisponível ou não reconhecida ($error)") }
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== r) return
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (speechEnd != 0L) resultMs = SystemClock.elapsedRealtime() - speechEnd
                     releaseMic()
-                    if (phrase.isNullOrBlank()) end("Nenhum comando recebido") else { turns++; handle(phrase) }
+                    if (phrase.isNullOrBlank()) end("Nenhum comando recebido") else { turns++; updateMetrics(); handle(phrase) }
                 }
             })
             publish("Iniciando microfone")
@@ -169,9 +224,19 @@ class WearableService : Service() {
             val config = AssistantClient.config(this)
             if (config == null) { respond("IA desativada. Configure o servidor na tela inicial."); return }
             publish("Consultando IA · microfone desligado")
+            val history = memory.snapshot()
+            val startedAt = SystemClock.elapsedRealtime()
             job = executor.submit {
-                val reply = AssistantClient.ask(config, q)
-                main.post { if (!finished) respond(reply) }
+                val reply = AssistantClient.askResult(config, q, history)
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                main.post {
+                    if (!finished) {
+                        apiMs = elapsed
+                        if (reply.success) memory.remember(q, reply.text)
+                        updateMetrics()
+                        respond(reply.text)
+                    }
+                }
             }
             return
         }
@@ -222,6 +287,10 @@ class WearableService : Service() {
     private fun end(message: String) {
         if (finished) return
         finished = true
+        if (thermalRegistered) runCatching { power.removeThermalStatusListener(thermalListener) }
+        thermalRegistered = false
+        memory.clear()
+        updateMetrics()
         main.removeCallbacksAndMessages(null)
         releaseMic()
         job?.cancel(true)

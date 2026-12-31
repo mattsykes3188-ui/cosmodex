@@ -33,7 +33,9 @@ jobs:
           sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0'
           sdkmanager --list_installed
       - name: Check optional assistant server syntax
-        run: node --check backend/server.mjs
+        run: |
+          node --check backend/server.mjs
+          node --test backend/context.test.mjs
       - name: Build experimental APK
         run: bash ./gradlew --no-daemon :app:assembleDebug
       - name: Upload APK

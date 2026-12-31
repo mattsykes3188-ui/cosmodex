@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import { buildInput } from './context.mjs';
 
 const token = process.env.COSMODEX_ACCESS_TOKEN;
 const key = process.env.OPENAI_API_KEY;
@@ -33,18 +34,18 @@ const server = http.createServer(async (req, res) => {
     let bytes=0; const chunks=[];
     for await (const chunk of req) {
       bytes += chunk.length;
-      if (bytes > 8192) { res.writeHead(413); res.end(); return; }
+      if (bytes > 32768) { res.writeHead(413); res.end(); return; }
       chunks.push(chunk);
     }
     let parsed;
     try { parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res,400,{error:'invalid json'}); }
-    const q=parsed?.question;
-    if (typeof q !== 'string' || !q.trim() || q.length > 1000) return send(res,400,{error:'invalid question'});
+    let input;
+    try { input=buildInput(parsed?.question, parsed?.history); } catch { return send(res,400,{error:'invalid input'}); }
     count++; last=Date.now();
     const upstream=await fetch('https://api.openai.com/v1/responses', {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(35000),
       headers:{authorization:'Bearer '+key,'content-type':'application/json'},
-      body:JSON.stringify({model, instructions:'Responda em português brasileiro, de forma breve, clara e útil. Você não tem acesso ao celular, não controla aplicativos e não deve afirmar que executou ações.',input:q, max_output_tokens:512,store:false})
+      body:JSON.stringify({model, instructions:'Responda em português brasileiro, de forma breve, clara e útil. Você não tem acesso ao celular, não controla aplicativos e não deve afirmar que executou ações.',input, max_output_tokens:512,store:false})
     });
     if (!upstream.ok) return send(res,502,{error:'provider unavailable'});
     const data=await upstream.json();

@@ -24,7 +24,9 @@ class WearableActivity : ComponentActivity() {
     private lateinit var answer: TextView
     private lateinit var start: Button
     private lateinit var bluetooth: android.widget.CheckBox
-    private lateinit var multi: android.widget.CheckBox
+    private lateinit var sessionMode: android.widget.Spinner
+    private lateinit var memory: android.widget.CheckBox
+    private lateinit var metrics: TextView
     private lateinit var route: TextView
     private val tick = object : Runnable {
         override fun run() { renderState(); main.postDelayed(this, 350) }
@@ -54,10 +56,21 @@ class WearableActivity : ComponentActivity() {
         layout.addView(label("Link Assistant", 32f).apply { setTypeface(typeface, Typeface.BOLD) })
         layout.addView(label("Conecte seus fones Bluetooth nos ajustes do Android. Inicie uma sessão, fale seu comando e teste bloquear a tela. A rota de microfone depende do dispositivo.", 16f))
         bluetooth = android.widget.CheckBox(this).apply { text = "Solicitar áudio de comunicação Bluetooth"; setTextColor(Color.WHITE) }
-        multi = android.widget.CheckBox(this).apply { text = "Até três interações nesta sessão"; setTextColor(Color.WHITE) }
+        sessionMode = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@WearableActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Uma interação · 90 s", "Três interações · 3 min", "Cinco interações · 5 min"))
+            contentDescription = "Duração máxima da sessão"
+        }
+        memory = android.widget.CheckBox(this).apply {
+            text = "Usar contexto temporário nas perguntas à IA"; setTextColor(Color.WHITE)
+        }
+        metrics = label("Diagnóstico da sessão: aguardando", 14f)
         route = label("Rota de áudio: automática", 14f)
         layout.addView(bluetooth)
-        layout.addView(multi)
+        layout.addView(label("Modo de sessão", 14f))
+        layout.addView(sessionMode)
+        layout.addView(memory)
+        layout.addView(label("Opcional: até duas perguntas e respostas anteriores serão enviadas à IA junto à nova pergunta explícita. O contexto local é apagado ao encerrar.", 13f))
         layout.addView(route)
         state = label("Pronto para iniciar", 18f)
         answer = label("", 16f)
@@ -75,7 +88,8 @@ class WearableActivity : ComponentActivity() {
         })
         layout.addView(label("Experimente: Que horas são? Quanto tenho de bateria? Pergunte à IA: o que é Kotlin?", 15f))
         layout.addView(answer)
-        layout.addView(label("Sessão única: até 90 segundos. Modo de três interações: até 180 segundos. O microfone desliga durante a resposta. Botão X ou L1 de um controle, se entregue ao aplicativo visível, inicia ou encerra a sessão.", 13f))
+        layout.addView(metrics)
+        layout.addView(label("O microfone desliga durante a resposta. Diga 'parar' para encerrar. Botão X ou L1 de um controle pode iniciar ou encerrar a sessão com este aplicativo visível.", 13f))
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(layout) })
     }
     private fun launchSession() {
@@ -85,7 +99,8 @@ class WearableActivity : ComponentActivity() {
                 } else if (hasWindowFocus()) {
                     runCatching { startForegroundService(Intent(this@WearableActivity, WearableService::class.java).setAction(WearableService.START)
                         .putExtra(WearableService.PREFER_BT, bluetooth.isChecked)
-                        .putExtra(WearableService.MULTI, multi.isChecked)) }
+                        .putExtra(WearableService.TURNS, listOf(1, 3, 5)[sessionMode.selectedItemPosition.coerceIn(0, 2)])
+                        .putExtra(WearableService.CONTEXT, memory.isChecked)) }
                         .onFailure { state.text = "Não foi possível iniciar. Mantenha o aplicativo visível." }
                 }
     }
@@ -105,7 +120,9 @@ class WearableActivity : ComponentActivity() {
         answer.text = WearableSession.answer
         start.isEnabled = !WearableSession.active
         bluetooth.isEnabled = !WearableSession.active
-        multi.isEnabled = !WearableSession.active
+        sessionMode.isEnabled = !WearableSession.active
+        memory.isEnabled = !WearableSession.active
+        metrics.text = WearableSession.metrics.ifBlank { "Diagnóstico da sessão: aguardando" }
         route.text = if (WearableSession.active) WearableSession.route else "Rota: " + if (bluetooth.isChecked) "Bluetooth solicitado ao iniciar" else "automática do Android"
     }
     override fun onStart() { super.onStart(); main.post(tick) }

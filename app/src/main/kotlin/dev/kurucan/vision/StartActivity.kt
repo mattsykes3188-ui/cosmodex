@@ -179,7 +179,7 @@ class StartActivity : ComponentActivity() {
         content.addView(token)
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("IA opcional")
-            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. Não envie dados sensíveis. A chave da OpenAI fica no servidor, nunca aqui.")
+            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. No modo vestível, se você ativar contexto, até duas trocas anteriores da mesma sessão também serão enviadas. Não envie dados sensíveis. A chave da OpenAI fica no servidor, nunca aqui.")
             .setView(content)
             .setPositiveButton("Salvar", null)
             .setNegativeButton("Cancelar", null)
