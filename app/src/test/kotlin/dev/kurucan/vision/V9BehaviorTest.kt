@@ -68,6 +68,23 @@ class V9BehaviorTest{
         b.tick(100f,true,true,true,listOf(obstacle),music=true)
         assertEquals("idle",b.key)
     }
+    @Test fun cinemaSeatsCompanionAndSuppressesDance(){
+        val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
+        val b=V9Behavior(clips+(dance.id to dance))
+        repeat(200){b.tick(100f,true,true,true,emptyList(),music=true,cinema=true)}
+        assertEquals(V9Behavior.Phase.HOLD,b.phase)
+        b.tick(100f,true,true,true,emptyList(),cinema=false)
+        assertEquals(V9Behavior.Phase.STAND,b.phase)
+    }
+    @Test fun assistantReplyTriggersBoundedGesture(){
+        val talk=V9Clip("talk","Talk","Base","loop","full",4f)
+        val b=V9Behavior(clips+(talk.id to talk))
+        b.onAssistantReply()
+        b.tick(100f,true,true,true,emptyList())
+        assertEquals("talk",b.key)
+        repeat(20){b.tick(100f,true,true,true,emptyList())}
+        assertEquals(V9Behavior.Phase.IDLE,b.phase)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}

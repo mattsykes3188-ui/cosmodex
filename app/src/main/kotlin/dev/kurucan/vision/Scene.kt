@@ -495,6 +495,7 @@ class Scene(
         assistantQuestion = question.take(240)
         assistantText = answer.take(2400)
         assistantPage = 0
+        if(answer.isNotBlank()&&v9.available&&prefs.mascotVisible)living.onAssistantReply()
         if (openPanel) {
             setHome(true)
             show(Tab.ASSISTANT)
@@ -2649,7 +2650,7 @@ class Scene(
         optionRows(c.title,(0..7).map{i->("Pose "+(i+1)) to {livingRequest(c.id,i)}},{buildLivingCategory(c.category)})
     }
     private fun updateLivingV9(dt:Float,now:Long){
-        mascot.visible=prefs.mascotVisible&&!scanning&&cinema==null&&!focusMode&&!environment.isCamera
+        mascot.visible=prefs.mascotVisible&&!scanning&&!focusMode&&!environment.isCamera
         if(mascot.visible){
             ensureLivingAnchor()
             val quiet=!options.visible&&!isDown
@@ -2661,7 +2662,7 @@ class Scene(
             }
             val obstacles=livingObstacles()
             if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
-            living.tick(dt*1000f,true,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive)
+            living.tick(dt*1000f,true,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
