@@ -353,7 +353,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onPause() {
         mouseFrames.reset()
         if (view.hasPointerCapture()) view.releasePointerCapture()
-        post { it.mouseOff(); it.cancelPress(); it.resetKeyboardInput() }
+        post { it.mouseOff(); it.cancelPress(); it.resetKeyboardInput(); it.clearClipboardSession() }
         if (wakeArmed) endWake()
         else stopVoice()
         super.onPause()
@@ -631,6 +631,29 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lookYaw = 0f
         lookPitch = 0f
         scene?.recentered()
+    }
+
+    // Android clipboard access is explicit, foreground only, and uses no shell privileges.
+    override fun readClipboard(request:Long) = runOnUiThread {
+        val value=if(started && hasWindowFocus()) runCatching {
+            val manager=getSystemService(android.content.ClipboardManager::class.java)
+            val clip=manager.primaryClip
+            if(clip!=null && clip.itemCount>0) clip.getItemAt(0).text?.let {
+                if(it.length<=SpatialClipboard.MAX_LENGTH) it.toString() else null
+            } else null
+        }.getOrNull() else null
+        if(started) post { it.clipboardImported(request,value) }
+    }
+
+    override fun writeClipboard(request:Long,value:String) = runOnUiThread {
+        val success=started && hasWindowFocus() && value.length<=SpatialClipboard.MAX_LENGTH && runCatching {
+            val clip=android.content.ClipData.newPlainText("Minerva",value)
+            clip.description.extras=android.os.PersistableBundle().apply {
+                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)
+            }
+            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        }.isSuccess
+        if(started) post { it.clipboardExported(request,success) }
     }
 
     override fun volume(step: Int): String {

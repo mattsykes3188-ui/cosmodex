@@ -33,6 +33,8 @@ class Scene(
         fun openWindow(window: AppWindow)
         fun launchInDesktop(window: AppWindow, app: AppEntry)
         fun launchChatIn(window: AppWindow, app: AppEntry)
+        fun readClipboard(request:Long)
+        fun writeClipboard(request:Long,value:String)
         fun closeWindow(window: AppWindow)
         fun launchOnPhone(component: String)
         fun settingsChanged()
@@ -74,6 +76,11 @@ class Scene(
     private data class CenterReading(val element:Element,val em:Float,val value:()->String,var previous:String="")
     private val centerReadings=mutableListOf<CenterReading>()
     private var optionsBack:(()->Unit)?=null
+    private var clipboardOpen=false
+    private val clipboard=SpatialClipboard()
+    private var clipboardRequest=0L
+    private var clipboardBusy=false
+    private var clipboardDestination:AppWindow?=null
     private var optionsPage=0
     private var optionsSelected=-1
     private var inputResets=0L
@@ -667,6 +674,7 @@ class Scene(
 
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
+        invalidateClipboardMenu()
         clearPalette()
         optionsRows=emptyList(); optionsPage=0; optionsBack=null; optionsSelected=-1
         centerOpen=false; centerReadings.clear()
@@ -732,6 +740,7 @@ class Scene(
     }
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>, back:(()->Unit)?=null) {
+        invalidateClipboardMenu()
         clearPalette()
         centerOpen=false; centerReadings.clear()
         optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back; optionsSelected=-1
@@ -863,8 +872,109 @@ class Scene(
             })
         }
         rows.add("Abrir outra tela ChatGPT" to { buildChatRoutes() })
-        rows.add("Organizar produção em arco" to { applyPreset(SpatialPresets.Kind.PRODUCTION) })
+        rows.add("Produção e transferência" to { buildProductionTools() })
         optionRows("CHATGPT · Estação de trabalho",rows,::buildOptions)
+    }
+
+    private fun buildProductionTools() {
+        optionRows("PRODUÇÃO",listOf(
+            "Organizar produção em arco" to { applyPreset(SpatialPresets.Kind.PRODUCTION) },
+            "Área de transferência" to { buildClipboardOptions() }
+        ),::buildChatOptions)
+    }
+
+    private fun invalidateClipboardMenu() {
+        clipboardRequest++
+        clipboardOpen=false; clipboardBusy=false; clipboardDestination=null
+    }
+
+    fun clearClipboardSession() {
+        invalidateClipboardMenu()
+        clipboard.clear()
+        dismissOptions()
+    }
+
+    private fun showClipboard() {
+        if(scanning) return
+        cancelPress(); openOptions(); buildClipboardOptions()
+    }
+
+    private fun buildClipboardOptions() {
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        rows.add("Importar texto do Android" to {
+            if(!clipboardBusy) {
+                clipboardBusy=true
+                host.readClipboard(++clipboardRequest)
+            }
+        })
+        rows.add(("Textos guardados · "+clipboard.entries().size+"/5") to { buildClipboardEntries() })
+        rows.add("Limpar textos guardados" to { buildClipboardClear() })
+        optionRows("TRANSFERÊNCIA · Ctrl+Alt+B",rows,::buildProductionTools)
+        clipboardOpen=true
+    }
+
+    private fun buildClipboardEntries() {
+        val rows=clipboard.entries().mapIndexed { index,entry ->
+            ("Texto "+(index+1)+" · "+entry.text.length+" caracteres") to { buildClipboardEntry(entry.id) }
+        }
+        optionRows("TEXTOS · só nesta sessão",rows,::buildClipboardOptions)
+        clipboardOpen=true
+    }
+
+    private fun buildClipboardEntry(id:Long) {
+        val entry=clipboard.get(id) ?: return buildClipboardEntries()
+        optionRows("TEXTO · "+entry.text.length+" caracteres",listOf(
+            "Preparar para colar em tela" to { buildClipboardTargets(id) },
+            "Copiar ao Android" to { exportClipboard(id,null) },
+            "Remover texto" to { clipboard.remove(id); buildClipboardEntries() }
+        ),::buildClipboardEntries)
+        clipboardOpen=true
+    }
+
+    private fun buildClipboardTargets(id:Long) {
+        if(clipboard.get(id)==null) return buildClipboardEntries()
+        val rows=windows.filterNot { it.closed }.sortedBy { it.monitorSlot }.map { w ->
+            ("${w.monitorSlot} · "+ProductivityRoutes.role(w.monitorSlot)+" · "+w.app.label.take(10)) to { exportClipboard(id,w) }
+        }
+        optionRows("DESTINO · depois Ctrl+V",rows,{ buildClipboardEntry(id) })
+        clipboardOpen=true
+    }
+
+    private fun buildClipboardClear() {
+        optionRows("Limpar memória da Minerva?",listOf(
+            "Confirmar limpeza" to { clipboard.clear(); buildClipboardOptions() },
+            "Cancelar" to { buildClipboardOptions() }
+        ),::buildClipboardOptions)
+        clipboardOpen=true
+    }
+
+    private fun exportClipboard(id:Long,destination:AppWindow?) {
+        if(clipboardBusy) return
+        val entry=clipboard.get(id) ?: return
+        if(destination!=null && (destination.closed || destination !in windows || !destination.acceptsInput)) {
+            toast("Tela ainda não está pronta"); return
+        }
+        clipboardBusy=true
+        clipboardDestination=destination
+        host.writeClipboard(++clipboardRequest,entry.text)
+    }
+
+    fun clipboardImported(request:Long,value:String?) {
+        if(!clipboardOpen || !options.visible || !clipboardBusy || request!=clipboardRequest) return
+        clipboardBusy=false
+        if(value==null || !clipboard.add(value)) toast("Sem texto acessível ou acima de 16 mil caracteres")
+        else { buildClipboardEntries(); toast("Texto guardado temporariamente") }
+    }
+
+    fun clipboardExported(request:Long,success:Boolean) {
+        if(!clipboardOpen || !options.visible || !clipboardBusy || request!=clipboardRequest) return
+        val destination=clipboardDestination
+        clipboardBusy=false; clipboardDestination=null
+        if(!success) { toast("Android não disponibilizou a cópia"); return }
+        if(destination!=null && destination in windows && !destination.closed && destination.acceptsInput) {
+            activateRecent(destination)
+            toast("Texto preparado · clique no campo e use Ctrl+V")
+        } else toast("Texto na área de transferência · use Ctrl+V")
     }
 
     private fun buildChatSlot(w:AppWindow) {
@@ -1946,7 +2056,7 @@ class Scene(
             return true
         }
         if(command && repeat==0 && !scanning) {
-            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F)) cancelPress()
+            if(isDown && code in intArrayOf(KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3,KeyEvent.KEYCODE_M,KeyEvent.KEYCODE_D,KeyEvent.KEYCODE_C,KeyEvent.KEYCODE_K,KeyEvent.KEYCODE_L,KeyEvent.KEYCODE_P,KeyEvent.KEYCODE_T,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_PAGE_DOWN,KeyEvent.KEYCODE_A,KeyEvent.KEYCODE_G,KeyEvent.KEYCODE_H,KeyEvent.KEYCODE_F,KeyEvent.KEYCODE_B)) cancelPress()
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
@@ -1955,6 +2065,7 @@ class Scene(
                 KeyEvent.KEYCODE_D -> { toggleFocusMode(); true }
                 KeyEvent.KEYCODE_C -> { toggleControlCenter(); true }
                 KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
+                KeyEvent.KEYCODE_B -> { showClipboard(); true }
                 KeyEvent.KEYCODE_L -> { recallFocused(); true }
                 KeyEvent.KEYCODE_P -> { showPresetOptions(); true }
                 KeyEvent.KEYCODE_T -> { showRecentOptions(); true }
@@ -2041,6 +2152,7 @@ class Scene(
     }
 
     private fun buildCommandPalette() {
+        invalidateClipboardMenu()
         clearPalette()
         centerOpen=false; centerReadings.clear()
         optionsRows=emptyList(); optionsPage=0; optionsBack=null
@@ -2055,6 +2167,7 @@ class Scene(
             addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
             addCommand("chat","ChatGPT · estação de trabalho","ia chat produção navegador pesquisa revisão") { openOptions(true) }
             addCommand("chatRoutes","ChatGPT · abrir outra tela","nova sessão navegador aplicativo") { openOptions(); buildChatRoutes() }
+            addCommand("clipboard","Área de transferência","copiar colar texto produção clipboard") { showClipboard() }
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
             addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
             addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }
@@ -2194,6 +2307,7 @@ class Scene(
     }
 
     private fun buildControlCenter() {
+        invalidateClipboardMenu()
         clearPalette()
         centerOpen=true
         centerReadings.clear(); centerRefreshAt=-1L
