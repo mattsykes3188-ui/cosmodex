@@ -476,8 +476,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             if (window.closed) return@execute
             val error = try {
                 val service = shell.service ?: error("Shizuku is not connected")
-                window.displayId = service.createDisplay("Minerva: ${window.app.label}", w, h, AppWindow.DPI, window.surface)
-                if (window.closed) null else service.launch(window.displayId, window.app.component)
+                window.displayId = if (window.desktop) service.createDesktopDisplay(window.surface)
+                    else service.createDisplay("Minerva: ${window.app.label}", w, h, window.density, window.surface)
+                if (window.closed || window.desktop) null else service.launch(window.displayId, window.app.component)
             } catch (e: Exception) {
                 Log.e("Vision", "window", e)
                 e.message ?: e.javaClass.simpleName
@@ -487,15 +488,16 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 Log.e("Vision", "launch: $error")
                 post {
                     it.close(window)
-                    it.toast("Não foi possível abrir ${window.app.label} em VR. Pressione o ícone por mais tempo para abrir no celular.")
+                    it.toast(if (window.desktop) "Desktop virtual recusado pela ROM. Janelas comuns continuam disponíveis." else "Não foi possível abrir ${window.app.label} em VR. Pressione o ícone por mais tempo para abrir no celular.")
                 }
             } else {
                 window.readyAt = SystemClock.uptimeMillis()
                 window.launchReady = true
+                if (window.desktop) window.desktopTasks = "Display criado; aguardando launcher"
                 post {
                     if (!window.closed && window.displayId >= 0) {
                         if (window.pixelW != w || window.pixelH != h)
-                            shell.call { service -> service.resizeDisplay(window.displayId, window.pixelW, window.pixelH, AppWindow.DPI) }
+                            shell.call { service -> service.resizeDisplay(window.displayId, window.pixelW, window.pixelH, window.density) }
                         if (!started) shell.call { service -> service.setSurface(window.displayId, null) }
                     }
                 }
@@ -524,6 +526,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val windows = runCatching { open.get(500, TimeUnit.MILLISECONDS) }.getOrNull() ?: return
         for (w in windows) {
             if (!started || w.closed || !w.launchReady || w.displayId < 0) continue
+            if (w.desktop) {
+                w.desktopTasks = shell.call { it.desktopTasks(w.displayId) } ?: "Shizuku indisponível"
+                continue // A desktop may legitimately have no app tasks; do not auto-close it.
+            }
             val now = SystemClock.uptimeMillis()
             val result = shell.call { it.hasContent(w.displayId) }
             if (result == 1 || result == -1) w.hadContent = true

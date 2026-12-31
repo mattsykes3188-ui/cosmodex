@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.hypot
 
 /** A virtual display plus its 3D window. Texture work happens on the GL thread. */
-class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellClient) {
+class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellClient, val desktop: Boolean = false) {
     val panel = Panel(dist = 2f, free = true)
     val tex = Gl.externalTexture()
     val texMatrix = FloatArray(16)
@@ -23,11 +23,13 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     @Volatile var launchReady = false
     @Volatile var readyAt = 0L
     val health = WindowHealth() // IO executor only
-    val acceptsInput get() = !closed && launchReady && displayId >= 0 && hasFrame && hadContent
+    @Volatile var desktopTasks = "Aguardando display"
+    val acceptsInput get() = !closed && launchReady && displayId >= 0 && hasFrame && (desktop || hadContent)
     private var touchActive = false
-    var hasFrame = false
+    @Volatile var hasFrame = false
         private set
-    var size = 1f
+    var size = if (desktop) 0.72f else 1f
+    val density get() = if (desktop) DesktopProfile.DPI else DPI
     var movedByUser = false
     var minimized = false
     /** Distance when placed (meters). */
@@ -35,9 +37,9 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     private var lastFlip = 0L
 
     /** Pixel size of the virtual display; freely resizable from the corner. */
-    @Volatile var pixelW = if (startWide) LONG else SHORT
+    @Volatile var pixelW = if (desktop) DesktopProfile.WIDTH else if (startWide) LONG else SHORT
         private set
-    @Volatile var pixelH = if (startWide) SHORT else LONG
+    @Volatile var pixelH = if (desktop) DesktopProfile.HEIGHT else if (startWide) SHORT else LONG
         private set
     val wide get() = pixelW > pixelH
     /** Size shown while dragging the corner, until released (meters). */
@@ -47,6 +49,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
 
     /** Converts the requested size in meters to pixels; the app re-lays out for the new size. */
     fun resizeTo(widthM: Float, heightM: Float) {
+        if (desktop) return // Keep desktop aspect and density fixed for the initial probe.
         val w = pixelsFor(widthM)
         val h = pixelsFor(heightM)
         if (w == pixelW && h == pixelH) return
@@ -77,11 +80,13 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
             texture.updateTexImage()
             texture.getTransformMatrix(texMatrix)
             hasFrame = true
+            if (desktop) hadContent = true // A frame is evidence of output only, not of DeX activation.
         }
     }
 
     /** The window follows the app's requested orientation; rate-limited so it doesn't flip back and forth. */
     fun flip(force: Boolean): Boolean {
+        if (desktop) return false
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastFlip < 1200) return false
         lastFlip = now

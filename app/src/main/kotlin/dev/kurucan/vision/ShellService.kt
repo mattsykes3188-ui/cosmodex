@@ -45,6 +45,16 @@ class ShellService(base: Context) : IShellService.Stub() {
     }
 
     override fun createDisplay(name: String, width: Int, height: Int, dpi: Int, surface: Surface?): Int {
+        return createOwnedDisplay(name, width, height, dpi, surface, DISPLAY_FLAGS)
+    }
+
+    override fun createDesktopDisplay(surface: Surface?): Int {
+        require(DesktopProfile.supported(android.os.Build.VERSION.SDK_INT)) { "Requer Android 16+" }
+        return createOwnedDisplay("Minerva Desktop", DesktopProfile.WIDTH, DesktopProfile.HEIGHT, DesktopProfile.DPI, surface,
+            DesktopProfile.flags(android.os.Build.VERSION.SDK_INT))
+    }
+
+    private fun createOwnedDisplay(name: String, width: Int, height: Int, dpi: Int, surface: Surface?, flags: Int): Int {
         val manager = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
             .apply { isAccessible = true }
             .newInstance(context)
@@ -52,18 +62,31 @@ class ShellService(base: Context) : IShellService.Stub() {
             // Apps in windows render at 30 fps: enough for video and reading, at half the heat.
             // The headset view itself still renders at 60 Hz, so head motion stays smooth.
             val config = android.hardware.display.VirtualDisplayConfig.Builder(name, width, height, dpi)
-                .setFlags(DISPLAY_FLAGS)
+                .setFlags(flags)
                 .setSurface(surface)
                 .setRequestedRefreshRate(APP_FPS)
                 .build()
             runCatching { manager.createVirtualDisplay(config, null, null) }.getOrNull()
-                ?: manager.createVirtualDisplay(name, width, height, dpi, surface, DISPLAY_FLAGS)
-        } else manager.createVirtualDisplay(name, width, height, dpi, surface, DISPLAY_FLAGS)
+                ?: manager.createVirtualDisplay(name, width, height, dpi, surface, flags)
+        } else manager.createVirtualDisplay(name, width, height, dpi, surface, flags)
         display ?: error("createVirtualDisplay returned null")
         val id = display!!.display.displayId
         displays[id] = display
         useLocalKeyboard(id)
         return id
+    }
+
+    override fun desktopTasks(displayId: Int): String {
+        if (!displays.containsKey(displayId)) return "Display encerrado"
+        return runCatching {
+            val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+            val tasks = atm.javaClass.getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
+                .invoke(atm, displayId) as List<*>
+            val field = Class.forName("android.app.TaskInfo").getField("topActivity")
+            val packages = tasks.mapNotNull { task -> (field.get(task) as? android.content.ComponentName)?.packageName }
+                .distinct().take(4)
+            if (packages.isEmpty()) "Sem atividade detectada" else packages.joinToString(", ").take(180)
+        }.getOrDefault("Diagnóstico indisponível nesta ROM")
     }
 
     override fun resizeDisplay(displayId: Int, width: Int, height: Int, dpi: Int) {

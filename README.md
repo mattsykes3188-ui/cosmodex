@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## DeX Bridge experimental
+
+Em Apps > DeX Lab > Criar monitor, a Minerva tenta abrir um monitor virtual de 1920×1080/284 dpi com decorações do sistema. Requer Android 16+, Shizuku e suporte da ROM. Não força serviços Samsung nem altera configurações globais. Um frame recebido não prova que o DeX iniciou. O painel mostra ID, frames e pacotes detectados; use Atualizar para consultar. O display permanece aberto até encerramento explícito, mesmo sem tarefas. O usuário pode voltar às janelas comuns pelo menu. Consulte [notas RC5](docs/minerva-1.0-rc5.md).
+
 ## Recuperação sem mouse
 
 No VR, se as mãos ficarem indisponíveis, aparece um painel de emergência. Fixe o olhar em um botão por 1,8 s. Use **Olhar** para habilitar seleção geral ou **Mãos** para tentar recuperar o detector. Em Ajustes, **Simular perda da mão (15 s)** ignora temporariamente os dados das mãos para testar a recuperação. Não é necessário retirar o celular para esse teste. Se o renderizador inteiro travar, a recuperação interna pode não responder.

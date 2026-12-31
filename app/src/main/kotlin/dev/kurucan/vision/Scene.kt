@@ -47,7 +47,7 @@ class Scene(
         fun silenceAssistant()
     }
 
-    private enum class Tab { APPS, WORKSPACE, ENVIRONMENTS, SETTINGS, ASSISTANT, CALIBRATION }
+    private enum class Tab { APPS, WORKSPACE, ENVIRONMENTS, SETTINGS, ASSISTANT, CALIBRATION, DESKTOP }
 
     private val quad = Program(Shaders.QUAD_V, Shaders.quadF(false))
     private val quadExternal = Program(Shaders.QUAD_V, Shaders.quadF(true))
@@ -214,7 +214,7 @@ class Scene(
         )
         items.forEachIndexed { i, item ->
             val y = 0.56f - i * 0.186f
-            val selected = i == tab.ordinal
+            val selected = i < items.lastIndex && i == tab.ordinal
             button(tabs, item.first, 0f, y, 0.14f, selected = selected) { item.third() }
             label(tabs, item.second, 0f, y - 0.078f, 0.027f, 600).z = 0.01f
         }
@@ -281,7 +281,7 @@ class Scene(
     /** Dock lives on its own panel so apps remain visible while using quick controls. */
     private fun buildDock(): Unit = dock.rebuild {
         val running = windows.map { it.app.component }
-        val items = LauncherModel.dock(apps.map { it.component }, pins, running)
+        val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
         val step = 0.19f
         val total = items.size + 3
@@ -350,6 +350,7 @@ class Scene(
             Tab.SETTINGS -> "Ajustes"
             Tab.ASSISTANT -> "Link Assistant"
             Tab.CALIBRATION -> "Calibração óptica"
+            Tab.DESKTOP -> "DeX Bridge · experimental"
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
         if (tab != Tab.SETTINGS && tab != Tab.APPS) {
@@ -362,6 +363,7 @@ class Scene(
             Tab.SETTINGS -> buildSettings()
             Tab.ASSISTANT -> buildAssistant()
             Tab.CALIBRATION -> buildCalibration()
+            Tab.DESKTOP -> buildDesktopLab()
         }
     }
 
@@ -421,7 +423,7 @@ class Scene(
             blocks = false
         })
         label(home, "MINERVA", -0.76f, 0.60f, 0.061f, 700, 15f, align = -1f)
-        label(home, "WORKSPACE", 0.76f, 0.60f, 0.031f, 600, 13f, align = 1f, alpha = 0.72f)
+        launcherChip("DeX Lab", 0.53f, 0.60f, 0.40f, windows.any { it.desktop }) { showDesktopLab() }
         val running = windows.map { it.app.component }
         launcherChip("Todos", -0.57f, 0.475f, 0.30f, launcherFilter == LauncherModel.Filter.ALL) { setLauncherFilter(LauncherModel.Filter.ALL) }
         launcherChip("Favoritos", -0.19f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.FAVORITES) { setLauncherFilter(LauncherModel.Filter.FAVORITES) }
@@ -490,9 +492,9 @@ class Scene(
     }
 
     private fun saveWorkspace(slot: Int) {
-        if (windows.isEmpty()) { toast("Abra aplicativos antes de salvar"); return }
+        if (windows.none { !it.desktop && !it.closed }) { toast("Abra aplicativos comuns antes de salvar"); return }
         exitCinema(true)
-        val entries = windows.filterNot { it.closed }.map { w ->
+        val entries = windows.filterNot { it.closed || it.desktop }.map { w ->
             val to = FloatArray(3) { w.panel.targetPos[it] - eye[it] }
             val d = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.5f)
             WindowPlacement(w.app.component, angle(deg(atan2(-to[0], -to[2])) - home.yaw),
@@ -541,6 +543,50 @@ class Scene(
             element.h = 0.033f * t.height / TextPainter.PX
             element.w = element.h * t.width / t.height
         }
+    }
+
+    private fun showDesktopLab() {
+        setHome(true)
+        show(Tab.DESKTOP)
+    }
+
+    private fun openDesktop() {
+        windows.firstOrNull { it.desktop }?.let { restoreWindow(it); return }
+        if (!DesktopProfile.supported(android.os.Build.VERSION.SDK_INT)) {
+            toast("DeX Lab requer Android 16 ou superior"); return
+        }
+        if (shell.service == null) { host.reconnect(); toast("Conecte o Shizuku e tente novamente"); return }
+        if (windows.size >= MAX_WINDOWS) { toast("Feche uma janela para liberar um display"); return }
+        val back = android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888)
+        back.eraseColor(0xFF234960.toInt())
+        val front = android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(front)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE0F1FF.toInt(); strokeWidth = 3f; style = android.graphics.Paint.Style.STROKE }
+        canvas.drawRoundRect(10f,12f,54f,43f,5f,5f,paint)
+        canvas.drawLine(32f,43f,32f,52f,paint); canvas.drawLine(21f,52f,43f,52f,paint)
+        val entry = AppEntry("Desktop experimental", DesktopProfile.COMPONENT, true, back, front)
+        val w = AppWindow(entry, true, shell, desktop = true)
+        windows.add(w); focused = w
+        buildWindow(w); arrange(); w.panel.settle()
+        setHome(false); host.openWindow(w)
+        toast("Tentando iniciar o desktop do sistema")
+    }
+
+    private fun buildDesktopLab() {
+        val w = windows.firstOrNull { it.desktop }
+        home.add(Element(0f,-0.02f,1.60f,1.15f,Shaders.GLASS).apply {
+            radius = 0.08f; color = floatArrayOf(0.025f,0.05f,0.08f,0.75f)
+        })
+        label(home,"Monitor virtual 1920 × 1080",0f,0.37f,0.048f,700)
+        label(home,"Android ${android.os.Build.VERSION.RELEASE} · API ${android.os.Build.VERSION.SDK_INT}",0f,0.25f,0.036f,500)
+        label(home,if (w == null) "Nenhum monitor criado" else "Display ${w.displayId} · " + if(w.hasFrame) "imagem recebida" else "aguardando imagem",0f,0.12f,0.036f,650)
+        label(home,(w?.desktopTasks ?: "Launcher Samsung não verificado").take(64),0f,0.02f,0.031f,500,42f)
+        label(home,"Compatibilidade DeX depende da One UI",0f,-0.12f,0.036f,600)
+        launcherChip(if(w == null) "Criar monitor" else "Abrir monitor",0f,-0.26f,0.76f,true) { openDesktop() }
+        if(w != null) {
+            launcherChip("Atualizar", -0.28f,-0.44f,0.45f,false) { buildHome() }
+            launcherChip("Encerrar", 0.28f,-0.44f,0.45f,false) { close(w); buildHome() }
+        } else label(home,"Sem HDMI · sem root · sem ajustes globais",0f,-0.44f,0.030f,500)
     }
 
     private fun buildWorkspace() {
@@ -844,8 +890,13 @@ class Scene(
         val h = win.height
         p.add(Element(0f, -0.02f, w, h, Shaders.SHADOW).apply { radius = 0.06f; z = -0.02f; color = floatArrayOf(0f, 0f, 0f, 0.45f) })
         p.add(Element(0f, 0f, w, h, Shaders.GLASS).apply { radius = 0.055f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        p.add(Element(0f, 0.04f, 0.22f, 0.22f, Shaders.IMAGE).apply { radius = 0.11f; tex = win.app.backTex; front = win.app.frontTex })
-        label(p, win.app.label, 0f, -0.14f, 0.045f, 600, 12f)
+        if (win.desktop) {
+            label(p, "Desktop virtual · aguardando imagem", 0f, 0.08f, 0.043f, 650)
+            label(p, "Se não abrir, volte a DeX Lab", 0f, -0.04f, 0.034f, 500)
+        } else {
+            p.add(Element(0f, 0.04f, 0.22f, 0.22f, Shaders.IMAGE).apply { radius = 0.11f; tex = win.app.backTex; front = win.app.frontTex })
+            label(p, win.app.label, 0f, -0.14f, 0.045f, 600, 12f)
+        }
         p.add(Element(0f, 0f, w, h, Shaders.IMAGE).apply { radius = 0.055f; tex = win.tex; window = win; alpha = 0f; z = 0.001f })
 
         // Compact titlebar + separate controls: works on both portrait and landscape windows.
@@ -861,7 +912,7 @@ class Scene(
         val y = -h / 2 - 0.10f
         val controls = listOf(
             Triple(Glyph.BACK, false) { back(win) },
-            Triple(Glyph.ROTATE, false) { if (win.flip(true)) buildWindow(win) },
+            Triple(if (win.desktop) Glyph.SETTINGS else Glyph.ROTATE, false) { if (win.desktop) showDesktopLab() else if (win.flip(true)) buildWindow(win) },
             Triple(Glyph.CINEMA, cinema === win) { toggleCinema(win) },
             Triple(Glyph.MINUS, false) { resize(win, -0.12f) },
             Triple(Glyph.PLUS, false) { resize(win, 0.12f) },
@@ -877,7 +928,7 @@ class Scene(
         }
         p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = floatArrayOf(1f, 1f, 1f, 0.75f); grab = true; hitPad = 0.035f })
         // Bottom-right corner: grab and drag to change width and height independently.
-        p.add(Element(w / 2 + 0.026f, -h / 2 - 0.027f, 0.1f, 0.1f, Shaders.IMAGE).apply {
+        if (!win.desktop) p.add(Element(w / 2 + 0.026f, -h / 2 - 0.027f, 0.1f, 0.1f, Shaders.IMAGE).apply {
             tex = text.glyph(Glyph.CORNER).id
             color = floatArrayOf(1f, 1f, 1f, 0.85f)
             corner = true
@@ -1103,6 +1154,7 @@ class Scene(
         if (win !in windows) return
         if (pressed?.panel === win.panel) cancelPress()
         windows.remove(win)
+        if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
         if (cinema === win) exitCinema(false)
         if (pressed?.element?.window === win) pressed = null
         hit = null
@@ -1122,7 +1174,7 @@ class Scene(
     fun onDisplayRotated(displayId: Int) {
         val win = windows.firstOrNull { it.displayId == displayId } ?: return
         if (pressed?.panel === win.panel) cancelPress()
-        if (win.flip(false)) buildWindow(win)
+        if (!win.desktop && win.flip(false)) buildWindow(win)
     }
 
     private fun back(win: AppWindow) {
