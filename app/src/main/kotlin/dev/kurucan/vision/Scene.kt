@@ -148,7 +148,6 @@ class Scene(
     private var editingPins = false
     private var pins: Set<String> = emptySet()
     private var page = 0
-    private var pageAnim = 0f
     private var pageCount = 1
     private var statusText = ""
     private var voiceStatus = ""
@@ -486,7 +485,7 @@ class Scene(
     private fun setLauncherFilter(filter: LauncherModel.Filter) {
         launcherFilter = filter
         editingPins = false
-        page = 0; pageAnim = 0f
+        page = 0
         if (tab != Tab.APPS) show(Tab.APPS) else buildHome()
     }
 
@@ -505,21 +504,23 @@ class Scene(
             blocks = false
         })
         label(home, "Minerva", -0.76f, 0.60f, 0.061f, 650, 15f, align = -1f)
-        launcherChip("ChatGPT", 0.10f, 0.60f, 0.36f, false) { openOptions(true) }
-        launcherChip("Desktop", 0.53f, 0.60f, 0.40f, windows.any { it.desktop }) { showDesktopLab() }
+        launcherChip("ChatGPT", .04f, .60f, .33f, false) { openOptions(true) }
+        launcherChip("Desktop", .40f, .60f, .31f, windows.any { it.desktop }) { showDesktopLab() }
+        button(home,Glyph.SEARCH,.70f,.60f,.10f,glass=true) { toggleCommandPalette() }
         val running = windows.map { it.app.component }
         launcherChip("Todos", -0.57f, 0.475f, 0.30f, launcherFilter == LauncherModel.Filter.ALL) { setLauncherFilter(LauncherModel.Filter.ALL) }
         launcherChip("Favoritos", -0.19f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.FAVORITES) { setLauncherFilter(LauncherModel.Filter.FAVORITES) }
         launcherChip("Abertos ${windows.size}", 0.22f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.RUNNING) { setLauncherFilter(LauncherModel.Filter.RUNNING) }
         launcherChip(if (editingPins) "Concluir" else "Fixar", 0.63f, 0.475f, 0.32f, editingPins) {
             editingPins = !editingPins
-            if (editingPins) { launcherFilter = LauncherModel.Filter.ALL; page = 0; pageAnim = 0f }
+            if (editingPins) { launcherFilter = LauncherModel.Filter.ALL; page = 0 }
             buildHome()
         }
-        val visible = LauncherModel.visible(apps.map { it.component }, pins, running, launcherFilter)
-            .mapNotNull { id -> apps.firstOrNull { it.component == id } }
+        val available=apps+windows.filter { it.desktop && !it.closed }.map { it.app }
+        val visible = LauncherModel.visible(available.map { it.component }, pins, running, launcherFilter)
+            .mapNotNull { id -> available.firstOrNull { it.component == id } }
         if (visible.isEmpty()) {
-            pageCount = 1; page = 0; pageAnim = 0f
+            pageCount = 1; page = 0
             val message = when (launcherFilter) {
                 LauncherModel.Filter.ALL -> "Carregando aplicativos…"
                 LauncherModel.Filter.FAVORITES -> "Nenhum favorito. Use Fixar para escolher."
@@ -530,26 +531,28 @@ class Scene(
             val pages = visible.chunked(PER_PAGE)
             pageCount = pages.size
             page = page.coerceIn(0, pageCount - 1)
-            for (p in LauncherModel.nearbyPages(page, pageCount)) {
-                pages[p].forEachIndexed { i, app ->
-                    val (gx, gy) = slot(i)
-                    if (app.backTex == 0) { app.backTex = Gl.texture(app.back); app.frontTex = Gl.texture(app.front) }
-                    val win = windows.firstOrNull { it.app.component == app.component }
-                    home.add(Element(gx, gy + 0.03f, 0.18f, 0.18f, Shaders.IMAGE).apply {
-                        radius = 0.048f; tex = app.backTex; front = app.frontTex
-                        lift = 0.045f; hitPad = 0.025f; page = p
-                        onClick = {
-                            if (editingPins) {
-                                pins = LauncherModel.toggle(pins, app.component)
-                                prefs.saveLauncherPins(pins); dockDirty = true; buildHome()
-                            } else open(app)
-                        }
-                        onLong = { if (!editingPins) host.launchOnPhone(app.component) }
-                    })
-                    val prefix = if (editingPins) { if (app.component in pins) "★ " else "☆ " }
-                        else if (win != null) { if (win.minimized) "○ " else "● " } else ""
-                    label(home, prefix + app.label, gx, gy - 0.102f, 0.034f, 600, 8.3f).page = p
-                }
+            pages[page].forEachIndexed { i,app ->
+                val (gx,gy)=LauncherGrid.slot(i)
+                if(app.backTex==0) { app.backTex=Gl.texture(app.back); app.frontTex=Gl.texture(app.front) }
+                val win=windows.firstOrNull { !it.closed && it.app.component==app.component }
+                val pinned=app.component in pins
+                val state=LauncherGrid.status(pinned,editingPins,win!=null,win?.minimized==true,win===focused && win!=null)
+                home.add(Element(gx,gy,LauncherGrid.WIDTH,LauncherGrid.HEIGHT,Shaders.SOLID).apply {
+                    radius=.035f
+                    color=if((editingPins && pinned) || (!editingPins && win!=null && win===focused && !win.minimized)) SpatialStyle.selected() else SpatialStyle.control()
+                    onClick={
+                        if(editingPins) {
+                            pins=LauncherModel.toggle(pins,app.component)
+                            prefs.saveLauncherPins(pins); dockDirty=true; buildHome()
+                        } else if(win!=null && !win.closed) restoreWindow(win) else open(app)
+                    }
+                    onLong={ if(!editingPins && win?.desktop!=true) host.launchOnPhone(app.component) }
+                })
+                home.add(Element(gx,gy+.045f,.106f,.106f,Shaders.IMAGE).apply {
+                    radius=.026f; tex=app.backTex; front=app.frontTex; z=.008f
+                })
+                label(home,app.label,gx,gy-.038f,.032f,600,9f).z=.01f
+                if(state.isNotEmpty()) label(home,state,gx,gy-.087f,.023f,550,12f,alpha=.85f).z=.01f
             }
         }
         if (pageCount > 1) {
@@ -561,16 +564,12 @@ class Scene(
         label(home, footer, 0f, -0.625f, 0.035f, 550, 35f, alpha = 0.83f)
     }
 
-    /** Pages wrap around: going back from the first page lands on the last, and forward from the last lands on the first. */
-    private fun goTo(target: Int) {
-        if (pageCount <= 1) return
-        val next = ((target % pageCount) + pageCount) % pageCount
-        if (next == page) return
-        // When wrapping, don't slide past every page: the new page enters from one side.
-        if (target < 0) pageAnim = next + 1f
-        else if (target >= pageCount) pageAnim = next - 1f
-        else pageAnim = next + if (next > page) -1f else 1f
-        page = next
+    /** Page swaps are immediate and preserve the geometry of every card. */
+    private fun goTo(target:Int) {
+        val next=LauncherGrid.nextPage(page,target,pageCount)
+        if(next==page) return
+        if(isDown) cancelPress()
+        page=next
         buildHome()
     }
 
@@ -3251,7 +3250,6 @@ class Scene(
         if (dock.visible && dockDirty && !(isDown && pressed?.panel===dock)) { buildDock(); dockDirty = false }
         val grabbing = isDown && pressed?.element?.grab == true
         wallAlpha += ((if (scanning) 1f else if (grabbing) 0.8f else 0f) - wallAlpha) * ease
-        pageAnim += (page - pageAnim) * ease
         if (wrist.visible) {
             if (hit?.panel === wrist) wristUntil = maxOf(wristUntil, now + 2000)
             if (now > wristUntil || scanning) wrist.visible = false
@@ -3289,7 +3287,6 @@ class Scene(
         updateHeatHud(ease)
         updateNavigationHud(now,ease)
         if (options.visible) { refreshControlCenter(now); options.update(1f,eye) }
-        if (tab == Tab.APPS) layoutPages()
 
         hit = pick()
         if (isDown) { if (!mouseClickHeld) drag() } else updateMouseHover()
@@ -3299,24 +3296,6 @@ class Scene(
             val target = if (e === over && (e.onClick != null || e.grab || e.corner)) 1f else 0f
             e.hover += (target - e.hover) * ease
             e.press += ((if (isDown && pressed?.element === e) 1f else 0f) - e.press) * ease
-        }
-    }
-
-    private fun layoutPages() {
-        var index = 0
-        // On opening, icons glide in from outside.
-        val spread = 1f + (1f - home.alpha) * 0.35f
-        var previous: Element? = null
-        for (e in home.elements) {
-            if (e.page < 0) continue
-            val (gx, gy) = slot(index / 2 % PER_PAGE)
-            val offset = e.page - pageAnim
-            e.x = gx * spread + offset * 1.7f
-            e.y = gy * spread + if (index % 2 == 0) 0.03f else -0.102f
-            e.alpha = (1f - abs(offset) * 1.4f).coerceIn(0f, 1f)
-            if (index % 2 == 1) previous?.let { e.z = it.hover * 0.02f }
-            previous = e
-            index++
         }
     }
 
@@ -3467,16 +3446,11 @@ class Scene(
     }
 
     companion object {
-        const val PER_PAGE = 13
+        const val PER_PAGE = LauncherGrid.CAPACITY
         const val MAX_WINDOWS = 3
         private val DWELL_COS = cos(rad(1.3f))
 
-        /** 4-5-4 honeycomb layout. */
-        fun slot(i: Int): Pair<Float, Float> = when {
-            i < 4 -> (i - 1.5f) * 0.32f to 0.245f
-            i < 9 -> (i - 6f) * 0.32f to -0.04f
-            else -> (i - 10.5f) * 0.32f to -0.325f
-        }
+        fun slot(i:Int):Pair<Float,Float> = LauncherGrid.slot(i)
 
         private fun deg(r: Float) = (r * 180.0 / PI).toFloat()
         private fun rad(d: Float) = (d * PI / 180.0).toFloat()

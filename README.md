@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Refined Launcher RC35
+
+Launcher em grade fixa de 4 colunas e 3 linhas; cada cartão inteiro (ícone, nome e estado) recebe o clique. Favoritos e janelas abertas/minimizadas têm rótulos explícitos. Só a página atual é construída, sem deslizamento de alvos; navegação por páginas e filtros mantém a geometria. Busca abre a paleta existente, ChatGPT e Desktop continuam no cabeçalho. Desktop experimental aberto aparece no filtro Abertos. Nenhum app novo, nenhuma mudança na resolução ou ciclo de vida dos displays. A validação física continua necessária.
+
 ## Calm Control Center RC34
 
 Central separada em Ajustes rápidos (seis ações em duas colunas, volume e três atalhos) e Estado do aparelho (seis leituras, desempenho e diagnóstico). Os botões têm posições fixas, a temperatura continua visível no rodapé e o HUD térmico permanece independente. Painéis do shell entram por opacidade sem deslocamento de profundidade; trocar aba do launcher não reinicia sua opacidade. Sem novos serviços ou permissões. As janelas de apps conservam sua animação existente. Validação óptica e física pendente.
