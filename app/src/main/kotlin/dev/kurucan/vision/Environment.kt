@@ -293,6 +293,9 @@ class Environment(private val drawQuad: () -> Unit) {
         glUniformMatrix4fv(sky["uHead"], 1, false, head, 0)
         glUniform4fv(sky["uTan"], 1, tan, 0)
         glUniform1f(sky["uFade"], shade)
+        val saturation=when(shown) { WorldCatalog.BEACH -> VisualHarmony.BEACH_SATURATION; WorldCatalog.CINEMA -> VisualHarmony.CINEMA_SATURATION; else -> 1f }
+        val highlight=when(shown) { WorldCatalog.BEACH -> VisualHarmony.BEACH_HIGHLIGHT; WorldCatalog.CINEMA -> VisualHarmony.CINEMA_HIGHLIGHT; else -> 0f }
+        glUniform2f(sky["uHarmony"],saturation,highlight)
         glUniform1i(sky["uCamera"], if (isCamera) 1 else if (realWorld) 2 else 0)
         glUniform2f(sky["uCamTan"], CAM_TAN_X, CAM_TAN_Y)
         drawQuad()

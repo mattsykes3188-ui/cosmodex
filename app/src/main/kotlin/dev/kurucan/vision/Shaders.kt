@@ -16,6 +16,7 @@ vec2 equirect(vec3 d){ return vec2(atan(d.x, -d.z)/(2.0*PI)+0.5, asin(clamp(d.y,
 precision highp float;
 in vec2 vP; out vec4 o;
 uniform sampler2D uEnv; uniform mat4 uHead; uniform vec4 uTan; uniform float uFade; uniform int uCamera; uniform vec2 uCamTan;
+uniform vec2 uHarmony;
 $EQUIRECT
 void main(){
   vec2 t = mix(uTan.xy, uTan.zw, vP*0.5+0.5);
@@ -31,6 +32,11 @@ void main(){
       vec2 uv = equirect(d);
       for(float l=4.0;l<11.5;l+=1.5){ vec4 s = textureLod(uEnv, uv, l); c += (1.0-c.a)*s*min(1.0,0.35+s.a); }
       c.rgb = mix(vec3(0.16,0.165,0.18), c.rgb/max(c.a,0.004), smoothstep(0.0,0.05,c.a));
+    }
+    if(uCamera==0){
+      float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
+      c.rgb=mix(vec3(l),c.rgb,uHarmony.x);
+      c.rgb*=1.0-uHarmony.y*smoothstep(0.48,1.0,l);
     }
     o = vec4(c.rgb*uFade, 1.0);
   }
@@ -161,14 +167,14 @@ void main(){
   if(uMode==$IMAGE){ vec4 t=image(vUv); ${if (external) "" else "if(t.a>0.001) t.rgb/=t.a;"} c = t*uColor; }
   if(uMode==$GLASS){
     vec3 g = blurred(vW)*uFade; float l = dot(g,vec3(0.3,0.59,0.11));
-    g = mix(vec3(l),g,1.25)*0.72 + 0.085;
+    g = mix(vec3(l),g,0.88)*0.62 + 0.065;
     // Glass darkens in bright surroundings so white text stays readable.
     g /= 1.0+1.5*max(dot(g,vec3(0.3,0.59,0.11))-0.30,0.0);
     g = mix(g, uColor.rgb, uColor.a);
     // Edge light: bright at top and bottom, faint on the sides.
     float wdt = max(0.0035, aa*1.2); float rim = smoothstep(-wdt,-wdt*0.2,d);
-    float ny = abs(vP.y)/b.y; g += rim*(0.10+0.34*ny*ny);
-    g += 0.035*(vP.y/b.y);
+    float ny = abs(vP.y)/b.y; g += rim*(0.055+0.12*ny*ny);
+    g += 0.015*(vP.y/b.y);
     c = vec4(g, 0.94);
   }
   if(uHover>0.001){ float h = length(vP-uHit)/max(0.09, min(b.x,b.y)*1.3); c.rgb += uHover*(0.07+0.20*exp(-h*h))*max(c.a,0.0); if(uMode==$SOLID) c.a=max(c.a,uHover*0.16); }

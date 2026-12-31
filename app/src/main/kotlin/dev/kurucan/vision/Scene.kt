@@ -1237,8 +1237,8 @@ class Scene(
     }
 
     private fun buildEnvironments() {
-        home.add(Element(0f, -0.02f, 1.65f, 1.12f, Shaders.GLASS).apply {
-            radius = 0.10f; color = floatArrayOf(0.025f, 0.045f, 0.075f, 0.62f); blocks = false
+        home.add(Element(0f,-.02f,1.65f,1.12f,Shaders.SOLID).apply {
+            radius=.065f; color=SpatialStyle.surface(); blocks=true
         })
         fun select(id: Int) {
             prefs.environment = id
@@ -1250,10 +1250,15 @@ class Scene(
         for ((index, id) in WorldCatalog.virtual.withIndex()) {
             val x = if (index == 0) -0.40f else 0.40f
             if (thumbnails[id] == 0) thumbnails[id] = environment.thumbnail(id)
-            home.add(Element(x, 0.21f, 0.72f, 0.39f, Shaders.IMAGE).apply {
-                radius = 0.05f; tex = thumbnails[id]; lift = 0.03f; onClick = { select(id) }
+            val selected=prefs.environment==id
+            home.add(Element(x,.15f,.75f,.51f,Shaders.SOLID).apply {
+                radius=.043f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick={select(id)}
             })
-            label(home, (if (prefs.environment == id) "● " else "") + if (index == 0) "Praia" else "Cinema", x, -0.035f, 0.048f, 650)
+            home.add(Element(x,.215f,.707f,.335f,Shaders.IMAGE).apply {
+                radius=.027f; tex=thumbnails[id]; z=.008f
+            })
+            label(home,if(index==0) "Praia" else "Cinema",x,-.005f,.038f,650).z=.01f
+            label(home,if(selected) "Em uso" else if(index==0) "Ambiente aberto" else "Ambiente escuro",x,-.061f,.025f,550,17f,alpha=.85f).z=.01f
         }
         launcherChip("Câmera · mundo real", 0f, -0.19f, 0.74f, prefs.environment == Environment.CAMERA) { select(Environment.CAMERA) }
         val y = -0.40f
@@ -1522,7 +1527,7 @@ class Scene(
         val p = win.panel
         val w = win.width
         val h = win.height
-        p.add(Element(0f, -0.02f, w, h, Shaders.SHADOW).apply { radius = 0.06f; z = -0.02f; color = floatArrayOf(0f, 0f, 0f, 0.45f) })
+        p.add(Element(0f, -0.02f, w, h, Shaders.SHADOW).apply { radius = 0.06f; z = -0.02f; color = floatArrayOf(0f, 0f, 0f, VisualHarmony.SHADOW_ALPHA) })
         p.add(Element(0f,0f,w+.014f,h+.014f,Shaders.SOLID).apply { radius=.055f; color=SpatialStyle.control(); blocks=true })
         if (win.desktop) {
             label(p, "Desktop virtual · aguardando imagem", 0f, 0.08f, 0.043f, 650)
@@ -3350,7 +3355,7 @@ class Scene(
         glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
         glUniform1i(program["uMode"], e.mode)
         glUniform2f(program["uSize"], e.w, e.h)
-        glUniform1f(program["uPad"], if (e.mode == Shaders.SHADOW) 0.14f else 0.006f)
+        glUniform1f(program["uPad"], if (e.mode == Shaders.SHADOW) VisualHarmony.SHADOW_PAD else 0.006f)
         glUniform1f(program["uRadius"], e.radius)
         glUniform1f(program["uAlpha"], alpha)
         val stableFeedback=e.mode==Shaders.SOLID && e.onClick!=null && !e.corner

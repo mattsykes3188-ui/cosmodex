@@ -17,8 +17,8 @@ android {
         applicationId = "com.cosmonex.minerva"
         minSdk = 33 // Reliable virtual displays with shell privileges arrived in Android 13.
         targetSdk = 35
-        versionCode = 42
-        versionName = "1.0.0-rc36"
+        versionCode = 43
+        versionName = "1.0.0-rc37"
         // x86_64 is for emulator testing only; the release build ships just the phone ABI.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
