@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Adaptive UI RC40
+
+Janelas estreitas usam barra compacta com Voltar, Cinema e Ajustes. As cinco ações de rotação/desktop, tamanho e distância continuam no submenu da janela. Janelas largas mantêm sete controles diretos. A escolha ocorre na reconstrução da janela por tamanho/orientação, não por movimento de cabeça ou cursor. Os alvos preservam o tamanho local, e a reserva de espaço do alinhamento considera a barra real, título e alça externa. Distância continua usando a escala espacial existente; a RC40 não altera automaticamente a escala óptica nem os pixels do aplicativo. Testar no headset.
+
 ## Spatial Typography RC39
 
 Hierarquia de tamanhos e pesos para menus, nomes de apps, títulos de janelas, busca e central. Rótulos principais usam largura disponível descontando margem da textura e arredondamento; nomes longos recebem reticências sem invadir controles. Sombra do texto mais curta e discreta. Sem mudar fontes dos aplicativos, IPD, resolução, tamanhos de alvos ou posições. Legibilidade óptica depende de teste físico.

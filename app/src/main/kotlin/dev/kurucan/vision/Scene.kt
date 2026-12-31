@@ -1463,7 +1463,7 @@ class Scene(
         val pitch=deg(asin((y/d).coerceIn(-1f,1f)))
         // Reserve space for titlebar, lower controls and corner handle as well as content.
         return SpatialAlignment.Footprint(w.monitorSlot,yaw,pitch,d,
-            SpatialAlignment.halfAngle(maxOf(w.width+.37f,WindowChrome.TOOLBAR_W),w.panel.targetScale,d),
+            SpatialAlignment.halfAngle(AdaptiveChrome.footprintWidth(w.width),w.panel.targetScale,d),
             SpatialAlignment.halfAngle(w.height+.43f,w.panel.targetScale,d))
     }
 
@@ -1473,7 +1473,7 @@ class Scene(
         if(arcMode || room.active) { arrange(); return }
         val d=2f
         val seed=SpatialAlignment.Footprint(w.monitorSlot,home.yaw,0f,d,
-            SpatialAlignment.halfAngle(maxOf(w.width+.37f,WindowChrome.TOOLBAR_W),1f,d),
+            SpatialAlignment.halfAngle(AdaptiveChrome.footprintWidth(w.width),1f,d),
             SpatialAlignment.halfAngle(w.height+.43f,1f,d))
         val location=SpatialAlignment.findSpace(home.yaw,seed,otherFootprints(w),prefs.workspaceLayout==1)
         place(w,location.yaw,location.pitch,d)
@@ -1562,14 +1562,21 @@ class Scene(
             Triple(Glyph.NEAR, false) { push(win, 1 / 1.4f) },
             Triple(Glyph.FAR, false) { push(win, 1.4f) }
         )
-        p.add(Element(0f,y,WindowChrome.TOOLBAR_W,.14f,Shaders.SOLID).apply {
+        val compact=AdaptiveChrome.compact(w)
+        p.add(Element(0f,y,AdaptiveChrome.toolbarWidth(w),.14f,Shaders.SOLID).apply {
             radius=.044f; color=SpatialStyle.surface(); blocks=true
         })
-        for(x in listOf(-.075f,.185f)) p.add(Element(x,y,.005f,.079f,Shaders.SOLID).apply {
-            radius=.0025f; color=SpatialStyle.separator(); z=.004f
-        })
-        controls.forEachIndexed { i,item ->
-            button(p,item.first,WindowChrome.controlX(i),y,.105f,selected=item.second) { item.third() }
+        if(compact) {
+            button(p,Glyph.BACK,AdaptiveChrome.compactX(0),y,.105f) { back(win) }
+            button(p,Glyph.CINEMA,AdaptiveChrome.compactX(1),y,.105f,selected=cinema===win) { toggleCinema(win) }
+            button(p,Glyph.SETTINGS,AdaptiveChrome.compactX(2),y,.105f) { openOptions(); buildWindowActions(win) }
+        } else {
+            for(x in listOf(-.075f,.185f)) p.add(Element(x,y,.005f,.079f,Shaders.SOLID).apply {
+                radius=.0025f; color=SpatialStyle.separator(); z=.004f
+            })
+            controls.forEachIndexed { i,item ->
+                button(p,item.first,WindowChrome.controlX(i),y,.105f,selected=item.second) { item.third() }
+            }
         }
         p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = SpatialStyle.muted(); grab = true; hitPad = 0.035f })
         // A large dedicated drag handle, outside the content and above the toolbar.
@@ -1589,6 +1596,18 @@ class Scene(
             p.elements[i].secondaryChrome=true
             p.elements[i].alpha=if(win===focused || win===cinema) 1f else 0f
         }
+    }
+
+    private fun buildWindowActions(win:AppWindow) {
+        if(win.closed || win !in windows) { dismissOptions(); return }
+        fun apply(action:()->Unit) { if(win.closed || win !in windows) { dismissOptions(); return }; dismissOptions(); action() }
+        optionRows("Monitor "+win.monitorSlot+" · Ajustes",listOf(
+            (if(win.desktop) "Configurar desktop" else "Girar tela") to { apply { if(win.desktop) showDesktopLab() else if(win.flip(true)) { buildWindow(win); if(arcMode && cinema==null) layoutArc() } } },
+            "Diminuir tamanho" to { apply { resize(win,-.12f) } },
+            "Aumentar tamanho" to { apply { resize(win,.12f) } },
+            "Aproximar" to { apply { push(win,1f/1.4f) } },
+            "Afastar" to { apply { push(win,1.4f) } }
+        ),::buildOptions)
     }
 
     /** Places the window at the given distance along the gaze; snaps it to a scanned wall if one is in the way. */
