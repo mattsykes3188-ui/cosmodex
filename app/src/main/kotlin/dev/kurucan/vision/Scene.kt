@@ -60,7 +60,13 @@ class Scene(
     private val text = TextPainter(context)
 
     private val mascot=Panel(yaw=-35f,pitch=-4f,dist=2.1f)
+    private val mascotContext=context.applicationContext
     private val mascotTextures=MinervaMascot.textures(context)
+    private val animationAvailable=MascotAnimationAtlas.available(context)
+    private var animationTextures=intArrayOf()
+    private var loadedClip:MascotMotion.Clip?=null
+    private var playingClip:MascotMotion.Clip?=null
+    private var animationElapsed=0f
     private var mascotPose=0
     private var mascotUntil=0L
     private var mascotManual=false
@@ -2477,7 +2483,11 @@ class Scene(
     }
 
     private fun mascotReact(pose:Int,duration:Long=0L) {
-        if(mascotTextures.isEmpty()) return
+        playingClip=null
+        if(mascotTextures.isEmpty()) {
+            if(animationTextures.isNotEmpty()) showAnimationFrame(0)
+            return
+        }
         mascotPose=pose.coerceIn(0,MinervaMascot.COUNT-1)
         mascotUntil=if(duration>0L) SystemClock.uptimeMillis()+duration else 0L
         mascot.elements.clear()
@@ -2486,18 +2496,42 @@ class Scene(
         })
     }
 
+    private fun showAnimationFrame(frame:Int) {
+        val tex=animationTextures.getOrNull(frame) ?: return
+        val element=mascot.elements.firstOrNull()
+        val w=1.02f*MascotMotion.WIDTH/MascotMotion.HEIGHT
+        if(element!=null) { element.tex=tex; element.w=w; element.h=1.02f }
+        else mascot.add(Element(0f,0f,w,1.02f,Shaders.IMAGE).apply { this.tex=tex;blocks=false })
+    }
+    private fun playMascot(clip:MascotMotion.Clip) {
+        if(!animationAvailable) { toast("Importe a biblioteca RC43");return }
+        if(loadedClip!=clip || animationTextures.isEmpty()) {
+            val next=MascotAnimationAtlas.textures(mascotContext,clip)
+            if(next.isEmpty()) { toast("Não foi possível carregar a animação");return }
+            animationTextures.forEach(Gl::delete)
+            animationTextures=next; loadedClip=clip
+        }
+        mascotManual=true; mascotUntil=0L; animationElapsed=0f
+        playingClip=clip; showAnimationFrame(0)
+    }
+    private fun buildAnimationOptions() {
+        optionRows("MINERVA · Animações",MascotMotion.Clip.entries.map { clip ->
+            clip.title to { dismissOptions();prefs.mascotVisible=true;playMascot(clip) }
+        },::buildMascotOptions)
+    }
     private fun showMascotOptions() {
         if(scanning) return
         cancelPress(); openOptions(); buildMascotOptions()
     }
     private fun buildMascotOptions() {
-        if(mascotTextures.isEmpty()) {
+        if(mascotTextures.isEmpty() && !animationAvailable) {
             optionRows("MINERVA · Importe a prancha",listOf("Importar na tela inicial Android" to { toast("Saia do VR e use Importar prancha da Minerva") }),::buildOptions)
             return
         }
         optionRows("MINERVA · Mascote",listOf(
             (if(prefs.mascotVisible) "Ocultar mascote" else "Mostrar mascote") to { prefs.mascotVisible=!prefs.mascotVisible; dismissOptions() },
             "Repouso / automático" to { mascotManual=false; mascotReact(0); dismissOptions() },
+            "Animações · 5 sequências" to { buildAnimationOptions() },
             "Reflexão" to { mascotManual=true; mascotReact(1); dismissOptions() },
             "Sorriso" to { mascotManual=true; mascotReact(2); dismissOptions() },
             "Saudação" to { mascotManual=true; mascotReact(3); dismissOptions() },
@@ -3043,7 +3077,7 @@ class Scene(
 
     private fun focus(win: AppWindow?) {
         if (win!=null && (win.closed || win.minimized || win !in windows)) return
-        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true; if(win!=null && !mascotManual) mascotReact(3,1400L) }
+        if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true; if(win!=null && !mascotManual && !animationAvailable) mascotReact(3,1400L) }
         if(win!=null) recentMonitors.touch(win)
     }
 
@@ -3385,9 +3419,14 @@ class Scene(
         for (p in listOf(home, tabs, status, toast, scan, wrist)) p.update(ease, eye)
         val dockHeld=isDown && pressed?.panel===dock
         dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
-        mascot.visible=MinervaMascot.visible(prefs.mascotVisible,mascotTextures.isNotEmpty(),homeVisible,scanning,cinema!=null,focusMode,options.visible)
+        mascot.visible=MinervaMascot.visible(prefs.mascotVisible,mascotTextures.isNotEmpty() || animationAvailable,homeVisible,scanning,cinema!=null,focusMode,options.visible)
         mascot.targetYaw=home.targetYaw+(if(prefs.mascotLeft) 35f else -35f)
-        if(mascot.visible && !mascotWelcomed) { mascotWelcomed=true; if(!mascotManual) mascotReact(3,2200L) }
+        if(mascot.visible && !mascotWelcomed) { mascotWelcomed=true; if(!mascotManual) { if(animationAvailable) playMascot(MascotMotion.Clip.GREET) else mascotReact(3,2200L) } }
+        if(mascot.visible) playingClip?.let { clip ->
+            animationElapsed+=dt.coerceIn(0f,.1f)*1000f
+            showAnimationFrame(MascotMotion.frame(clip,animationElapsed.toLong()))
+            if(animationElapsed>=MascotMotion.duration(clip)) { playingClip=null;showAnimationFrame(0) }
+        }
         if(mascotUntil>0L && now>=mascotUntil) mascotReact(0)
         mascot.update(ease,eye,MotionPolicy.windowEase(dt,mascot.visible))
         for (w in windows) {

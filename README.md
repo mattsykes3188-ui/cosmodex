@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Animation Engine RC43
+
+Importar Minerva_RC43_Animacoes.png (2560 × 2880, cinco linhas de oito quadros 320 × 576) na tela inicial Android. Ctrl+Alt+I > Animações reproduz sentar, comemorar, alongar, bocejar ou saudar, com pausa/retorno conforme o clipe. Saudação inicial automática; sem reações constantes. A animação pausa quando invisível. Uma sequência por vez permanece em texturas GL; a troca decodifica uma linha no compositor e pode causar breve atraso ainda não medido. Mantém compatibilidade com a prancha RC42. Sentar é pose livre, não ancorada à borda. A arte fica em importação local; não está no Git. Teste no aparelho pendente.
+
 ## Mascote RC42
 
 Importe a prancha transparente Minerva_RC42_Poses.png (1024 × 832, quatro células de 256 × 832) na tela inicial Android. O arquivo fica localmente no armazenamento privado; a versão do Git não incorpora a arte binária. Ctrl+Alt+I ou busca Mascote Minerva abre as poses e permite ocultar ou trocar de lado. Quatro poses discretas da arte original, saudação inicial e ao trocar o foco; repouso automático ou pose manual. Renderizada atrás das janelas, sem área de clique; oculta em cinema, foco, menus e launcher. Sem animação contínua, voz nova ou agentes. A prévia HTML incorpora a arte. Teste físico pendente.

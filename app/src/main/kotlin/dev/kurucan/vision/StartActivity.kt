@@ -37,6 +37,14 @@ class StartActivity : ComponentActivity() {
             render()
         }
     }
+    private val animationPicker=registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if(uri!=null) {
+            val ok=MascotAnimationAtlas.import(this,uri)
+            if(ok) prefs.mascotVisible=true
+            Toast.makeText(this,if(ok) "5 animações importadas" else "Selecione Minerva_RC43_Animacoes.png (2560 × 2880)",Toast.LENGTH_SHORT).show()
+            render()
+        }
+    }
     private var pendingStereo = true
     private val roomPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -133,6 +141,7 @@ class StartActivity : ComponentActivity() {
             addView(label("Mascote Minerva",18f,650))
             addView(label(if(MinervaMascot.available(this@StartActivity)) "Prancha importada · 4 poses" else "Importe o arquivo Minerva_RC42_Poses.png para ativar a mascote.",14f,400,.8f))
             addView(button("Importar prancha da Minerva",false) { mascotPicker.launch("image/png") },params(top=10))
+            addView(button(if(MascotAnimationAtlas.available(this@StartActivity)) "Trocar biblioteca de animações" else "Importar 5 animações RC43",false) { animationPicker.launch("image/png") },params(top=8))
             addView(toggle("Mostrar mascote",prefs.mascotVisible) { prefs.mascotVisible=it })
         }
 
