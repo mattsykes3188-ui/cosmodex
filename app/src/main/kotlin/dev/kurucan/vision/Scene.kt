@@ -852,18 +852,74 @@ class Scene(
     }
 
     private fun buildChatOptions() {
-        val native=apps.firstOrNull { it.component.startsWith("com.openai.chatgpt/") }
-        val browsers=ChatBrowser.packages.mapNotNull { pkg -> apps.firstOrNull { it.component.startsWith(pkg+"/") } }.take(4)
         val rows=mutableListOf<Pair<String,()->Unit>>()
-        native?.let { app -> rows.add("ChatGPT · aplicativo" to { dismissOptions(); open(app) }) }
-        val dex=windows.firstOrNull { it.desktop && it.launchReady && !it.closed }
-        if (dex!=null && browsers.isNotEmpty()) {
-            val browser=browsers.first()
-            rows.add("ChatGPT no DeX" to { dismissOptions(); host.launchChatIn(dex,browser); restoreWindow(dex) })
+        for(slot in 1..MAX_WINDOWS) {
+            val w=windows.firstOrNull { it.monitorSlot==slot && !it.closed }
+            val role=ProductivityRoutes.role(slot)
+            val state=if(w==null) "livre" else w.app.label.take(12)+(if(w.minimized) " · min." else "")
+            rows.add(("$slot · $role · $state") to {
+                if(w==null) buildChatRoutes() else if(!w.closed && w in windows) buildChatSlot(w)
+                else buildChatOptions()
+            })
         }
-        browsers.forEach { app -> rows.add(("Web · "+app.label.take(19)) to { dismissOptions(); open(app,chatWeb=true) }) }
-        if(rows.isEmpty()) rows.add("Instale um navegador" to { dismissOptions(); toast("Instale Chrome ou Samsung Internet no Android") })
-        optionRows("ChatGPT · abrir sessão",rows.take(6)+("Voltar" to { buildOptions() }))
+        rows.add("Abrir outra tela ChatGPT" to { buildChatRoutes() })
+        rows.add("Organizar produção em arco" to { applyPreset(SpatialPresets.Kind.PRODUCTION) })
+        optionRows("CHATGPT · Estação de trabalho",rows,::buildOptions)
+    }
+
+    private fun buildChatSlot(w:AppWindow) {
+        if(w.closed || w !in windows) { buildChatOptions(); return }
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        rows.add(("Retomar · "+w.app.label.take(20)) to { activateRecent(w) })
+        if(ChatBrowser.allowed(ProductivityRoutes.packageOf(w.app.component))) {
+            rows.add("Abrir chatgpt.com nesta tela" to { confirmChatNavigation(w,w.app) })
+        }
+        if(w.desktop && w.launchReady) {
+            val used=windows.filter { it!==w && !it.closed }.map { ProductivityRoutes.packageOf(it.app.component) }.toSet()
+            val browser=ChatBrowser.packages.asSequence().filter { it !in used }.mapNotNull { pkg ->
+                apps.firstOrNull { ProductivityRoutes.packageOf(it.component)==pkg }
+            }.firstOrNull()
+            if(browser!=null) rows.add("ChatGPT no DeX · experimental" to { confirmChatNavigation(w,browser) })
+        }
+        rows.add("Trazer à visão" to { recallMonitor(w) })
+        optionRows(ProductivityRoutes.role(w.monitorSlot)+" · Monitor "+w.monitorSlot,rows,::buildChatOptions)
+    }
+
+    private fun confirmChatNavigation(w:AppWindow,app:AppEntry) {
+        optionRows("Pode mudar a aba atual",listOf(
+            "Confirmar abertura de chatgpt.com" to {
+                if(w.closed || w !in windows || !w.launchReady || shell.service==null) toast("Tela ou Shizuku indisponível")
+                else if(w.desktop && windows.any { it!==w && !it.closed && ProductivityRoutes.packageOf(it.app.component)==ProductivityRoutes.packageOf(app.component) })
+                    toast("Navegador já usado em outra tela")
+                else { dismissOptions(); restoreWindow(w); host.launchChatIn(w,app) }
+            },
+            "Cancelar · manter a conversa" to { buildChatSlot(w) }
+        ),{ buildChatSlot(w) })
+    }
+
+    private fun buildChatRoutes() {
+        val live=windows.filterNot { it.closed }
+        val routes=ProductivityRoutes.routes(apps.map { it.component },live.map { it.app.component },MAX_WINDOWS)
+        val rows=routes.map { route ->
+            val app=apps.firstOrNull { it.component==route.component } ?:live.firstOrNull { it.app.component==route.component }?.app
+            val label=app?.label?:ProductivityRoutes.packageOf(route.component)
+            val prefix=when(route.state) {
+                ProductivityRoutes.State.RESTORE -> "Retomar"
+                ProductivityRoutes.State.OPEN -> "Abrir"
+                ProductivityRoutes.State.FULL -> "Sem slot"
+            }
+            ("$prefix · "+label.take(20)) to {
+                val existing=windows.firstOrNull { !it.closed && ProductivityRoutes.packageOf(it.app.component)==ProductivityRoutes.packageOf(route.component) }
+                if(existing!=null) activateRecent(existing)
+                else if(windows.size>=MAX_WINDOWS) toast("3 telas ocupadas; nenhuma será fechada")
+                else if(app==null) toast("Aplicativo indisponível")
+                else if(shell.service==null) { host.reconnect(); toast("Conecte o Shizuku e tente novamente") }
+                else { dismissOptions(); open(app,chatWeb=ChatBrowser.allowed(ProductivityRoutes.packageOf(app.component))) }
+            }
+        }.toMutableList()
+        if(rows.isEmpty()) rows.add("Instale ChatGPT ou navegador" to { toast("Use ChatGPT, Chrome, Samsung Internet, Firefox, Edge ou Brave") })
+        rows.add("Voltar à estação" to { buildChatOptions() })
+        optionRows("ROTAS · App ou navegador",rows)
     }
 
     private fun updateHeatHud(ease:Float) {
@@ -1232,7 +1288,7 @@ class Scene(
     private fun open(app: AppEntry, saved: WindowPlacement? = null, anchor: Float = home.yaw, chatWeb: Boolean = false) {
         windows.firstOrNull { it.app.component == app.component }?.let {
             if (saved != null) applyPlacement(it, saved, anchor) else restoreWindow(it)
-            if (saved == null && chatWeb && it.launchReady) host.launchChatIn(it,app)
+            // Restore an existing window without navigating away from its current task.
             return
         }
         if (shell.service == null) {
@@ -1997,7 +2053,8 @@ class Scene(
             addCommand("performance","Desempenho e RAM","memória aquisição monitores") { openOptions(); buildPerformanceOptions() }
             addCommand("diagnostic","Diagnóstico de sessão","testes mouse teclado fps estabilidade") { openOptions(); buildSessionDiagnostics() }
             addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
-            addCommand("chat","ChatGPT · abrir sessão","ia chat produção navegador") { openOptions(true) }
+            addCommand("chat","ChatGPT · estação de trabalho","ia chat produção navegador pesquisa revisão") { openOptions(true) }
+            addCommand("chatRoutes","ChatGPT · abrir outra tela","nova sessão navegador aplicativo") { openOptions(); buildChatRoutes() }
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
             addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
             addCommand("monitors","Gerenciar monitores","janelas telas") { showMonitorManager() }

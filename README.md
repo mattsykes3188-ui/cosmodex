@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Productivity Engine RC30
+
+Menu rápido > ChatGPT agora reúne os três slots Pesquisa, Produção e Revisão, retomar, abrir outra tela e organizar em arco. Rotas usam o app oficial e navegadores instalados permitidos, deduplicados por pacote. Selecionar uma rota já aberta só restaura a janela, sem navegar novamente; abertura explícita de chatgpt.com na tela existente exige confirmação. DeX experimental é acessível no slot desktop já pronto, com navegador não utilizado por outra janela Minerva. Limite de 3 displays permanece; nenhuma janela é fechada para liberar vaga. Papéis são rótulos dos slots, não agentes, contas ou conversas verificadas. A abertura depende do Android e de Shizuku; um navegador pode reutilizar tarefas e exigir login. Não há automação de prompts, leitura de conversas, API ou garantia de sessões simultâneas independentes.
+
 ## Production Readiness RC29
 
 Menus de lista aceitam setas para navegar, Enter para executar apenas a linha selecionada, seta esquerda para voltar quando disponível e Esc para fechar. O painel central continua orientado ao mouse. Abrir menu cancela gesto ativo e encerra hover/contexto do DeX. Hit testing verifica o estado lógico atual das telas mesmo quando a visibilidade muda entre eventos do mesmo frame. Diagnóstico de sessão (Sistema > Desempenho e RAM ou busca) mostra FPS/pico/escala do compositor, cancelamentos da fila, telas prontas para entrada e conexão Shizuku. Contagem inclui resets normais, não mede cliques perdidos nem latência ponta a ponta. Sem telemetria externa. Validação física ainda obrigatória.
