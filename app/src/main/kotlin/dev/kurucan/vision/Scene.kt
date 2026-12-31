@@ -129,6 +129,9 @@ class Scene(
     private val eye = FloatArray(3)
     // Hand: the target arrives from the camera at ~30/s; the pointer eases toward it every frame.
     private var handSeen = false
+    private var lastHandAt = 0L
+    private var handNeedsOpen = false
+    private val mouse = SpatialMouse()
     private var handFresh = false
     private var handPressed = false
     private var closeness = 0f
@@ -715,7 +718,7 @@ class Scene(
 
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-        val hand = if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
+        val hand = if (mouse.active) "   ·   Mouse" else if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
         val diagnostics = if (prefs.showDiagnostics) "   ·   " + performanceText.substringBefore(" ·") else ""
         val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand + diagnostics +
             "|v" + voiceStatus +
@@ -724,7 +727,7 @@ class Scene(
         statusText = value
         status.rebuild {
             val hasWindows = windows.isNotEmpty()
-            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.showDiagnostics) 1.47f else if (prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
+            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.showDiagnostics) 1.47f else if (mouse.active || prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
             label(status, value.substringBefore("|v"), 0f, if (hasWindows) 0.06f else 0f, 0.042f, 600).z = 0.005f
             if (voiceStatus.isNotEmpty()) {
                 val y = if (hasWindows) -0.175f else -0.115f
@@ -1186,6 +1189,8 @@ class Scene(
     /** Every frame after [setRay]: if a hand is visible, moves the pointer between the fingertips. */
     fun pointWithHand(head: FloatArray, dt: Float, stereo: Boolean, touching: Boolean) {
         head.copyInto(headNow)
+        if (handSeen && SystemClock.uptimeMillis() - lastHandAt > 700L) handGone()
+        if (mouse.active) { aimMouse(); return }
         if (!handSeen || touching) return
         pointerActive = true
         if (handFresh) {
@@ -1237,7 +1242,9 @@ class Scene(
         closeness = close
         // If an open palm faces the user for a moment, the wrist menu opens.
         val now = SystemClock.uptimeMillis()
-        if (prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
+        lastHandAt = now
+        if (close < 0.35f) handNeedsOpen = false
+        if (!mouse.active && prefs.wristMenu && !scanning && !isDown && palm > 0.5f && close < 0.35f) {
             if (palmSince == 0L) palmSince = now
             else if (now - palmSince > 450 && !wrist.visible) openWrist()
             if (wrist.visible) wristUntil = maxOf(wristUntil, now + 2500)
@@ -1252,12 +1259,48 @@ class Scene(
     }
 
     fun handGone() {
+        if (handPressed) cancelPress()
         handSeen = false
+        handNeedsOpen = true
+        palmSince = 0L
         closeness = 0f
     }
 
+    fun handCancel() { if (handPressed) cancelPress(); handNeedsOpen = true }
+
+    private fun aimMouse() { pointerActive = true; toWorld(mouse.x, mouse.y, ray) }
+
+    /** Returns true when middle click hands control back to gaze/hand. */
+    fun mouseInput(x: Float, y: Float, relative: Boolean, move: Boolean, buttons: Int,
+                   width: Int, height: Int, stereo: Boolean, scrollH: Float, scrollV: Float): Boolean {
+        val wasActive = mouse.active
+        val edges = mouse.update(x, y, relative, move, buttons, width, height, stereo, scrollH != 0f || scrollV != 0f)
+        if (!mouse.active) return false
+        if (!wasActive) {
+            cancelPress(); wrist.visible = false; dwell = 0f
+            toast("Mouse ativo · direito: menu · meio: mãos")
+        }
+        aimMouse()
+        hit = pick()
+        if (edges.hands) { mouseOff(); return true }
+        if (edges.home) {
+            cancelPress()
+            if (scanning) finishScan("Mapeamento ignorado") else onHome()
+        } else {
+            if (edges.press) press()
+            if (edges.release) release()
+            if (scrollH != 0f || scrollV != 0f) onScroll(scrollH, scrollV)
+        }
+        return false
+    }
+
+    fun mouseOff() {
+        if (!mouse.active) return
+        cancelPress(); mouse.clear(); handGone()
+    }
+
     fun handPress() {
-        if (isDown) return
+        if (isDown || mouse.active || handNeedsOpen || !handSeen) return
         handPressed = true
         handNow.copyInto(handPressAt)
         gazeStart = floatArrayOf(rayYaw(), rayPitch())
@@ -1447,7 +1490,7 @@ class Scene(
 
     private fun updateDwell(dt: Float) {
         val e = hit?.element
-        if (!prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
+        if (mouse.active || !prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
             dwell = 0f
             dwellElement = e
             return
@@ -1620,14 +1663,14 @@ class Scene(
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
-        val ring = if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
+        val ring = if (mouse.active) 0f else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
             glUniform2f(quad["uSize"], t * 0.042f, t * 0.042f)
             glUniform1f(quad["uParam"], ring)
             drawUnit()
         }
-        if (handSeen) drawFingertips(t)
+        if (handSeen && !mouse.active) drawFingertips(t)
     }
 
     private fun billboard(dir: FloatArray, t: Float) {

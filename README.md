@@ -19,7 +19,7 @@ O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Andro
 
 - Desktop espacial com até três janelas Android compatíveis, launcher, dock, favoritos, minimizar, restaurar, mover e redimensionar.
 - Dois cenários panorâmicos procedurais: Praia e Cinema. Câmera opcional separada.
-- Controle por olhar, botão, Bluetooth e rastreamento experimental das mãos.
+- Controle por olhar, botão, mouse Bluetooth com cursor espacial, controle Bluetooth e rastreamento experimental das mãos. O clique do meio retorna ao controle por mãos/olhar.
 - Layouts Trabalho e Pessoal, calibração óptica e resolução estereoscópica adaptativa.
 - Diagnóstico de FPS e proteção térmica. Não há garantia de desempenho ou compatibilidade de todos os aplicativos.
 

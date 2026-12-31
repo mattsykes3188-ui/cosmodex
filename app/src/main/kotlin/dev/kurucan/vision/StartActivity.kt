@@ -100,7 +100,7 @@ class StartActivity : ComponentActivity() {
 
         card {
             addView(label("Controle e interação", 18f, 650))
-            addView(label("Use o botão de volume +, controle Bluetooth, mouse ou botão dos óculos.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
+            addView(label("Conecte o mouse Bluetooth nas configurações do Android antes de colocar os óculos. Na Minerva, mova o mouse para assumir o cursor; clique esquerdo seleciona e arrasta, direito alterna o menu, roda rola e clique do meio devolve o controle às mãos. Volume + e controle Bluetooth continuam disponíveis.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(toggle("Dock do desktop espacial", prefs.desktopDock) { prefs.desktopDock = it })
             addView(toggle("Mostrar FPS no painel", prefs.showDiagnostics) { prefs.showDiagnostics = it })
             addView(toggle("Selecionar pelo olhar", prefs.dwell) { prefs.dwell = it })

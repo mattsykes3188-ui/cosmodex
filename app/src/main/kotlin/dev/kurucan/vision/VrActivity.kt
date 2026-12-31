@@ -299,8 +299,12 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             setEGLConfigChooser(RecordableConfigChooser)
             preserveEGLContextOnPause = true
             setRenderer(this@VrActivity)
+            isFocusableInTouchMode = true
+            setOnCapturedPointerListener { _, event -> handleMouse(event, true) }
         }
         setContentView(view)
+        view.requestFocus()
+        getSystemService(android.hardware.input.InputManager::class.java).registerInputDeviceListener(mouseDevices, main)
         hideBars()
         rotation = display.rotation
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
@@ -342,7 +346,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onPause() {
-        post { it.cancelPress() }
+        if (view.hasPointerCapture()) view.releasePointerCapture()
+        post { it.mouseOff(); it.cancelPress() }
         if (wakeArmed) endWake()
         else stopVoice()
         super.onPause()
@@ -375,6 +380,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         assistantExecutor.shutdownNow()
         stopVoice()
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        getSystemService(android.hardware.input.InputManager::class.java).unregisterInputDeviceListener(mouseDevices)
         camera.close()
         io.shutdownNow()
         Thread { if (io.awaitTermination(5, TimeUnit.SECONDS)) room.close() }.start()
@@ -386,6 +392,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideBars()
+        else if (::view.isInitialized) { if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.mouseOff(); it.cancelPress() } }
     }
 
     private fun hideBars() = window.insetsController?.run {
@@ -457,7 +464,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         override fun onHand(tips: FloatArray, closeness: Float, depth: Float, palm: Float) = post { it.handAt(tips, closeness, depth, palm) }
         override fun onHandLost() = post { it.handGone() }
         override fun onPinchUp() = post { it.handRelease() }
-        override fun onPinchCancel() = post { it.cancelPress() }
+        override fun onPinchCancel() = post { it.handCancel() }
     }
 
     // ---------------------------------------------------------------- Scene.Host (called from the GL thread)
@@ -582,6 +589,59 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var touchY = 0f
     private var lookYaw = 0f
     private var lookPitch = 0f
+
+    private var mouseDevice = -1
+    private val mouseDevices = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            if (deviceId != mouseDevice) return
+            mouseDevice = -1
+            if (view.hasPointerCapture()) view.releasePointerCapture()
+            post { it.mouseOff() }
+        }
+    }
+
+    private fun isMouse(e: MotionEvent) =
+        e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+
+    // Intercept mouse events before Android translates them into ordinary screen taps.
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean =
+        if (isMouse(e)) handleMouse(e, false) else super.dispatchTouchEvent(e)
+
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean =
+        if (isMouse(e)) handleMouse(e, false) else super.dispatchGenericMotionEvent(e)
+
+    private fun handleMouse(e: MotionEvent, captured: Boolean): Boolean {
+        if (!started) return true
+        mouseDevice = e.deviceId
+        val action = e.actionMasked
+        if (action == MotionEvent.ACTION_CANCEL) { post { it.mouseOff() }; return true }
+        if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_HOVER_ENTER) return true
+        val relative = captured || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
+        val move = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
+        var mask = e.buttonState
+        if (action == MotionEvent.ACTION_BUTTON_PRESS) mask = mask or e.actionButton
+        if (action == MotionEvent.ACTION_BUTTON_RELEASE) mask = mask and e.actionButton.inv()
+        if (action == MotionEvent.ACTION_DOWN && mask == 0) mask = MotionEvent.BUTTON_PRIMARY
+        if (action == MotionEvent.ACTION_UP) mask = 0
+        val x = e.x
+        val y = e.y
+        val h = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_HSCROLL) else 0f
+        val v = if (action == MotionEvent.ACTION_SCROLL) e.getAxisValue(MotionEvent.AXIS_VSCROLL) else 0f
+        val buttons = mask
+        // Capture hides the Android pointer and delivers unbounded relative movement.
+        // If capture is unavailable, absolute coordinates still drive the spatial ray.
+        if (stereo && move && !relative && buttons == 0 && !view.hasPointerCapture() && hasWindowFocus()) {
+            view.requestFocus()
+            view.requestPointerCapture()
+        }
+        post { scene ->
+            if (scene.mouseInput(x, y, relative, move || (!relative && buttons != 0), buttons, width, height, stereo, h, v))
+                runOnUiThread { if (view.hasPointerCapture()) view.releasePointerCapture() }
+        }
+        return true
+    }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val action = e.actionMasked
