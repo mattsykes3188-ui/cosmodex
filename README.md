@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Espaços persistentes RC15
+
+Espaços > Trabalho, Pessoal ou Produção permite salvar e restaurar até três monitores, com número, tamanho, escala, posição e orientação relativas ao launcher, estado minimizado, foco e modo arco. Confirmação antes de substituir um layout. Layouts RC12 e anteriores são migrados na leitura, sem apagar os dados antigos. DeX experimental pode ser salvo e reaberto se o Android for compatível; não restaura suas tarefas internas. Atalhos web preservam apenas a intenção de abrir chatgpt.com em navegador compatível quando a janela não está aberta. Nenhuma conversa, URL de aba, senha ou credencial é gravada. Janelas adicionais permanecem abertas; slots são ajustados sem colisão e o arco só é retomado automaticamente quando o conjunto corresponde ao salvo e não há mapeamento de sala. A ROM pode recusar a abertura de apps. 
+
 ## Conforto visual RC14
 
 Lentes > Geometria mantém os ajustes de IPD, distância e distorção. Lentes > Leitura (também acessível pelo menu contextual) oferece amostras de texto em tamanhos diferentes e três filtros: Auto (uma amostra quando escala <=100%, quatro acima), Leitura (prioriza amostra central acima de 100%) e Suave (quatro amostras). Todas as amostras finais são confinadas ao olho correto. Brilho visual 65–100% e tom quente 0–20% modificam apenas a composição estereoscópica, não o brilho físico nem as configurações do sistema. Restaurar visual não altera calibração óptica. Não é teste clínico, não aumenta a resolução física e não garante conforto. Faça pausas e retire o headset se houver desconforto. As metas térmicas RC13 permanecem.

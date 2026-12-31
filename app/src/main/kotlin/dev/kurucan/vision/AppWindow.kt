@@ -65,13 +65,18 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
             size = (widthM / (pixelW * METERS_PER_PX)).coerceIn(0.5f,2.5f)
             return
         }
-        val w = pixelsFor(widthM)
-        val h = pixelsFor(heightM)
-        if (w == pixelW && h == pixelH) return
-        pixelW = w
-        pixelH = h
-        texture.setDefaultBufferSize(pixelW, pixelH)
-        if (displayId >= 0) shell.call { it.resizeDisplay(displayId, pixelW, pixelH, DPI) }
+        setPixelSize(pixelsFor(widthM),pixelsFor(heightM))
+    }
+
+    /** Restore exact saved pixel sizes without converting through physical meters. */
+    fun setPixelSize(width:Int,height:Int) {
+        if(desktop) return
+        val w=(width.coerceIn(MIN_PX,MAX_PX)/2)*2
+        val h=(height.coerceIn(MIN_PX,MAX_PX)/2)*2
+        if(w==pixelW && h==pixelH) return
+        pixelW=w; pixelH=h
+        texture.setDefaultBufferSize(pixelW,pixelH)
+        if(displayId>=0) shell.call { it.resizeDisplay(displayId,pixelW,pixelH,DPI) }
     }
 
     /** Closest size within limits (meters). */

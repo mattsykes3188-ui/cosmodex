@@ -521,26 +521,42 @@ class Scene(
         buildHome()
     }
 
-    private fun saveWorkspace(slot: Int) {
-        if (windows.none { !it.desktop && !it.closed }) { toast("Abra aplicativos comuns antes de salvar"); return }
+    private fun confirmSaveWorkspace(slot:Int) {
+        if(windows.none { !it.closed }) { toast("Abra uma janela primeiro"); return }
+        if(prefs.workspaceSnapshot(slot)==null) { saveWorkspace(slot); return }
+        openOptions()
+        val name=listOf("Trabalho","Pessoal","Produção")[slot]
+        optionRows("Substituir "+name+"?",listOf(
+            "Salvar organização atual" to { dismissOptions(); saveWorkspace(slot) },
+            "Manter layout anterior" to { dismissOptions() }
+        ))
+    }
+
+    private fun saveWorkspace(slot:Int) {
+        if(windows.none { !it.closed }) { toast("Abra uma janela primeiro"); return }
         exitCinema(true)
-        val entries = windows.filterNot { it.closed || it.desktop }.map { w ->
-            val to = FloatArray(3) { w.panel.targetPos[it] - eye[it] }
-            val d = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.5f)
-            WindowPlacement(w.app.component, angle(deg(atan2(-to[0], -to[2])) - home.yaw),
-                deg(asin((to[1] / d).coerceIn(-1f, 1f))).coerceIn(-80f,80f), d.coerceIn(0.5f,12f),
-                w.pixelW, w.pixelH, w.size, w.minimized)
+        val anchor=home.yaw
+        val entries=windows.filterNot { it.closed }.sortedBy { it.monitorSlot }.map { w ->
+            val to=FloatArray(3) { w.panel.targetPos[it]-eye[it] }
+            val d=hypot(hypot(to[0],to[1]),to[2]).coerceAtLeast(.5f)
+            val placement=WindowPlacement(w.app.component,angle(deg(atan2(-to[0],-to[2]))-anchor),
+                deg(asin((to[1]/d).coerceIn(-1f,1f))).coerceIn(-80f,80f),d.coerceIn(.5f,12f),
+                w.pixelW,w.pixelH,w.size,w.minimized)
+            SavedMonitor(placement,w.monitorSlot,w.panel.targetScale,
+                angle(w.panel.targetYaw-anchor),w.panel.targetPitch.coerceIn(-80f,80f),w.chatWeb)
         }
-        prefs.saveWorkspace(slot, entries)
-        buildHome()
-        toast("Espaço salvo")
+        val selected=focused?.takeIf { !it.minimized && !it.closed }?.monitorSlot ?: 0
+        val snapshot=WorkspaceSnapshot(entries,selected,arcMode,angle(arcYaw-anchor),arcPitch.coerceIn(-30f,30f))
+        if(!snapshot.valid()) { toast("Layout fora dos limites; não foi salvo"); return }
+        prefs.saveWorkspaceSnapshot(slot,snapshot)
+        if(homeVisible) buildHome()
+        toast("Espaço salvo · "+entries.size+" telas")
     }
 
     private fun applyPlacement(w: AppWindow, entry: WindowPlacement, anchor: Float) {
         w.size = entry.size
         w.preview = null
-        w.resizeTo(entry.width * AppWindow.METERS_PER_PX * entry.size + 0.0001f,
-            entry.height * AppWindow.METERS_PER_PX * entry.size + 0.0001f)
+        w.setPixelSize(entry.width,entry.height)
         w.minimized = entry.minimized
         w.movedByUser = true
         place(w, anchor + entry.yaw, entry.pitch, entry.distance)
@@ -548,22 +564,42 @@ class Scene(
         dockDirty = true
     }
 
-    private fun restoreWorkspace(slot: Int) {
-        arcMode = false
-        val entries = prefs.workspace(slot)
-        if (!WorkspacePlan.canRestore(entries, apps.map { it.component }.toSet(), windows.map { it.app.component }.toSet())) {
-            toast("Espaço vazio, app ausente ou limite de 3 janelas"); return
+    private fun restoreWorkspace(slot:Int) {
+        val snapshot=prefs.workspaceSnapshot(slot)
+        val available=apps.map { it.component }.toMutableSet()
+        if(DesktopProfile.supported(android.os.Build.VERSION.SDK_INT)) available.add(DesktopProfile.COMPONENT)
+        if(snapshot==null || !snapshot.canRestore(available,windows.map { it.app.component }.toSet())) {
+            toast("Layout vazio, app ausente ou limite de 3 telas"); return
         }
-        if (shell.service == null) { toast("Conecte o Shizuku primeiro"); return }
-        exitCinema(true)
-        val anchor = home.yaw
-        entries.forEach { entry ->
-            apps.firstOrNull { it.component == entry.component }?.let { open(it, entry, anchor) }
+        if(shell.service==null) { toast("Conecte o Shizuku primeiro"); return }
+        cancelPress(); dismissOptions(); exitCinema(true)
+        arcMode=false
+        val anchor=home.yaw
+        val slots=WorkspaceSlots.assign(snapshot,windows.associate { it.app.component to it.monitorSlot })
+        snapshot.monitors.sortedBy { it.slot }.forEach { m ->
+            val existing=windows.firstOrNull { it.app.component==m.component }
+            if(existing!=null) applyPlacement(existing,m.placement,anchor)
+            else if(m.component==DesktopProfile.COMPONENT) openDesktop(m.placement,anchor)
+            else apps.firstOrNull { it.component==m.component }?.let { open(it,m.placement,anchor,m.chatWeb) }
+            windows.firstOrNull { it.app.component==m.component }?.let { w ->
+                // In tracked rooms keep wall-constrained placement instead of forcing old geometry.
+                if(!room.active) {
+                    w.panel.targetYaw=anchor+m.facingYaw; w.panel.targetPitch=m.facingPitch
+                    w.panel.targetScale=m.scale
+                }
+                w.panel.settle()
+            }
         }
-        focused = windows.lastOrNull { !it.minimized }
-        dockDirty = true
+        windows.forEach { w -> slots[w.app.component]?.let { w.monitorSlot=it }; buildWindow(w) }
+        val savedComponents=snapshot.monitors.map { it.component }.toSet()
+        arcMode=snapshot.arc && !room.active && windows.all { it.app.component in savedComponents }
+        arcYaw=anchor+snapshot.arcYaw; arcPitch=snapshot.arcPitch
+        val target=windows.firstOrNull { it.monitorSlot==snapshot.focusedSlot && !it.minimized }
+            ?:windows.lastOrNull { !it.minimized }
+        if(target!=null) focus(target) else { releaseKeyboard(); focused=null }
+        dockDirty=true
         setHome(windows.all { it.minimized } && !prefs.desktopDock)
-        toast("Layout restaurado · apps reabertos quando necessário")
+        toast("Layout restaurado · apps existentes preservados")
     }
 
     fun updateMemory(snapshot:DeviceMemory) { deviceMemory=snapshot }
@@ -724,8 +760,8 @@ class Scene(
         show(Tab.DESKTOP)
     }
 
-    private fun openDesktop() {
-        windows.firstOrNull { it.desktop }?.let { restoreWindow(it); return }
+    private fun openDesktop(saved:WindowPlacement?=null,anchor:Float=home.yaw) {
+        windows.firstOrNull { it.desktop }?.let { if(saved!=null) applyPlacement(it,saved,anchor) else restoreWindow(it); return }
         if (!DesktopProfile.supported(android.os.Build.VERSION.SDK_INT)) {
             toast("DeX Lab requer Android 16 ou superior"); return
         }
@@ -742,7 +778,8 @@ class Scene(
         val w = AppWindow(entry, true, shell, desktop = true)
         w.monitorSlot=MonitorSlots.next(windows.map { it.monitorSlot })
         windows.add(w); focus(w)
-        buildWindow(w); arrange(); w.panel.settle()
+        if(saved==null) { buildWindow(w); arrange() } else applyPlacement(w,saved,anchor)
+        w.panel.settle()
         setHome(false); host.openWindow(w)
         toast("Tentando iniciar o desktop do sistema")
     }
@@ -774,20 +811,21 @@ class Scene(
         home.add(Element(0f, -0.02f, 1.65f, 1.16f, Shaders.GLASS).apply {
             radius = 0.10f; color = floatArrayOf(0.025f,0.045f,0.075f,0.66f); blocks = false
         })
-        for (slot in 0..1) {
-            val y = 0.36f - slot * 0.28f
-            val entries = prefs.workspace(slot)
-            label(home, if (slot == 0) "Trabalho" else "Pessoal", -0.68f, y, 0.049f, 700, align = -1f)
-            label(home, if (entries.isEmpty()) "Sem layout salvo" else "${entries.size} janelas salvas", -0.68f, y - 0.085f, 0.033f, 500, align = -1f)
-            launcherChip("Salvar", 0.23f, y - 0.035f, 0.30f, false) { saveWorkspace(slot) }
-            launcherChip("Restaurar", 0.60f, y - 0.035f, 0.34f, entries.isNotEmpty()) { restoreWorkspace(slot) }
+        for (slot in 0..2) {
+            val y = 0.40f - slot * 0.24f
+            val snapshot = prefs.workspaceSnapshot(slot)
+            label(home, listOf("Trabalho","Pessoal","Produção")[slot], -0.68f, y, 0.046f, 700, align = -1f)
+            val subtitle=if(snapshot==null) "Sem layout salvo" else "${snapshot.monitors.size} telas"+if(snapshot.arc) " · arco" else " · livre"
+            label(home,subtitle,-0.68f,y-.075f,.032f,500,align=-1f)
+            launcherChip("Salvar",.23f,y-.035f,.30f,false) { confirmSaveWorkspace(slot) }
+            launcherChip("Restaurar",.60f,y-.035f,.34f,snapshot!=null) { restoreWorkspace(slot) }
         }
-        label(home, if (prefs.s24Profile) "Desempenho · S24 FE" else "Desempenho", -0.68f, -0.23f, 0.041f, 600, align = -1f)
+        label(home, if (prefs.s24Profile) "Desempenho · S24 FE" else "Desempenho", -0.68f, -0.32f, 0.039f, 600, align = -1f)
         val mode = prefs.renderMode
         for ((i, name) in listOf("Auto", "Nitidez", "Economia").withIndex()) {
-            launcherChip(name, -0.48f + 0.48f*i, -0.35f, 0.40f, i == mode) { prefs.renderMode = i; buildHome() }
+            launcherChip(name, -0.48f + 0.48f*i, -0.43f, 0.40f, i == mode) { prefs.renderMode = i; buildHome() }
         }
-        performanceLabel = label(home, performanceText, 0f, -0.49f, 0.033f, 600, 35f)
+        performanceLabel = label(home, performanceText, 0f, -0.54f, 0.029f, 600, 35f)
     }
 
     private var readingCalibration=false
@@ -1046,7 +1084,7 @@ class Scene(
     private fun open(app: AppEntry, saved: WindowPlacement? = null, anchor: Float = home.yaw, chatWeb: Boolean = false) {
         windows.firstOrNull { it.app.component == app.component }?.let {
             if (saved != null) applyPlacement(it, saved, anchor) else restoreWindow(it)
-            if (chatWeb && it.launchReady) host.launchChatIn(it,app)
+            if (saved == null && chatWeb && it.launchReady) host.launchChatIn(it,app)
             return
         }
         if (shell.service == null) {
@@ -1526,6 +1564,7 @@ class Scene(
         }
         rows.add((if(arcMode) "Separar monitores" else "Unir em arco") to { toggleArcFromHead() })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
+        rows.add("Espaços salvos" to { dismissOptions(); setHome(true); show(Tab.WORKSPACE) })
         rows.add("Desempenho e RAM" to { buildPerformanceOptions() })
         rows.add("Voltar" to { buildOptions() })
         optionRows("MONITORES · Ctrl+Alt+1–3",rows)
