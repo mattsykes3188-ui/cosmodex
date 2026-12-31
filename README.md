@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Presets espaciais RC25
+
+Ctrl+Alt+P, menu contextual ou gerenciador > Presets de trabalho: Programação cria uma estação plana a 2,6 m; Produção ChatGPT cria um arco de 30° a 2,5 m; Leitura isola o monitor ativo na posição atual; Entretenimento usa o cinema existente. Os presets trabalham somente com janelas abertas não minimizadas, mantêm a resolução de cada display e não escrevem preferências ou workspaces. Desfazer último preset restaura uma captura temporária da geometria, grupo e foco anteriores, desde que as mesmas janelas e estados minimizados continuem presentes. Se o cinema estava ativo antes do preset, o retorno é para a organização subjacente, não para o cinema. Não reabre apps nem muda notificações. Presets disponíveis nos ambientes virtuais sem mapeamento.
+
 ## Ergonomia espacial RC24
 
 Gerenciador de monitores > Ergonomia do grupo (ou busca de comandos). Quatro opções de curvatura: plano 0°, leve 15°, curvo 30° e imersivo 45° entre telas adjacentes. A curva reorganiza os painéis ao redor do centro do conjunto e preserva suas escalas e resoluções. Altura move o grupo verticalmente em passos de 15 cm, com centro limitado aproximadamente a ±30°; inclinação gira cada painel em passos de 5° (até ±45°), sem alterar sua posição. Distância RC23 permanece. Workspaces preservam curvatura e inclinação com leitura compatível dos layouts antigos. Curvatura pode ser recusada se o grupo estiver perto demais. Reflow de monitores pode reajustar a geometria; calibração física e conforto precisam de teste no headset.

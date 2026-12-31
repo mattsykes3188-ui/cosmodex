@@ -90,6 +90,10 @@ class Scene(
     private var arcMode = false
     private var arcYaw = 0f
     private var arcPitch = 0f
+    private data class PresetMember(val window:AppWindow,val pose:GroupMotion.Pose,val minimized:Boolean,val moved:Boolean,val distance:Float)
+    private data class PresetUndo(val members:List<PresetMember>,val selected:AppWindow?,val focusedMode:Boolean,
+        val arc:Boolean,val yaw:Float,val pitch:Float,val bend:Int,val tilt:Float,val radius:Float,val scale:Float)
+    private var presetUndo:PresetUndo?=null
     private var arcBend=-1
     private var arcTilt=0f
     private var arcLayoutDistance=2.2f
@@ -766,6 +770,7 @@ class Scene(
         optionRows("MINERVA · Opções",listOf(
             "Buscar comandos" to { buildCommandPalette() },
             "Central de controle" to { buildControlCenter() },
+            "Presets de trabalho" to { buildPresetOptions() },
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
             "Localizar e trazer telas" to { buildNavigationOptions() },
@@ -1482,6 +1487,76 @@ class Scene(
         else { cancelPress(); push(w,if(near) 1f/1.4f else 1.4f) }
     }
 
+    private fun showPresetOptions() {
+        if(scanning) return
+        cancelPress()
+        openOptions()
+        buildPresetOptions()
+    }
+
+    private fun buildPresetOptions() {
+        val rows=SpatialPresets.Kind.entries.map { kind -> kind.title to { applyPreset(kind) } }.toMutableList()
+        if(presetUndo!=null) rows.add("Desfazer último preset" to { undoPreset() })
+        rows.add("Voltar" to { buildMonitorManager() })
+        optionRows("PRESETS · Ctrl+Alt+P",rows)
+    }
+
+    private fun applyPreset(kind:SpatialPresets.Kind) {
+        if(scanning || room.active) { toast("Presets disponíveis nos ambientes virtuais"); return }
+        val visible=windows.filterNot { it.closed || it.minimized }
+        if(visible.isEmpty()) { toast("Abra ou restaure uma janela primeiro"); return }
+        cancelPress(); dismissOptions(); exitCinema(true)
+        presetUndo=PresetUndo(windows.filterNot { it.closed }.map { w ->
+            PresetMember(w,poseOf(w),w.minimized,w.movedByUser,w.distance)
+        },focused,focusMode,arcMode,arcYaw,arcPitch,arcBend,arcTilt,arcLayoutDistance,arcLayoutScale)
+        val selectedSlot=SpatialPresets.preferredSlot(visible.map { it.monitorSlot },focused?.monitorSlot)
+        val selected=visible.first { it.monitorSlot==selectedSlot }
+        leaveFocusMode()
+        focus(selected)
+        setHome(false)
+        when {
+            kind.cinema -> toggleCinema(selected)
+            kind.isolated -> {
+                // Retain the layout and isolate the current monitor; recall is a separate explicit action.
+                toggleFocusMode()
+            }
+            else -> {
+                arcMode=true; arcYaw=headYawNow(); arcPitch=headPitchNow().coerceIn(-15f,15f)
+                arcBend=kind.bend; arcTilt=arcPitch
+                arcLayoutDistance=kind.distance; arcLayoutScale=kind.scale
+                layoutArc()
+            }
+        }
+        dockDirty=true
+        toast("Preset · "+kind.title)
+    }
+
+    private fun undoPreset() {
+        val before=presetUndo
+        if(before==null) { toast("Nenhum preset para desfazer"); return }
+        if(scanning || room.active) { toast("Volte ao ambiente virtual"); return }
+        val live=windows.filterNot { it.closed }
+        if(live.size!=before.members.size || before.members.any { it.window !in live || it.minimized!=it.window.minimized }) {
+            presetUndo=null
+            toast("As janelas mudaram; restauração cancelada")
+            return
+        }
+        cancelPress(); dismissOptions(); exitCinema(true); leaveFocusMode()
+        before.members.forEach { member ->
+            applyGroupPose(member.window,member.pose,settle=false)
+            member.window.movedByUser=member.moved; member.window.distance=member.distance
+        }
+        arcMode=before.arc; arcYaw=before.yaw; arcPitch=before.pitch
+        arcBend=before.bend; arcTilt=before.tilt; arcLayoutDistance=before.radius; arcLayoutScale=before.scale
+        val target=before.selected?.takeIf { it in live && !it.minimized }
+            ?:live.firstOrNull { !it.minimized }
+        if(target!=null) focus(target) else { releaseKeyboard(); focused=null }
+        focusMode=before.focusedMode && target!=null
+        presetUndo=null; dockDirty=true
+        setHome(false)
+        toast("Organização anterior restaurada")
+    }
+
     private fun ergonomicMembers():List<AppWindow> {
         if(scanning || !arcMode || cinema!=null || room.active) {
             toast("Agrupe as telas no ambiente virtual"); return emptyList()
@@ -1667,6 +1742,7 @@ class Scene(
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
         if (optionTarget === win) optionTarget = null
         windows.remove(win)
+        presetUndo=null
         if(windows.none { !it.minimized && !it.closed }) leaveFocusMode()
         if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
         if (cinema === win) exitCinema(false)
@@ -1768,6 +1844,7 @@ class Scene(
                 KeyEvent.KEYCODE_C -> { toggleControlCenter(); true }
                 KeyEvent.KEYCODE_K -> { toggleCommandPalette(); true }
                 KeyEvent.KEYCODE_L -> { recallFocused(); true }
+                KeyEvent.KEYCODE_P -> { showPresetOptions(); true }
                 KeyEvent.KEYCODE_PAGE_UP -> { depthShortcut(true); true }
                 KeyEvent.KEYCODE_PAGE_DOWN -> { depthShortcut(false); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
@@ -1865,6 +1942,11 @@ class Scene(
             addCommand("locate","Localizar monitores","perdido direção fora da visão navegação") { openOptions(); buildNavigationOptions() }
             addCommand("recall","Trazer monitor ativo","recuperar grupo frente visão") { recallFocused() }
             addCommand("ergonomics","Ergonomia do grupo","curvatura altura inclinação monitor panorâmico") { openOptions(); buildErgonomicsOptions() }
+            addCommand("presets","Presets de trabalho","layout programação produção chatgpt leitura entretenimento") { showPresetOptions() }
+            for(preset in SpatialPresets.Kind.entries) {
+                addCommand("preset:"+preset.name,"Preset · "+preset.title,"layout estação", "Preset") { applyPreset(preset) }
+            }
+            addCommand("presetUndo","Desfazer último preset","restaurar organização anterior") { undoPreset() }
             addCommand("near","Aproximar monitores","distância profundidade perto grupo") { depthShortcut(true) }
             addCommand("far","Afastar monitores","distância profundidade longe grupo") { depthShortcut(false) }
             addCommand("gather","Reunir janelas","organizar centralizar telas") { gather() }
@@ -2151,6 +2233,7 @@ class Scene(
                 rows.add(("$slot  "+w.app.label.take(17)+state) to { selectMonitor(slot) })
             } else rows.add(("$slot  · livre") to { dismissOptions(); setHome(true) })
         }
+        rows.add("Presets de trabalho" to { buildPresetOptions() })
         rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
         if(arcMode) {
             rows.add("Ergonomia do grupo" to { buildErgonomicsOptions() })
