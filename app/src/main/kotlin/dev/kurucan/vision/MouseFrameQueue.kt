@@ -9,7 +9,7 @@ data class MousePacket(
     val scrollH:Float=0f, val scrollV:Float=0f, val cancel:Boolean=false,
     val key:KeyboardPacket?=null,
 ) {
-    val idleHover get() = move && !relative && buttons==0 && scrollH==0f && scrollV==0f && !cancel
+    val idleHover get() = key==null && move && !relative && buttons==0 && scrollH==0f && scrollV==0f && !cancel
     fun compatible(other:MousePacket) = idleHover && other.idleHover &&
         width==other.width && height==other.height && stereo==other.stereo
     companion object {
@@ -22,10 +22,12 @@ class MouseFrameQueue(private val capacity:Int=256) {
     private val queue=ArrayDeque<MousePacket>()
     private var suppressUntilUp=false
     private var hoverRun=0
+    private var lastMouseButtons=0
     init { require(capacity>=3) }
 
     @Synchronized fun offer(p:MousePacket) {
         if(p.cancel) { reset(); return }
+        if(p.key==null) lastMouseButtons=p.buttons
         if(suppressUntilUp && p.key==null) {
             if(p.buttons==0) suppressUntilUp=false
             return
@@ -38,7 +40,7 @@ class MouseFrameQueue(private val capacity:Int=256) {
         } else hoverRun=if(p.idleHover) 1 else 0
         if(queue.size>=capacity) {
             queue.clear(); queue.addLast(MousePacket.cancellation())
-            hoverRun=0; suppressUntilUp=suppressUntilUp || p.buttons!=0
+            hoverRun=0; suppressUntilUp=suppressUntilUp || lastMouseButtons!=0
             return
         }
         queue.addLast(p)
@@ -51,6 +53,6 @@ class MouseFrameQueue(private val capacity:Int=256) {
     }
     @Synchronized fun reset() {
         queue.clear(); queue.addLast(MousePacket.cancellation())
-        hoverRun=0; suppressUntilUp=false
+        hoverRun=0; suppressUntilUp=lastMouseButtons!=0
     }
 }

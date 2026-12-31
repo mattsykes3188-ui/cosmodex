@@ -32,6 +32,24 @@ class MouseFrameQueueTest {
         q.offer(p(11f)); q.offer(p(11f,1,false)); q.offer(p(11f,0,false))
         assertEquals(3,q.drain().size)
     }
+    @Test fun keyboardOverflowCannotRecreateHeldMousePress() {
+        val q=MouseFrameQueue(3)
+        q.offer(p(0f,1,false)); q.drain()
+        repeat(4) { q.offer(MousePacket.keyboard(KeyboardPacket(2,0,30,0,0))) }
+        assertTrue(q.drain().single().cancel)
+        q.offer(p(10f,1));q.offer(p(11f,0,false))
+        assertTrue(q.drain().isEmpty())
+        q.offer(p(12f,1,false));q.offer(p(12f,0,false))
+        assertEquals(2,q.drain().size)
+    }
+    @Test fun resetWhileHeldSuppressesUntilPhysicalRelease() {
+        val q=MouseFrameQueue()
+        q.offer(p(0f,1,false));q.drain();q.reset()
+        q.offer(p(2f,1));q.offer(p(3f,0,false))
+        assertTrue(q.drain().single().cancel)
+        q.offer(p(4f,1,false));q.offer(p(4f,0,false))
+        assertEquals(2,q.drain().size)
+    }
     @Test fun focusLossDiscardsPendingClick() {
         val q=MouseFrameQueue()
         q.offer(p(0f,1,false)); q.offer(p(0f,0,false))

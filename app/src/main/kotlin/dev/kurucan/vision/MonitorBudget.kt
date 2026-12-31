@@ -3,7 +3,7 @@ package dev.kurucan.vision
 /** Compositor acquisition cadence only; never suspends or resizes app displays. */
 object MonitorBudget {
     fun intervalMs(enabled:Boolean, visible:Boolean, priority:Boolean, heat:Int, lowMemory:Boolean):Long {
-        if(!enabled || priority) return 0L
+        if(priority || (!enabled && heat<2 && !lowMemory)) return 0L
         if(!visible) return if(heat>=2 || lowMemory) 100L else 67L
         return when {
             heat>=2 || lowMemory -> 67L

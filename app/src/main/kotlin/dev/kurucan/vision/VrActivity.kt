@@ -353,7 +353,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onPause() {
         mouseFrames.reset()
         if (view.hasPointerCapture()) view.releasePointerCapture()
-        post { it.mouseOff(); it.cancelPress(); it.releaseKeyboard() }
+        post { it.mouseOff(); it.cancelPress(); it.resetKeyboardInput() }
         if (wakeArmed) endWake()
         else stopVoice()
         super.onPause()
@@ -398,7 +398,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) { hideBars(); if (::view.isInitialized) reportMousePresence() }
-        else if (::view.isInitialized) { mouseFrames.reset(); if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.cancelMouseButtons(); it.cancelPress(); it.releaseKeyboard() } }
+        else if (::view.isInitialized) { mouseFrames.reset(); if (view.hasPointerCapture()) view.releasePointerCapture(); post { it.cancelMouseButtons(); it.cancelPress(); it.resetKeyboardInput() } }
     }
 
     private fun hideBars() = window.insetsController?.run {
@@ -893,7 +893,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         s.pointWithHand(headM, dt, stereo, touching)
         s.update(dt)
         for (packet in mouseFrames.drain()) {
-            if (packet.cancel) { s.cancelQueuedMouse(); s.releaseKeyboard() }
+            if (packet.cancel) { s.cancelQueuedMouse(); s.resetKeyboardInput() }
             else if (packet.key != null) { val k=packet.key; s.onKey(k.action,k.code,k.meta,k.device,k.repeat,k.unicode) }
             else if (s.mouseInput(packet.x,packet.y,packet.relative,packet.move,packet.buttons,
                     packet.width,packet.height,packet.stereo,packet.scrollH,packet.scrollV))

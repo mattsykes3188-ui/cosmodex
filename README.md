@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Estabilidade espacial RC27
+
+Fila de mouse/teclado mantém o último estado físico dos botões mesmo quando a sobrecarga vem do teclado; após cancelamento, ignora movimentos com botão pressionado até soltura. Menus modais não permitem hit-test ou hover DeX por trás; dock não reconstrói botões durante clique. Cancelamento limpa gesto e hover, e atalhos consumidos mantêm a identidade até key-up, com reset em perda de foco. Cache de textos só descarta texturas não referenciadas por painéis vivos, inclusive ocultos. O limite de 400 é suave: texturas ainda usadas não são apagadas. Economia de aquisição em pressão térmica alta ou memória baixa continua ativa para monitores sem prioridade mesmo se economia normal estiver desligada. Não suspende apps ou altera resolução dos displays. Ganhos reais e estabilidade física ainda precisam de teste.
+
 ## Multitarefa espacial RC26
 
 Ctrl+Alt+T ou Tarefas recentes no menu contextual/gerenciador lista os monitores abertos por uso recente; Ctrl+Alt+R alterna para o último monitor não minimizado. O histórico usa a identidade da janela, não o número reutilizável do monitor. Selecionar uma janela minimizada explicitamente restaura-a (o arco pode recalcular); alternar entre telas já visíveis preserva poses, escala e grupo. O foco do teclado é liberado no monitor anterior antes da troca. Histórico temporário somente das janelas abertas, sem títulos de documentos, conteúdo de conversas ou tarefas Android externas. Nenhum app é fechado automaticamente.

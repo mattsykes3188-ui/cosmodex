@@ -17,13 +17,18 @@ enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS
 /** Renders text and icons into textures; the same text is never rendered twice. */
 class TextPainter(context: Context) {
     private val font = context.resources.getFont(R.font.inter)
-    private val cache = object : LinkedHashMap<String, Tex>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, Tex>): Boolean {
-            if (size <= 400) return false
-            Gl.delete(eldest.value.id)
-            return true
+    private val cache = LinkedHashMap<String, Tex>(64, 0.75f, true)
+    /** Called on GL thread with every live panel, including hidden panels. */
+    fun trim(pinned:Set<Int>,budget:Int=400) {
+        if(cache.size<=budget) return
+        val remove=TextureRetention.evictable(cache.values.map { it.id },pinned,budget).toSet()
+        val iterator=cache.entries.iterator()
+        while(iterator.hasNext()) {
+            val item=iterator.next()
+            if(item.value.id in remove) { Gl.delete(item.value.id); iterator.remove() }
         }
     }
+    val needsTrim get()=cache.size>400
     private val glyphs = HashMap<Glyph, Tex>()
 
     fun text(value: String, weight: Int = 500, maxEm: Float = 40f): Tex = cache.getOrPut("$weight|$maxEm|$value") { transientText(value,weight,maxEm) }

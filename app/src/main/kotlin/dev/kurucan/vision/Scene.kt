@@ -151,6 +151,7 @@ class Scene(
     private var lastStatusAt = 0L
 
     private val windows = ArrayList<AppWindow>()
+    private var lastTextTrimAt=-1L
     private var focused: AppWindow? = null
     private val recentMonitors=RecentMonitors<AppWindow>()
     private var homeVisible = true
@@ -1816,8 +1817,10 @@ class Scene(
         keyOwners.release(target) { w,code ->
             if(!w.closed && w.displayId>=0) shell.call { it.key(w.displayId,KeyEvent.ACTION_UP,code,0) }
         }
-        if(target==null) consumedShortcuts.clear()
+        // Keep consumed key identities through shell menu/focus changes until physical key-up.
     }
+
+    fun resetKeyboardInput() { releaseKeyboard(); consumedShortcuts.clear() }
 
     /** Keep app typing isolated from the shell shortcuts and route up to the original display. */
     fun onKey(action:Int,code:Int,meta:Int,device:Int=0,repeat:Int=0,unicode:Int=0):Boolean {
@@ -1838,6 +1841,7 @@ class Scene(
             return true
         }
         if(command && repeat==0 && !scanning) {
+            if(isDown) cancelPress()
             val handled = when(code) {
                 KeyEvent.KEYCODE_1,KeyEvent.KEYCODE_2,KeyEvent.KEYCODE_3 -> {
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
@@ -2484,14 +2488,16 @@ class Scene(
     }
 
     fun cancelQueuedMouse() {
+        cancelPress()
         cancelMouseButtons()
+        hoverWindow?.mouseHoverExit(); hoverWindow=null
         mouse.resetMotionOrigin()
     }
 
     private fun updateMouseHover() {
         if (!mouse.active || isDown || contextWindow != null) return
         val target = hit
-        val win = target?.element?.window
+        val win = if(options.visible) null else target?.element?.window
         val next = win?.takeIf { it.desktop && it.acceptsInput }
         if (hoverWindow !== next) {
             hoverWindow?.mouseHoverExit()
@@ -2523,7 +2529,7 @@ class Scene(
             return false
         }
         val target = hit
-        val desktop = target?.element?.window?.takeIf { it.desktop && it.acceptsInput }
+        val desktop = target?.element?.window?.takeIf { !options.visible && it.desktop && it.acceptsInput }
         if (edges.home) {
             cancelPress()
             contextWindow?.touchCancel(); contextWindow=null
@@ -2851,7 +2857,7 @@ class Scene(
 
     private fun pick(): Hit? {
         if (!pointerActive) return null
-        for (panel in panels()) {
+        for (panel in if(options.visible) listOf(options) else panels()) {
             if (!panel.visible || panel.alpha < 0.4f || !panel.intersect(eye, ray, tmp)) continue
             val (x, y, t) = tmp
             var blocked = false
@@ -2865,6 +2871,7 @@ class Scene(
             }
             if (blocked) return Hit(panel, null, x, y, t)
         }
+        if(options.visible) return null
         // Allow page swipes from empty space too.
         if (homeVisible && !scanning && home.intersect(eye, ray, tmp) && abs(tmp[0]) < 0.95f && abs(tmp[1]) < 0.75f) return Hit(home, null, tmp[0], tmp[1], tmp[2])
         return null
@@ -2981,7 +2988,7 @@ class Scene(
         status.visible = home.visible || voiceStatus.isNotEmpty()
         dock.visible = (prefs.desktopDock || focusMode) && !homeVisible && !scanning && cinema == null && windows.isNotEmpty()
         dock.targetYaw = home.targetYaw
-        if (dock.visible && dockDirty) { buildDock(); dockDirty = false }
+        if (dock.visible && dockDirty && !(isDown && pressed?.panel===dock)) { buildDock(); dockDirty = false }
         val grabbing = isDown && pressed?.element?.grab == true
         wallAlpha += ((if (scanning) 1f else if (grabbing) 0.8f else 0f) - wallAlpha) * ease
         pageAnim += (page - pageAnim) * ease
@@ -3008,6 +3015,13 @@ class Scene(
             w.panel.elements.firstOrNull { it.window != null }?.let {
                 it.alpha += ((if (w.hasFrame && w.hadContent) 1f else 0f) - it.alpha) * ease
             }
+        }
+        if(text.needsTrim && (lastTextTrimAt<0L || now-lastTextTrimAt>=1000L)) {
+            lastTextTrimAt=now
+            val pinned=mutableSetOf<Int>()
+            val all=listOf(home,tabs,status,dock,options,navigationHud,heatHud,toast,scan,wrist,recoveryPanel)+windows.map { it.panel }
+            all.forEach { p -> p.elements.forEach { e -> if(e.tex!=0) pinned.add(e.tex); if(e.front!=0) pinned.add(e.front) } }
+            text.trim(pinned)
         }
         updateRecoveryPanel(now, ease)
         updateHeatHud(ease)
