@@ -26,6 +26,7 @@ class Prefs(context: Context) {
         get() = WorldCatalog.normalize(worldId)
         set(value) { worldId = WorldCatalog.normalize(value) }
     var renderMode by int("renderMode", 0, 0..2)
+    var showDiagnostics by bool("showDiagnostics", false)
     fun workspace(slot: Int): List<WindowPlacement> = WorkspaceCodec.decode(store.getString("workspace_" + slot.coerceIn(0, 1), null))
     fun saveWorkspace(slot: Int, entries: List<WindowPlacement>) {
         store.edit().putString("workspace_" + slot.coerceIn(0, 1), WorkspaceCodec.encode(entries)).apply()

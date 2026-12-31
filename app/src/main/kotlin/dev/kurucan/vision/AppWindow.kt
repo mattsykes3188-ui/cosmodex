@@ -19,7 +19,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     @Volatile var displayId = -1
     @Volatile var closed = false
     val launchedAt = SystemClock.uptimeMillis()
-    var hadContent = false
+    @Volatile var hadContent = false
     var hasFrame = false
         private set
     var size = 1f

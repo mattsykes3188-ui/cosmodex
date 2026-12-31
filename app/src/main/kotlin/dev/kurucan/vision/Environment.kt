@@ -85,6 +85,12 @@ class Environment(private val drawQuad: () -> Unit) {
 
     /** Spreads heavy generation across frames: doesn't stall or overheat the GPU. */
     fun update(dt: Float) {
+        // Never leave the old panorama fully black while waiting for a camera frame.
+        if (wanted == CAMERA && cameraTex == 0 && roomPano == null && shown != CAMERA) {
+            if (shown < 0 && generate(WorldCatalog.BEACH)) shown = WorldCatalog.BEACH
+            fade = (fade + dt * 1.2f).coerceAtMost(1f)
+            return
+        }
         if (shown != wanted) {
             fade = (fade - dt * 3f).coerceAtLeast(0f)
             if (fade > 0f) return

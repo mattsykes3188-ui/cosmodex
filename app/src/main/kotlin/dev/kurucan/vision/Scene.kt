@@ -46,7 +46,7 @@ class Scene(
         fun silenceAssistant()
     }
 
-    private enum class Tab { APPS, WORKSPACE, ENVIRONMENTS, SETTINGS, ASSISTANT }
+    private enum class Tab { APPS, WORKSPACE, ENVIRONMENTS, SETTINGS, ASSISTANT, CALIBRATION }
 
     private val quad = Program(Shaders.QUAD_V, Shaders.quadF(false))
     private val quadExternal = Program(Shaders.QUAD_V, Shaders.quadF(true))
@@ -93,6 +93,8 @@ class Scene(
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
     private var performanceText = "Aguardando medição"
+    private var performanceLabel: Element? = null
+    private var lastStatusAt = 0L
 
     private val windows = ArrayList<AppWindow>()
     private var focused: AppWindow? = null
@@ -191,17 +193,18 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.22f, 1.24f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
+        tabs.add(Element(0f, 0f, 0.22f, 1.36f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
         val items = listOf(
             Triple(Glyph.APPS, "Apps") { show(Tab.APPS) },
             Triple(Glyph.ARRANGE, "Espaços") { show(Tab.WORKSPACE) },
             Triple(Glyph.ENVIRONMENT, "Mundos") { show(Tab.ENVIRONMENTS) },
             Triple(Glyph.SETTINGS, "Ajustes") { show(Tab.SETTINGS) },
             Triple(Glyph.ASSISTANT, "IA") { show(Tab.ASSISTANT) },
+            Triple(Glyph.RECENTER, "Lentes") { show(Tab.CALIBRATION) },
             Triple(Glyph.EXIT, "Sair") { host.exit() }
         )
         items.forEachIndexed { i, item ->
-            val y = 0.49f - i * 0.196f
+            val y = 0.56f - i * 0.186f
             val selected = i == tab.ordinal
             button(tabs, item.first, 0f, y, 0.14f, selected = selected) { item.third() }
             label(tabs, item.second, 0f, y - 0.078f, 0.027f, 600).z = 0.01f
@@ -330,12 +333,14 @@ class Scene(
     }
 
     private fun buildHome(): Unit = home.rebuild {
+        performanceLabel = null
         val title = when (tab) {
             Tab.APPS -> "Aplicativos"
             Tab.WORKSPACE -> "Espaços de trabalho"
             Tab.ENVIRONMENTS -> "Ambientes"
             Tab.SETTINGS -> "Ajustes"
             Tab.ASSISTANT -> "Link Assistant"
+            Tab.CALIBRATION -> "Calibração óptica"
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
         if (tab != Tab.SETTINGS && tab != Tab.APPS) {
@@ -347,6 +352,7 @@ class Scene(
             Tab.ENVIRONMENTS -> buildEnvironments()
             Tab.SETTINGS -> buildSettings()
             Tab.ASSISTANT -> buildAssistant()
+            Tab.CALIBRATION -> buildCalibration()
         }
     }
 
@@ -520,6 +526,12 @@ class Scene(
 
     fun renderStats(fps: Int, worstMs: Int, scale: Float) {
         performanceText = "${fps} FPS · pico ${worstMs} ms · ${(scale * 100).toInt()}%"
+        performanceLabel?.let { element ->
+            val t = text.text(performanceText, 600, 35f)
+            element.tex = t.id
+            element.h = 0.033f * t.height / TextPainter.PX
+            element.w = element.h * t.width / t.height
+        }
     }
 
     private fun buildWorkspace() {
@@ -539,7 +551,52 @@ class Scene(
         for ((i, name) in listOf("Auto", "Nitidez", "Economia").withIndex()) {
             launcherChip(name, -0.48f + 0.48f*i, -0.35f, 0.40f, i == mode) { prefs.renderMode = i; buildHome() }
         }
-        label(home, performanceText, 0f, -0.49f, 0.033f, 600, 35f)
+        performanceLabel = label(home, performanceText, 0f, -0.49f, 0.033f, 600, 35f)
+    }
+
+    private fun buildCalibration() {
+        home.add(Element(0f, -0.02f, 1.55f, 1.12f, Shaders.SOLID).apply {
+            radius = 0.055f; color = floatArrayOf(0.025f,0.04f,0.06f,0.96f)
+        })
+        // A stationary geometric reference; does not estimate the user's physical IPD.
+        for (i in -5..5) {
+            home.add(Element(i * 0.115f, 0.18f, 0.0025f, 0.43f, Shaders.SOLID).apply {
+                color = floatArrayOf(0.65f,0.85f,0.95f, if (i == 0) 0.95f else 0.32f); z = 0.008f
+            })
+        }
+        for (i in -2..2) {
+            home.add(Element(0f, 0.18f+i*0.105f, 1.16f, 0.0025f, Shaders.SOLID).apply {
+                color = floatArrayOf(0.65f,0.85f,0.95f, if (i == 0) 0.95f else 0.32f); z = 0.008f
+            })
+        }
+        home.add(Element(0f, 0.18f, 0.025f, 0.025f, Shaders.SOLID).apply {
+            radius = 0.0125f; color = floatArrayOf(1f,1f,1f,1f); z = 0.012f
+        })
+        fun adjust(name: String, value: String, y: Float, change: (Int) -> Unit) {
+            label(home, name, -0.64f, y, 0.036f, 600, align = -1f)
+            button(home, Glyph.MINUS, 0.14f, y, 0.09f, glass = true) { change(-1); host.settingsChanged(); buildHome() }
+            label(home, value, 0.34f, y, 0.035f, 650)
+            button(home, Glyph.PLUS, 0.56f, y, 0.09f, glass = true) { change(1); host.settingsChanged(); buildHome() }
+        }
+        adjust("IPD", "${prefs.ipdMm} mm", -0.12f) { prefs.ipdMm += it }
+        adjust("Distância da lente", "${prefs.lensMm} mm", -0.23f) { prefs.lensMm += it }
+        adjust("Distorção", "${prefs.distortion}%", -0.34f) { prefs.distortion += it*5 }
+        launcherChip("Padrão", -0.34f, -0.49f, 0.36f, false) {
+            prefs.ipdMm = 63; prefs.lensMm = 42; prefs.distortion = 100
+            host.settingsChanged(); buildHome()
+        }
+        launcherChip("Centralizar", 0.34f, -0.49f, 0.44f, false) { host.recenter() }
+    }
+
+    fun cameraUnavailable(message: String) {
+        if (scanning) cancelScan(message)
+        if (prefs.environment == Environment.CAMERA) {
+            prefs.environment = WorldCatalog.BEACH
+            immersion = 0; environment.immersion = 0f
+            environment.select(WorldCatalog.BEACH)
+            if (homeVisible) buildHome()
+        }
+        toast(message)
     }
 
     private fun buildEnvironments() {
@@ -659,14 +716,15 @@ class Scene(
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
         val hand = if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
-        val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand +
+        val diagnostics = if (prefs.showDiagnostics) "   ·   " + performanceText.substringBefore(" ·") else ""
+        val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand + diagnostics +
             "|v" + voiceStatus +
-            if (windows.isNotEmpty()) "|w" else ""
+            "|w" + windows.size
         if (value == statusText) return
         statusText = value
         status.rebuild {
             val hasWindows = windows.isNotEmpty()
-            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
+            status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.showDiagnostics) 1.47f else if (prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
             label(status, value.substringBefore("|v"), 0f, if (hasWindows) 0.06f else 0f, 0.042f, 600).z = 0.005f
             if (voiceStatus.isNotEmpty()) {
                 val y = if (hasWindows) -0.175f else -0.115f
@@ -879,7 +937,7 @@ class Scene(
 
     /** Lines up all windows on an arc in front of the gaze direction. */
     private fun gather() {
-        exitCinema(false)
+        exitCinema(true)
         if (windows.isEmpty()) return
         val yaw = deg(atan2(headNow[8], headNow[10]))
         for (p in listOf(home, status)) { p.yaw = yaw; p.targetYaw = yaw }
@@ -1421,7 +1479,7 @@ class Scene(
         val ease = 1f - exp(-dt * 9f)
         environment.brightness = prefs.ambientLevel / 100f
         environment.update(dt)
-        refreshStatus()
+        if (now - lastStatusAt >= 500L) { lastStatusAt = now; refreshStatus() }
         if (toast.visible && now > toastUntil) toast.visible = false
         if (scanning) updateScan()
         scan.visible = scanning

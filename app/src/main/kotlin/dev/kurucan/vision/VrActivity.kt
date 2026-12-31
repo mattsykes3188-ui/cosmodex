@@ -420,10 +420,12 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val allowed = level < ThermalGuard.Level.HOT && cameraAllowed()
         if (roomOpened) {
             if (!allowed) {
+                if (prefs.environment == Environment.CAMERA) post { it.cameraUnavailable("Câmera indisponível. Retorno à praia.") }
                 // Pause ARCore on the GL thread while rendering continues.
                 if (room.active) view.queueEvent {
                     room.pause()
-                    scene?.cancelScan("Phone is warm, camera paused")
+                    scene?.environment?.dropRoom()
+                    scene?.cameraUnavailable("Câmera pausada. Retorno à praia.")
                 }
                 camera.handsStopped()
                 return
@@ -442,7 +444,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val passthrough = prefs.environment == Environment.CAMERA
         if (!allowed && (passthrough || prefs.hands) && level < ThermalGuard.Level.HOT)
             post { it.toast("No camera permission. You can grant it on the start screen") }
-        if (!allowed && passthrough) post { it.environment.select(0) }
+        if (!allowed && passthrough) post { it.cameraUnavailable("Câmera indisponível. Retorno à praia.") }
         else post { it.environment.select(prefs.environment) }
         camera.configure(allowed && passthrough, allowed && prefs.hands)
     }
@@ -464,7 +466,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             if (window.closed) return@execute
             val error = try {
                 val service = shell.service ?: error("Shizuku is not connected")
-                window.displayId = service.createDisplay("Vision: ${window.app.label}", w, h, AppWindow.DPI, window.surface)
+                window.displayId = service.createDisplay("Minerva: ${window.app.label}", w, h, AppWindow.DPI, window.surface)
                 service.launch(window.displayId, window.app.component)
             } catch (e: Exception) {
                 Log.e("Vision", "window", e)
