@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Comfort UI RC32
+
+Menu rápido com mais espaço, texto maior e ícones nas ações principais. Paleta de superfícies neutras, destaque azul reservado à seleção; dock limitado a quatro apps (prioriza abertas, demais favoritos em Apps) e separação discreta entre apps e sistema. Controles inferiores e alça de redimensionamento aparecem somente no monitor ativo ou durante gesto capturado; a barra superior, minimizar e fechar continuam disponíveis em todas as telas. Hit testing exclui controles secundários ocultos. Nenhuma alteração de posição, resolução, grupo ou configurações salvas. A prévia é uma simulação de desktop, não uma reprodução óptica. Validar legibilidade, alvos e conforto no S24 FE.
+
 ## Spatial Clipboard RC31
 
 Ctrl+Alt+B, busca ou ChatGPT > Produção e transferência abre uma biblioteca temporária de até cinco textos (16.384 unidades UTF-16 por texto). Copie no aplicativo de origem, importe explicitamente da área de transferência Android, escolha o texto e prepare para colar no monitor de destino. A Minerva solicita escrita via ClipboardManager em primeiro plano, marca conteúdo sensível para a prévia do Android e não injeta Ctrl+V nem envia prompts: clique no campo de destino e cole manualmente. Lista mostra somente tamanho, sem conteúdo. Limpeza e pausa removem as entradas da Minerva, mas não alteram automaticamente o clipboard Android. Acesso pode ser negado por foco, usuário/perfil ou política do sistema. Nenhuma leitura automática, permissão nova, rede, histórico persistido ou acesso privilegiado. Testar transferência real no S24 FE.

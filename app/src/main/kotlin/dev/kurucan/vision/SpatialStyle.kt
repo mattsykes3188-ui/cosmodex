@@ -2,9 +2,12 @@ package dev.kurucan.vision
 
 /** Lightweight spatial shell palette. Fresh arrays because elements animate their own colors. */
 object SpatialStyle {
-    fun surface()=floatArrayOf(.035f,.052f,.075f,.98f)
-    fun control()=floatArrayOf(.085f,.12f,.16f,.94f)
-    fun selected()=floatArrayOf(.10f,.30f,.43f,1f)
+    fun surface()=floatArrayOf(.055f,.070f,.088f,.985f)
+    fun inset()=floatArrayOf(.038f,.050f,.066f,.98f)
+    fun separator()=floatArrayOf(.22f,.29f,.35f,.55f)
+    fun chromeVisible(active:Boolean,held:Boolean)=active || held
+    fun control()=floatArrayOf(.095f,.122f,.150f,.97f)
+    fun selected()=floatArrayOf(.115f,.285f,.37f,1f)
     fun accent()=floatArrayOf(.35f,.76f,.96f,1f)
     fun muted()=floatArrayOf(.43f,.53f,.62f,.9f)
     const val MENU_PAGE=5

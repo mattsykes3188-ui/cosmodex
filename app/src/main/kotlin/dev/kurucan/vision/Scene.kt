@@ -358,15 +358,16 @@ class Scene(
     /** Dock lives on its own panel so apps remain visible while using quick controls. */
     private fun buildDock(): Unit = dock.rebuild {
         val running = windows.sortedBy { it.monitorSlot }.map { it.app.component }
-        val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running)
+        val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running, limit=4)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
-        val step = 0.19f
+        val step = 0.185f
         val total = items.size + 4
         val w = total * step + 0.08f
-        dock.add(Element(0f, 0f, w, 0.24f, Shaders.SOLID).apply {
+        dock.add(Element(0f, -.005f, w, 0.255f, Shaders.SOLID).apply {
             radius = 0.058f; color = SpatialStyle.surface(); blocks=true
         })
         fun x(i: Int) = (i - (total - 1) / 2f) * step
+        if(items.isNotEmpty()) dock.add(Element((x(total-4)+x(total-3))/2f,0f,.006f,.158f,Shaders.SOLID).apply { color=SpatialStyle.separator(); radius=.003f; z=.003f })
         button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
         label(dock, "Apps", x(0), -0.075f, 0.032f, 600).z = 0.008f
         items.forEachIndexed { i, app ->
@@ -392,7 +393,7 @@ class Scene(
             if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
                 radius = 0.0055f; color = if (win.minimized) floatArrayOf(0.6f, 0.65f, 0.72f, 0.65f) else floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
             })
-            label(dock, app.label, px, -.096f, .024f, 550, 6f).z=.009f
+            label(dock, app.label, px, -.092f, .026f, 550, 5.8f).z=.009f
         }
         button(dock, Glyph.IMMERSE, x(total - 3), 0.025f, 0.14f, selected=focusMode, glass=true) { toggleFocusMode() }
         label(dock, if(focusMode) "Voltar" else "Foco",x(total-3),-.075f,.032f,600).z=.008f
@@ -492,7 +493,7 @@ class Scene(
             color = if (active) SpatialStyle.selected() else SpatialStyle.control()
             onClick = action
         })
-        label(home, textValue, x, y, 0.032f, 600, 11f).z = 0.012f
+        label(home, textValue, x, y, 0.034f, 600, 10f).z = 0.012f
     }
 
     private fun buildApps() {
@@ -500,9 +501,9 @@ class Scene(
             radius = 0.065f; color = SpatialStyle.surface()
             blocks = false
         })
-        label(home, "MINERVA", -0.76f, 0.60f, 0.061f, 700, 15f, align = -1f)
+        label(home, "Minerva", -0.76f, 0.60f, 0.061f, 650, 15f, align = -1f)
         launcherChip("ChatGPT", 0.10f, 0.60f, 0.36f, false) { openOptions(true) }
-        launcherChip("DeX Lab", 0.53f, 0.60f, 0.40f, windows.any { it.desktop }) { showDesktopLab() }
+        launcherChip("Desktop", 0.53f, 0.60f, 0.40f, windows.any { it.desktop }) { showDesktopLab() }
         val running = windows.map { it.app.component }
         launcherChip("Todos", -0.57f, 0.475f, 0.30f, launcherFilter == LauncherModel.Filter.ALL) { setLauncherFilter(LauncherModel.Filter.ALL) }
         launcherChip("Favoritos", -0.19f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.FAVORITES) { setLauncherFilter(LauncherModel.Filter.FAVORITES) }
@@ -751,38 +752,47 @@ class Scene(
         val count=SpatialStyle.pages(optionsRows.size)
         optionsPage=optionsPage.coerceIn(0,count-1)
         val indices=SpatialStyle.range(optionsRows.size,optionsPage)
-        val height=.82f
+        val height=.92f
         options.rebuild {
-            options.add(Element(0f,0f,1.12f,height,Shaders.SOLID).apply {
-                radius=.052f; color=SpatialStyle.surface(); blocks=true
+            options.add(Element(0f,0f,1.18f,height,Shaders.SOLID).apply {
+                radius=.065f; color=SpatialStyle.surface(); blocks=true
             })
-            options.add(Element(-.51f,.30f,.013f,.095f,Shaders.SOLID).apply {
+            options.add(Element(-.53f,.35f,.012f,.095f,Shaders.SOLID).apply {
                 radius=.006f; color=SpatialStyle.accent()
             })
-            label(options,"MINERVA",-.465f,.342f,.023f,700,20f,align=-1f,alpha=.72f).z=.008f
-            label(options,optionsTitle.removePrefix("MINERVA · "),-.465f,.282f,.037f,650,23f,align=-1f).z=.008f
-            button(options,Glyph.CLOSE,.465f,.305f,.10f) { dismissOptions() }
+            label(options,"MINERVA",-.485f,.402f,.024f,650,20f,align=-1f,alpha=.76f).z=.008f
+            label(options,optionsTitle.removePrefix("MINERVA · "),-.485f,.335f,.043f,650,21f,align=-1f).z=.008f
+            button(options,Glyph.CLOSE,.48f,.355f,.105f) { dismissOptions() }
             indices.forEachIndexed { i,index ->
                 val row=optionsRows[index]
-                val y=.15f-i*.10f
-                options.add(Element(0f,y,1.00f,.088f,Shaders.SOLID).apply {
-                    radius=.022f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
+                val y=.197f-i*.112f
+                options.add(Element(0f,y,1.055f,.098f,Shaders.SOLID).apply {
+                    radius=.027f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
                 })
-                label(options,row.first,-.452f,y,.034f,550,25f,align=-1f).z=.01f
-                label(options,"›",.454f,y,.038f,500,2f,alpha=.65f).z=.01f
+                val glyph=when(row.first) {
+                    "ChatGPT · abrir" -> Glyph.ASSISTANT
+                    "Trazer janela para cá" -> Glyph.RECENTER
+                    "Janelas e tarefas","Organizar telas","Layout e espaços" -> Glyph.ARRANGE
+                    "Buscar comandos" -> Glyph.APPS
+                    "Sistema e aplicativos","Configurações","Central de controle" -> Glyph.SETTINGS
+                    else -> null
+                }
+                if(glyph!=null) options.add(Element(-.455f,y,.052f,.052f,Shaders.IMAGE).apply { tex=text.glyph(glyph).id; z=.009f; color=floatArrayOf(.72f,.86f,.94f,1f) })
+                label(options,row.first,if(glyph!=null) -.400f else -.475f,y,.037f,550,22f,align=-1f).z=.01f
+                label(options,"›",.475f,y,.040f,500,2f,alpha=.65f).z=.01f
             }
             if(count>1) {
-                button(options,Glyph.BACK,-.39f,-.34f,.095f) {
+                button(options,Glyph.BACK,-.39f,-.392f,.095f) {
                     optionsPage=(optionsPage-1).coerceAtLeast(0); optionsSelected=-1; renderOptions()
                 }
-                label(options,"${optionsPage+1} / $count",0f,-.34f,.031f,600)
-                button(options,Glyph.NEXT,.39f,-.34f,.095f) {
+                label(options,"${optionsPage+1} / $count",0f,-.392f,.031f,600)
+                button(options,Glyph.NEXT,.39f,-.392f,.095f) {
                     optionsPage=(optionsPage+1).coerceAtMost(count-1); optionsSelected=-1; renderOptions()
                 }
-            } else if(optionsBack==null) label(options,"Clique fora para fechar",0f,-.34f,.025f,500,28f,alpha=.65f)
+            } else if(optionsBack==null) label(options,"Esc ou clique fora",0f,-.392f,.027f,500,28f,alpha=.70f)
             if(optionsBack!=null && count==1) {
-                button(options,Glyph.BACK,-.39f,-.34f,.095f) { optionsBack?.invoke() }
-                label(options,"Voltar",-.28f,-.34f,.03f,550,12f,align=-1f)
+                button(options,Glyph.BACK,-.39f,-.392f,.095f) { optionsBack?.invoke() }
+                label(options,"Voltar",-.28f,-.392f,.03f,550,12f,align=-1f)
             }
         }
     }
@@ -1528,6 +1538,7 @@ class Scene(
         label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
         button(p, Glyph.MINUS, toolbarW / 2 - 0.19f, top, 0.10f, glass = true) { minimizeWindow(win) }
         button(p, Glyph.CLOSE, toolbarW / 2 - 0.065f, top, 0.10f, glass = true) { close(win) }
+        val chromeStart=p.elements.size
         val y = -h / 2 - 0.10f
         val controls = listOf(
             Triple(Glyph.BACK, false) { back(win) },
@@ -1559,6 +1570,10 @@ class Scene(
             tex = text.glyph(Glyph.CORNER).id
             z = 0.024f
         })
+        for(i in chromeStart until p.elements.size) {
+            p.elements[i].secondaryChrome=true
+            p.elements[i].alpha=if(win===focused || win===cinema) 1f else 0f
+        }
     }
 
     /** Places the window at the given distance along the gaze; snaps it to a scanned wall if one is in the way. */
@@ -3091,6 +3106,7 @@ class Scene(
             var blocked = false
             for (i in panel.elements.indices.reversed()) {
                 val e = panel.elements[i]
+                if(e.secondaryChrome && w!=null && !SpatialStyle.chromeVisible(w===focused || w===cinema,isDown && pressed?.panel===panel)) continue
                 if (e.alpha < 0.4f || !(e.interactive || e.blocks)) continue
                 if (abs(x - e.x) <= e.w / 2 + e.hitPad && abs(y - e.y) <= e.h / 2 + e.hitPad) {
                     if (e.interactive) return Hit(panel, e, x - e.x, y - e.y, t)
@@ -3237,6 +3253,8 @@ class Scene(
                 c[1]=if(aligned) .35f else if(moving) .34f else if(active) .26f else if(grouped) .16f else .052f
                 c[2]=if(aligned) .25f else if(moving) .50f else if(active) .39f else if(grouped) .26f else .075f
             }
+            val showChrome=SpatialStyle.chromeVisible(w===focused || w===cinema, isDown && pressed?.panel===w.panel)
+            for(e in w.panel.elements) if(e.secondaryChrome) e.alpha+=((if(showChrome) 1f else 0f)-e.alpha)*ease
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
             val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
             w.updateTexture(now,interval)
