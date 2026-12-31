@@ -81,7 +81,8 @@ class Panel(var yaw: Float = 0f, var pitch: Float = 0f, var dist: Float, val fre
         Matrix.rotateM(matrix, 0, yaw, 0f, 1f, 0f)
         Matrix.rotateM(matrix, 0, pitch, 1f, 0f, 0f)
         // Slides forward slightly while appearing.
-        Matrix.translateM(matrix, 0, 0f, 0f, -(1f - alpha) * 0.25f)
+        // Shell panels fade in place; only free app windows retain the entrance depth effect.
+        if(free) Matrix.translateM(matrix, 0, 0f, 0f, -(1f - alpha) * 0.25f)
         Matrix.scaleM(matrix, 0, scale, scale, scale)
     }
 

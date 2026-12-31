@@ -300,8 +300,7 @@ class Scene(
     private fun show(next: Tab) {
         tab = next
         buildTabs()
-        home.elements.clear()
-        home.alpha = 0f
+        // Keep the shell at its current pose when switching tabs.
         buildHome()
     }
 
@@ -2328,60 +2327,70 @@ class Scene(
         }
     }
 
-    private fun buildControlCenter() {
+    private fun buildControlCenter(diagnostics:Boolean=false) {
         invalidateClipboardMenu()
         clearPalette()
         centerOpen=true
         centerReadings.clear(); centerRefreshAt=-1L
         optionsRows=emptyList(); optionsPage=0; optionsBack=null
         options.rebuild {
-            options.add(Element(0f,0f,1.32f,1.02f,Shaders.SOLID).apply {
-                radius=.06f; color=SpatialStyle.surface(); blocks=true
+            options.add(Element(0f,0f,SpatialStyle.CENTER_W,SpatialStyle.CENTER_H,Shaders.SOLID).apply {
+                radius=.065f; color=SpatialStyle.surface(); blocks=true
             })
-            label(options,"MINERVA / SISTEMA",-.59f,.445f,.024f,700,22f,align=-1f,alpha=.75f)
-            label(options,"Central de controle",-.59f,.387f,.047f,650,22f,align=-1f)
+            label(options,"MINERVA / SISTEMA",-.59f,.445f,.024f,650,22f,align=-1f,alpha=.75f)
+            label(options,"Central de controle",-.59f,.382f,.047f,650,21f,align=-1f)
             button(options,Glyph.CLOSE,.56f,.40f,.10f) { dismissOptions() }
-            fun tile(x:Float,y:Float,title:String,value:()->String) {
-                options.add(Element(x,y,.39f,.14f,Shaders.SOLID).apply {
-                    radius=.024f; color=SpatialStyle.control()
+            fun action(x:Float,y:Float,name:String,selected:Boolean=false,width:Float=SpatialStyle.CENTER_TILE_W,height:Float=SpatialStyle.CENTER_TILE_H,run:()->Unit) {
+                options.add(Element(x,y,width,height,Shaders.SOLID).apply {
+                    radius=.026f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick=run
                 })
-                label(options,title,x,y+.042f,.025f,500,16f,alpha=.8f).z=.01f
-                centerReading(x,y-.019f,.032f,value)
+                label(options,name,x,y,.033f,600,if(width<.4f) 10f else 15f).z=.01f
             }
-            tile(-.42f,.24f,"Temp. bateria") { thermal.temperatureLabel }
-            tile(0f,.24f,"Bateria") { ControlCenterModel.battery(thermal.batteryPercent) }
-            tile(.42f,.24f,"Térmico") { ControlCenterModel.thermal(thermal.level.ordinal) }
-            tile(-.42f,.075f,"RAM livre / total") { ControlCenterModel.memory(deviceMemory) }
-            tile(0f,.075f,"Compositor") { performanceText.substringBefore(" ·") }
-            tile(.42f,.075f,"Shizuku") { if(shell.service!=null) "Conectado" else "Desconectado" }
-            fun action(x:Float,y:Float,name:String,selected:Boolean=false,run:()->Unit) {
-                options.add(Element(x,y,.39f,.085f,Shaders.SOLID).apply {
-                    radius=.022f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick=run
-                })
-                label(options,name,x,y,.030f,600,15f).z=.01f
+            action(-.30f,.285f,"Ajustes rápidos",!diagnostics,height=.073f) { buildControlCenter(false) }
+            action(.30f,.285f,"Estado do aparelho",diagnostics,height=.073f) { buildControlCenter(true) }
+            if(!diagnostics) {
+                val left=-SpatialStyle.CENTER_COL; val right=SpatialStyle.CENTER_COL
+                action(left,SpatialStyle.centerRow(0),"Perfil · "+ControlCenterModel.renderMode(prefs.renderMode)) {
+                    prefs.renderMode=ControlCenterModel.nextMode(prefs.renderMode); buildControlCenter()
+                }
+                action(right,SpatialStyle.centerRow(0),if(prefs.adaptiveMonitors) "Economia · ON" else "Economia · OFF",prefs.adaptiveMonitors) {
+                    prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildControlCenter()
+                }
+                action(left,SpatialStyle.centerRow(1),if(focusMode) "Sair do foco" else "Modo foco",focusMode) { toggleFocusMode() }
+                action(right,SpatialStyle.centerRow(1),if(arcMode) "Desagrupar telas" else "Agrupar telas",arcMode) { toggleArcFromHead() }
+                action(left,SpatialStyle.centerRow(2),if(prefs.magneticWindows) "Encaixe · ON" else "Encaixe · OFF",prefs.magneticWindows) {
+                    prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildControlCenter()
+                }
+                action(right,SpatialStyle.centerRow(2),"Espaços salvos") { dismissOptions(); setHome(true); show(Tab.WORKSPACE) }
+                options.add(Element(0f,-.202f,1.16f,.105f,Shaders.SOLID).apply { radius=.027f; color=SpatialStyle.inset() })
+                action(-.46f,-.202f,"−",width=.17f,height=.083f) { host.volume(-1); buildControlCenter() }
+                label(options,"Volume",-.29f,-.202f,.031f,550,10f,align=-1f)
+                centerReading(.18f,-.202f,.035f) { host.volume(0) }
+                action(.46f,-.202f,"+",width=.17f,height=.083f) { host.volume(1); buildControlCenter() }
+                action(-.4f,-.329f,"Janelas",width=.36f,height=.09f) { buildMonitorManager() }
+                action(0f,-.329f,"Lentes",width=.36f,height=.09f) { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
+                action(.4f,-.329f,"Comandos",width=.36f,height=.09f) { buildCommandPalette() }
+            } else {
+                fun tile(x:Float,y:Float,title:String,value:()->String) {
+                    options.add(Element(x,y,.56f,.105f,Shaders.SOLID).apply {
+                        radius=.026f; color=SpatialStyle.inset()
+                    })
+                    label(options,title,x,y+.028f,.025f,500,18f,alpha=.8f).z=.01f
+                    centerReading(x,y-.020f,.030f,value)
+                }
+                tile(-.30f,.18f,"Temperatura da bateria") { thermal.temperatureLabel }
+                tile(.30f,.18f,"Carga") { ControlCenterModel.battery(thermal.batteryPercent) }
+                tile(-.30f,.06f,"Estado térmico") { ControlCenterModel.thermal(thermal.level.ordinal) }
+                tile(.30f,.06f,"RAM livre / total") { ControlCenterModel.memory(deviceMemory) }
+                tile(-.30f,-.06f,"Compositor") { performanceText.substringBefore(" ·") }
+                tile(.30f,-.06f,"Shizuku") { if(shell.service!=null) "Conectado" else "Desconectado" }
+                action(0f,-.21f,"Desempenho e RAM",width=1.16f) { buildPerformanceOptions() }
+                action(0f,-.329f,"Diagnóstico da sessão",width=1.16f,height=.09f) { buildSessionDiagnostics() }
             }
-            action(-.42f,-.065f,ControlCenterModel.renderMode(prefs.renderMode),true) {
-                prefs.renderMode=ControlCenterModel.nextMode(prefs.renderMode); buildControlCenter()
-            }
-            action(0f,-.065f,if(prefs.adaptiveMonitors) "Economia: ON" else "Economia: OFF",prefs.adaptiveMonitors) {
-                prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildControlCenter()
-            }
-            action(.42f,-.065f,if(prefs.magneticWindows) "Encaixe: ON" else "Encaixe: OFF",prefs.magneticWindows) {
-                prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildControlCenter()
-            }
-            action(-.42f,-.165f,if(focusMode) "Sair do foco" else "Modo foco",focusMode) { toggleFocusMode() }
-            action(0f,-.165f,if(arcMode) "Desagrupar" else "Agrupar",arcMode) { toggleArcFromHead() }
-            action(.42f,-.165f,"Espaços") { dismissOptions(); setHome(true); show(Tab.WORKSPACE) }
-            action(-.42f,-.265f,"Vol −") { host.volume(-1); buildControlCenter() }
-            action(0f,-.265f,host.volume(0)) { buildControlCenter() }
-            action(.42f,-.265f,"Vol +") { host.volume(1); buildControlCenter() }
-            action(-.42f,-.365f,"Janelas") { buildMonitorManager() }
-            action(0f,-.365f,"Lentes") { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
-            action(.42f,-.365f,"Comandos") { buildCommandPalette() }
-            centerReading(0f,-.456f,.025f) {
+            centerReading(0f,-.447f,.025f) {
                 val mouseState=if(mousePresent || mouse.active) "Mouse ativo" else "Sem mouse"
                 val n=windows.count { !it.closed }
-                "$mouseState · $n/3 telas"
+                "$mouseState · $n/3 telas · ${thermal.temperatureLabel}"
             }
         }
     }

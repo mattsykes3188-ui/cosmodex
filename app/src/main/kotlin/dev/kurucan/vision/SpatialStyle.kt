@@ -18,6 +18,12 @@ object SpatialStyle {
     const val DOCK_STEP=.185f
     const val DOCK_TILE_W=.174f
     const val DOCK_TILE_H=.226f
+    const val CENTER_W=1.32f
+    const val CENTER_H=1.02f
+    const val CENTER_COL=.30f
+    const val CENTER_TILE_W=.56f
+    const val CENTER_TILE_H=.105f
+    fun centerRow(index:Int)=.18f-index*.12f
     const val MENU_PAGE=5
     fun pages(count:Int)=((count.coerceAtLeast(1)+MENU_PAGE-1)/MENU_PAGE)
     fun range(count:Int,page:Int):IntRange {

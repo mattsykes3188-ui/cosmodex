@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Calm Control Center RC34
+
+Central separada em Ajustes rápidos (seis ações em duas colunas, volume e três atalhos) e Estado do aparelho (seis leituras, desempenho e diagnóstico). Os botões têm posições fixas, a temperatura continua visível no rodapé e o HUD térmico permanece independente. Painéis do shell entram por opacidade sem deslocamento de profundidade; trocar aba do launcher não reinicia sua opacidade. Sem novos serviços ou permissões. As janelas de apps conservam sua animação existente. Validação óptica e física pendente.
+
 ## Refined Interaction RC33
 
 Dock com alvos de clique de altura integral (ícone e rótulo), sem sobreposição. Ícones vetoriais próprios para busca, conversa, recentes, transferência e grupo. Botões sólidos usam mudança uniforme de cor ao apontar/pressionar, sem deslocar ou redimensionar alvos com mouse. Barras de monitores com contraste mais discreto e estados distintos para seleção, grupo, movimento e encaixe. Mantém as funções e limites da RC32. Teste físico ainda necessário.
