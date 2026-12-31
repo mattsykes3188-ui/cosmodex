@@ -23,6 +23,9 @@ class WearableActivity : ComponentActivity() {
     private lateinit var state: TextView
     private lateinit var answer: TextView
     private lateinit var start: Button
+    private lateinit var bluetooth: android.widget.CheckBox
+    private lateinit var multi: android.widget.CheckBox
+    private lateinit var route: TextView
     private val tick = object : Runnable {
         override fun run() { renderState(); main.postDelayed(this, 350) }
     }
@@ -50,19 +53,19 @@ class WearableActivity : ComponentActivity() {
         layout.addView(label("COSMODEX / WEARABLE", 13f))
         layout.addView(label("Link Assistant", 32f).apply { setTypeface(typeface, Typeface.BOLD) })
         layout.addView(label("Conecte seus fones Bluetooth nos ajustes do Android. Inicie uma sessão, fale seu comando e teste bloquear a tela. A rota de microfone depende do dispositivo.", 16f))
+        bluetooth = android.widget.CheckBox(this).apply { text = "Solicitar áudio de comunicação Bluetooth"; setTextColor(Color.WHITE) }
+        multi = android.widget.CheckBox(this).apply { text = "Até três interações nesta sessão"; setTextColor(Color.WHITE) }
+        route = label("Rota de áudio: automática", 14f)
+        layout.addView(bluetooth)
+        layout.addView(multi)
+        layout.addView(route)
         state = label("Pronto para iniciar", 18f)
         answer = label("", 16f)
         layout.addView(state)
         start = Button(this).apply {
             text = "Iniciar sessão de voz"
             setOnClickListener {
-                if (WearableSession.active) return@setOnClickListener
-                if (!allowed()) {
-                    permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
-                } else if (hasWindowFocus()) {
-                    runCatching { startForegroundService(Intent(this@WearableActivity, WearableService::class.java).setAction(WearableService.START)) }
-                        .onFailure { state.text = "Não foi possível iniciar. Mantenha o aplicativo visível." }
-                }
+                launchSession()
             }
         }
         layout.addView(start)
@@ -72,13 +75,38 @@ class WearableActivity : ComponentActivity() {
         })
         layout.addView(label("Experimente: Que horas são? Quanto tenho de bateria? Pergunte à IA: o que é Kotlin?", 15f))
         layout.addView(answer)
-        layout.addView(label("Sessão única, máximo de 90 segundos. Não fica ouvindo o dia inteiro. Perguntas à IA exigem servidor configurado.", 13f))
+        layout.addView(label("Sessão única: até 90 segundos. Modo de três interações: até 180 segundos. O microfone desliga durante a resposta. Botão X ou L1 de um controle, se entregue ao aplicativo visível, inicia ou encerra a sessão.", 13f))
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(layout) })
+    }
+    private fun launchSession() {
+                if (WearableSession.active) return
+                if (!allowed()) {
+                    permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                } else if (hasWindowFocus()) {
+                    runCatching { startForegroundService(Intent(this@WearableActivity, WearableService::class.java).setAction(WearableService.START)
+                        .putExtra(WearableService.PREFER_BT, bluetooth.isChecked)
+                        .putExtra(WearableService.MULTI, multi.isChecked)) }
+                        .onFailure { state.text = "Não foi possível iniciar. Mantenha o aplicativo visível." }
+                }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) &&
+            event.keyCode in listOf(android.view.KeyEvent.KEYCODE_BUTTON_X, android.view.KeyEvent.KEYCODE_BUTTON_L1)) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                if (WearableSession.active) stopService(Intent(this, WearableService::class.java)) else launchSession()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
     private fun renderState() {
         if (WearableSession.status.isNotBlank()) state.text = WearableSession.status
         answer.text = WearableSession.answer
         start.isEnabled = !WearableSession.active
+        bluetooth.isEnabled = !WearableSession.active
+        multi.isEnabled = !WearableSession.active
+        route.text = if (WearableSession.active) WearableSession.route else "Rota: " + if (bluetooth.isChecked) "Bluetooth solicitado ao iniciar" else "automática do Android"
     }
     override fun onStart() { super.onStart(); main.post(tick) }
     override fun onStop() { main.removeCallbacks(tick); super.onStop() }

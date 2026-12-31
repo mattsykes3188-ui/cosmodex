@@ -28,6 +28,7 @@ object WearableSession {
     @Volatile var active = false
     @Volatile var status = ""
     @Volatile var answer = ""
+    @Volatile var route = ""
 }
 
 /** One explicitly initiated foreground session. No persistent hotword or boot receiver. */
@@ -35,6 +36,8 @@ class WearableService : Service() {
     companion object {
         const val START = "com.cosmonex.cosmodex.WEARABLE_START"
         const val STOP = "com.cosmonex.cosmodex.WEARABLE_STOP"
+        const val PREFER_BT = "prefer_bluetooth"
+        const val MULTI = "multi_turn"
         private const val CHANNEL = "wearable_voice"
         private const val ID = 82
     }
@@ -45,6 +48,10 @@ class WearableService : Service() {
     private var session = false
     private var finished = false
     private var deadline = 0L
+    private var turns = 0
+    private var maxTurns = 1
+    private var route: WearableAudioRoute? = null
+    private var preferBluetooth = false
     private var job: java.util.concurrent.Future<*>? = null
     private val overallTimeout = Runnable { end("Sessão encerrada por tempo limite") }
     private val listenTimeout = Runnable { end("Nenhum comando recebido. Inicie outra sessão.") }
@@ -68,7 +75,7 @@ class WearableService : Service() {
             stopSelf(); return START_NOT_STICKY
         }
         try {
-            startForeground(ID, notification("Iniciando microfone"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            startForeground(ID, notification("Preparando sessão de voz"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (_: Exception) {
             WearableSession.status = "Inicie o modo vestível com a tela aberta"
             stopSelf(); return START_NOT_STICKY
@@ -76,10 +83,29 @@ class WearableService : Service() {
         session = true
         WearableSession.active = true
         WearableSession.answer = ""
-        deadline = SystemClock.uptimeMillis() + 90_000L
-        main.postDelayed(overallTimeout, 90_000L)
-        speaker = AssistantSpeech(this) { message -> if (!finished) publish(message) }
-        beginRecognition()
+        preferBluetooth = intent.getBooleanExtra(PREFER_BT, false)
+        maxTurns = if (intent.getBooleanExtra(MULTI, false)) 3 else 1
+        val duration = WearablePolicy.duration(maxTurns)
+        deadline = SystemClock.elapsedRealtime() + duration
+        main.postDelayed(overallTimeout, duration)
+        WearableSession.route = "Rota automática do Android"
+        speaker = AssistantSpeech(this, preferBluetooth) { message -> if (!finished) publish(message) }
+        if (preferBluetooth) {
+            publish("Preparando rota Bluetooth")
+            route = WearableAudioRoute(this, main) { end("Rota Bluetooth interrompida. Inicie outra sessão.") }
+            val requested = route?.request() == true
+            if (!requested) { end("Rota Bluetooth indisponível. Confira os fones ou use rota automática."); return START_NOT_STICKY }
+            val routeUntil = SystemClock.elapsedRealtime() + 5000L
+            fun awaitRoute() {
+                if (finished) return
+                if (route?.confirmed() == true) {
+                    WearableSession.route = "Rota de comunicação Bluetooth selecionada"
+                    beginRecognition()
+                } else if (SystemClock.elapsedRealtime() >= routeUntil) end("Bluetooth não confirmou a rota")
+                else main.postDelayed({ awaitRoute() }, 200L)
+            }
+            awaitRoute()
+        } else beginRecognition()
         return START_NOT_STICKY
     }
 
@@ -104,12 +130,14 @@ class WearableService : Service() {
         current?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
     }
     private fun beginRecognition() {
+        if (finished || SystemClock.elapsedRealtime() >= deadline) { end("Sessão encerrada por tempo limite"); return }
+        if (preferBluetooth && route?.confirmed() != true) { end("Rota Bluetooth indisponível"); return }
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) { end("Reconhecimento local indisponível"); return }
         try {
             val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === r) publish("Microfone ativo · fale agora") }
+                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === r) publish("Microfone ativo · interação ${turns + 1}/$maxTurns") }
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -121,7 +149,7 @@ class WearableService : Service() {
                     if (recognizer !== r) return
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     releaseMic()
-                    if (phrase.isNullOrBlank()) end("Nenhum comando recebido") else handle(phrase)
+                    if (phrase.isNullOrBlank()) end("Nenhum comando recebido") else { turns++; handle(phrase) }
                 }
             })
             publish("Iniciando microfone")
@@ -168,19 +196,25 @@ class WearableService : Service() {
 
     private fun respond(answer: String) {
         if (finished) return
+        if (SystemClock.elapsedRealtime() >= deadline) { end("Sessão encerrada por tempo limite"); return }
         WearableSession.answer = answer
         publish("Preparando resposta · microfone desligado")
-        val readyUntil = minOf(deadline, SystemClock.uptimeMillis() + 5000L)
+        val readyUntil = minOf(deadline, SystemClock.elapsedRealtime() + 5000L)
         fun play() {
             if (finished) return
             val tts = speaker
             if (tts == null) { end("Resposta disponível na tela"); return }
-            if (!tts.isReady && SystemClock.uptimeMillis() < readyUntil) { main.postDelayed({ play() }, 250L); return }
-            try {
-                startForeground(ID, notification("Reproduzindo resposta · microfone desligado"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-            } catch (_: Exception) { end("Resposta disponível na tela"); return }
+            if (!tts.isReady && SystemClock.elapsedRealtime() < readyUntil) { main.postDelayed({ play() }, 250L); return }
+            if (preferBluetooth && route?.confirmed() != true) { end("Rota Bluetooth indisponível"); return }
             publish("Reproduzindo resposta · microfone desligado")
-            tts.speak(answer, Prefs(this).speechRate) { if (!finished) end("Sessão concluída · resposta disponível") }
+            tts.speak(answer, Prefs(this).speechRate) {
+                if (!finished) {
+                    if (WearablePolicy.canContinue(turns, maxTurns, SystemClock.elapsedRealtime(), deadline)) {
+                        publish("Preparando próxima interação · microfone desligado")
+                        main.postDelayed({ if (!finished) beginRecognition() }, 900L)
+                    } else end("Sessão concluída · resposta disponível")
+                }
+            }
         }
         play()
     }
@@ -193,6 +227,9 @@ class WearableService : Service() {
         job?.cancel(true)
         speaker?.close()
         speaker = null
+        route?.close()
+        route = null
+        WearableSession.route = ""
         WearableSession.status = message
         WearableSession.active = false
         if (session) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -201,7 +238,8 @@ class WearableService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) { end("Sessão encerrada"); super.onTaskRemoved(rootIntent) }
     override fun onDestroy() {
-        if (!finished) end("Sessão encerrada")
+        if (!finished && session) end("Sessão encerrada")
+        else { route?.close(); speaker?.close(); releaseMic() }
         executor.shutdownNow()
         super.onDestroy()
     }

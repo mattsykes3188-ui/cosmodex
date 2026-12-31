@@ -10,7 +10,7 @@ import java.util.Locale
 
 /** Foreground-only playback. Uses only voices advertised as offline by the installed TTS engine.
  * All public methods are called on the main thread. */
-class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) {
+class AssistantSpeech(context: Context, private val communication: Boolean = false, private val feedback: (String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var ready = false
@@ -38,7 +38,7 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
                         initializationFailed = !ready
                         if (ready) {
                             engine?.setAudioAttributes(AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setUsage(if (communication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                             engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) = Unit

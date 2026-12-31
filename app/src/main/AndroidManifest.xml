@@ -5,6 +5,7 @@
     <!-- Deliberately not requested: HOME category, BOOT_COMPLETED, WRITE_SETTINGS, storage. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <!-- Optional assistant requests; only after explicit configuration and voice request. -->
     <uses-permission android:name="android.permission.INTERNET" />
