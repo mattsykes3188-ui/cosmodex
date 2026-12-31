@@ -4,9 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DesktopMenuTest {
-    @Test fun mainCategoriesFitOnePage() {
+    @Test fun mainCategoriesKeepMinervaOnFirstPage() {
         assertEquals(5,DesktopMenu.root.size)
-        assertEquals(5,DesktopMenu.system.size)
+        assertEquals(6,DesktopMenu.system.size)
+        assertEquals(DesktopMenu.Action.MINERVA,DesktopMenu.root.first())
+        assertTrue(DesktopMenu.Action.SEARCH in DesktopMenu.system)
         assertEquals(5,DesktopMenu.organize.size)
         assertEquals(5,3+DesktopMenu.windowTail.size)
         assertTrue(listOf(DesktopMenu.root,DesktopMenu.system,DesktopMenu.organize,DesktopMenu.windowTail).all { it.distinct().size==it.size })

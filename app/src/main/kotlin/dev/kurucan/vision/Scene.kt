@@ -811,6 +811,7 @@ class Scene(
                     radius=.027f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
                 })
                 val glyph=when(row.first) {
+                    "Minerva · Personagem" -> Glyph.CHAT
                     "ChatGPT · abrir" -> Glyph.CHAT
                     "Trazer janela para cá" -> Glyph.RECENTER
                     "Janelas e tarefas","Organizar telas","Layout e espaços" -> Glyph.ARRANGE
@@ -866,6 +867,7 @@ class Scene(
         }
         return title to {
             when(action) {
+                DesktopMenu.Action.MINERVA -> buildMascotOptions()
                 DesktopMenu.Action.CHAT -> buildChatOptions()
                 DesktopMenu.Action.BRING -> buildBringOptions()
                 DesktopMenu.Action.WINDOWS -> buildMonitorManager()
@@ -2604,17 +2606,30 @@ class Scene(
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
     }
     private fun buildLivingOptions() {
-        optionRows("MINERVA · V9.1",listOf(
-            (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;dismissOptions()},
+        optionRows("MINERVA · Central da personagem",listOf(
+            "Animações e poses · ${v9.clips.values.count{it.kind!="bust"}}" to {buildLivingCategories()},
+            "Movimentação e descanso" to {buildLivingMovement()},
+            "Comportamento e rotina" to {buildLivingRoutine()},
+            "Trazer Minerva para perto" to {dismissOptions();prefs.mascotVisible=true;livingWorld.anchor(eye,headYawNow());living.reset(prefs.mascotLeft)},
+            (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
+        ),::buildOptions)
+    }
+    private fun buildLivingMovement(){
+        optionRows("MINERVA · Movimento",listOf(
+            "Explorar o espaço" to {livingRequest("walk")},
+            "Caminhar de costas" to {livingRequest("walk_back")},
+            "Sentar no chão" to {livingRequest("sit_floor")},
+            "Parar / repouso" to {livingRequest("idle")}
+        ),::buildLivingOptions)
+    }
+    private fun buildLivingRoutine(){
+        optionRows("MINERVA · Comportamento",listOf(
             (if(prefs.mascotRoutine)"Rotina espontânea · ON" else "Rotina espontânea · OFF") to {
-                prefs.mascotRoutine=!prefs.mascotRoutine;ensureLivingAnchor();living.resumeRoutine(livingObstacles());buildLivingOptions()
+                prefs.mascotRoutine=!prefs.mascotRoutine;ensureLivingAnchor();living.resumeRoutine(livingObstacles());buildLivingRoutine()
             },
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
-            "Animações e poses" to {buildLivingCategories()},
-            "Explorar o espaço" to {livingRequest("walk")},
-            "Sentar no chão" to {livingRequest("sit_floor")},
-            "Trazer Minerva para perto" to {dismissOptions();livingWorld.anchor(eye,headYawNow());living.reset(prefs.mascotLeft)}
-        ),::buildOptions)
+            "Parar animação" to {livingRequest("idle")}
+        ),::buildLivingOptions)
     }
     private fun buildLivingCategories(){
         val categories=v9.clips.values.filter{it.kind!="bust"}.map{it.category}.distinct()
