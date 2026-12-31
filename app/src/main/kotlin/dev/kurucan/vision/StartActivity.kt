@@ -82,7 +82,8 @@ class StartActivity : ComponentActivity() {
     private fun render() {
         list.removeAllViews()
         list.addView(label("COSMONEX  /  SPATIAL OS", 12f, 650, 0.68f))
-        list.addView(label("Minerva", 38f, 700))
+        list.addView(label("MINERVA", 38f, 700))
+        list.addView(label("SPATIAL OS  ·  RC16", 12f, 650, 0.75f))
         list.addView(label("Seu desktop Android em realidade virtual · " + BuildConfig.VERSION_NAME, 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
 
         card {

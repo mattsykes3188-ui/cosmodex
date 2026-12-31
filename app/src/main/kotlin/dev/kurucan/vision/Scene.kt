@@ -60,8 +60,11 @@ class Scene(
     private val home = Panel(dist = 2f)
     private val tabs = Panel(yaw = 29f, dist = 2f)
     private val status = Panel(pitch = 19.5f, dist = 2f)
-    private val dock = Panel(pitch = -31f, dist = 1.65f)
+    private val dock = Panel(pitch = -25f, dist = 1.65f)
     private val options = Panel(dist = 1.5f)
+    private var optionsPage=0
+    private var optionsTitle=""
+    private var optionsRows:List<Pair<String,()->Unit>> = emptyList()
     private val keyOwners = KeyOwners<AppWindow>()
     private val consumedShortcuts = mutableSetOf<Pair<Int,Int>>()
     private val heatHud = Panel(dist = 1.65f)
@@ -223,16 +226,17 @@ class Scene(
     }
 
     private fun button(panel: Panel, glyph: Glyph, x: Float, y: Float, size: Float, selected: Boolean = false, glass: Boolean = false, action: () -> Unit) {
-        val base = if (glass) Element(x, y, size, size, Shaders.GLASS).apply { color = floatArrayOf(0f, 0f, 0f, 0f) }
-        else Element(x, y, size, size, Shaders.SOLID).apply { color = floatArrayOf(0.25f, 0.75f, 0.95f, if (selected) 0.38f else 0f) }
-        base.radius = size / 2
+        val base = Element(x,y,size,size,Shaders.SOLID).apply {
+            color=if(selected) SpatialStyle.selected() else if(glass) SpatialStyle.control() else floatArrayOf(.10f,.15f,.20f,.22f)
+        }
+        base.radius = size * .30f
         base.onClick = action
         panel.add(base)
         panel.add(Element(x, y, size * 0.5f, size * 0.5f, Shaders.IMAGE).apply { tex = text.glyph(glyph).id; z = 0.008f })
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.22f, 1.36f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
+        tabs.add(Element(0f, 0f, 0.22f, 1.36f, Shaders.SOLID).apply { radius = 0.055f; color = SpatialStyle.surface(); blocks=true })
         val items = listOf(
             Triple(Glyph.APPS, "Apps") { show(Tab.APPS) },
             Triple(Glyph.ARRANGE, "Espaços") { show(Tab.WORKSPACE) },
@@ -310,14 +314,14 @@ class Scene(
 
     /** Dock lives on its own panel so apps remain visible while using quick controls. */
     private fun buildDock(): Unit = dock.rebuild {
-        val running = windows.map { it.app.component }
+        val running = windows.sortedBy { it.monitorSlot }.map { it.app.component }
         val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
         val step = 0.19f
         val total = items.size + 3
         val w = total * step + 0.08f
-        dock.add(Element(0f, 0f, w, 0.23f, Shaders.GLASS).apply {
-            radius = 0.09f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
+        dock.add(Element(0f, 0f, w, 0.24f, Shaders.SOLID).apply {
+            radius = 0.058f; color = SpatialStyle.surface(); blocks=true
         })
         fun x(i: Int) = (i - (total - 1) / 2f) * step
         button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
@@ -331,10 +335,10 @@ class Scene(
             }
             dock.add(Element(px, 0.027f, 0.152f, 0.152f, Shaders.SOLID).apply {
                 radius = 0.042f
-                color = if (win != null && win === focused && !win.minimized) floatArrayOf(0.28f, 0.79f, 1f, 0.7f)
-                else floatArrayOf(1f, 1f, 1f, 0.08f)
+                color = if (win != null && win === focused && !win.minimized) SpatialStyle.selected()
+                else SpatialStyle.control()
                 onClick = {
-                    if (win != null && !win.closed) { restoreWindow(win); toast("Foco: " + app.label) }
+                    if (win != null && !win.closed) restoreWindow(win)
                     else open(app)
                 }
             })
@@ -345,7 +349,7 @@ class Scene(
             if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
                 radius = 0.0055f; color = if (win.minimized) floatArrayOf(0.6f, 0.65f, 0.72f, 0.65f) else floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
             })
-            else label(dock, app.label, px, -0.078f, 0.029f, 500, 5f).z = 0.008f
+            label(dock, app.label, px, -.096f, .024f, 550, 6f).z=.009f
         }
         button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) { showMonitorManager() }
         label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
@@ -357,15 +361,15 @@ class Scene(
                 Triple(Glyph.RECENTER, "Centro") { host.recenter() },
                 Triple(Glyph.APPS, "Espaços") { setHome(true); show(Tab.WORKSPACE) },
                 Triple(Glyph.PLUS, "Vol +") { toast("Volume: " + host.volume(1)) },
-                Triple(Glyph.CINEMA, if (prefs.workspaceLayout == 0) "Panorama" else "Compacto") { prefs.workspaceLayout = 1 - prefs.workspaceLayout; gather(); dockDirty = true }
+                Triple(Glyph.CINEMA, if (arcMode) "Separar" else "Arco") { toggleArcFromHead(); dockDirty = true }
             )
-            dock.add(Element(0f, -0.25f, 1.02f, 0.23f, Shaders.GLASS).apply {
-                radius = 0.07f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
+            dock.add(Element(0f, 0.25f, 1.02f, 0.23f, Shaders.SOLID).apply {
+                radius = 0.05f; color = SpatialStyle.surface(); blocks=true
             })
             actions.forEachIndexed { i, item ->
                 val px = (i - 2) * 0.19f
-                button(dock, item.first, px, -0.225f, 0.13f, selected = item.first == Glyph.CINEMA && prefs.workspaceLayout == 1) { item.third() }
-                label(dock, item.second, px, -0.32f, 0.028f, 600).z = 0.008f
+                button(dock, item.first, px, 0.275f, 0.13f, selected = item.first == Glyph.CINEMA && arcMode) { item.third() }
+                label(dock, item.second, px, 0.18f, 0.028f, 600).z = 0.008f
             }
         }
     }
@@ -440,15 +444,15 @@ class Scene(
     private fun launcherChip(textValue: String, x: Float, y: Float, width: Float, active: Boolean, action: () -> Unit) {
         home.add(Element(x, y, width, 0.094f, Shaders.SOLID).apply {
             radius = 0.047f
-            color = if (active) floatArrayOf(0.20f, 0.58f, 0.77f, 0.66f) else floatArrayOf(0.75f, 0.87f, 1f, 0.12f)
+            color = if (active) SpatialStyle.selected() else SpatialStyle.control()
             onClick = action
         })
         label(home, textValue, x, y, 0.032f, 600, 11f).z = 0.012f
     }
 
     private fun buildApps() {
-        home.add(Element(0f, -0.02f, 1.76f, 1.48f, Shaders.GLASS).apply {
-            radius = 0.12f; color = floatArrayOf(0.025f, 0.045f, 0.075f, 0.68f)
+        home.add(Element(0f, -0.02f, 1.76f, 1.48f, Shaders.SOLID).apply {
+            radius = 0.065f; color = SpatialStyle.surface()
             blocks = false
         })
         label(home, "MINERVA", -0.76f, 0.60f, 0.061f, 700, 15f, align = -1f)
@@ -616,6 +620,7 @@ class Scene(
 
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
+        optionsRows=emptyList(); optionsPage=0
     }
 
     private fun layoutArc() {
@@ -652,8 +657,8 @@ class Scene(
         // Near, compact popup anchored to the original click, with clamped vertical pitch.
         val headYaw=deg(atan2(headNow[8],headNow[10]))
         val headPitch=deg(asin((-headNow[9]).coerceIn(-1f,1f)))
-        options.yaw=headYaw+angle(optionYaw-headYaw).coerceIn(-18f,18f)
-        options.pitch=(headPitch+(optionPitch-headPitch).coerceIn(-12f,12f)).coerceIn(-65f,65f)
+        options.yaw=headYaw+angle(optionYaw-headYaw).coerceIn(-13f,13f)
+        options.pitch=(headPitch+(optionPitch-headPitch).coerceIn(-7f,7f)).coerceIn(-65f,65f)
         options.targetYaw=options.yaw; options.targetPitch=options.pitch
         releaseKeyboard()
         options.visible=true; options.alpha=1f
@@ -662,19 +667,43 @@ class Scene(
     }
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>) {
+        optionsTitle=title; optionsRows=rows; optionsPage=0
+        renderOptions()
+    }
+
+    private fun renderOptions() {
+        val count=SpatialStyle.pages(optionsRows.size)
+        optionsPage=optionsPage.coerceIn(0,count-1)
+        val indices=SpatialStyle.range(optionsRows.size,optionsPage)
+        val height=.82f
         options.rebuild {
-            val h=.14f+rows.size*.105f
-            options.add(Element(0f,0f,1.02f,h,Shaders.GLASS).apply {
-                radius=.055f; color=floatArrayOf(.025f,.045f,.075f,.97f)
+            options.add(Element(0f,0f,1.12f,height,Shaders.SOLID).apply {
+                radius=.052f; color=SpatialStyle.surface(); blocks=true
             })
-            label(options,title,-.44f,h/2-.068f,.038f,700,24f,align=-1f).z=.008f
-            rows.forEachIndexed { i,row ->
-                val y=h/2-.15f-i*.105f
-                options.add(Element(0f,y,.92f,.093f,Shaders.SOLID).apply {
-                    radius=.024f; color=floatArrayOf(.13f,.22f,.30f,.88f); onClick=row.second
+            options.add(Element(-.51f,.30f,.013f,.095f,Shaders.SOLID).apply {
+                radius=.006f; color=SpatialStyle.accent()
+            })
+            label(options,"MINERVA",-.465f,.342f,.023f,700,20f,align=-1f,alpha=.72f).z=.008f
+            label(options,optionsTitle.removePrefix("MINERVA · "),-.465f,.282f,.037f,650,23f,align=-1f).z=.008f
+            button(options,Glyph.CLOSE,.465f,.305f,.10f) { dismissOptions() }
+            indices.forEachIndexed { i,index ->
+                val row=optionsRows[index]
+                val y=.15f-i*.10f
+                options.add(Element(0f,y,1.00f,.088f,Shaders.SOLID).apply {
+                    radius=.022f; color=SpatialStyle.control(); onClick=row.second
                 })
-                label(options,row.first,-.42f,y,.035f,550,24f,align=-1f).z=.01f
+                label(options,row.first,-.452f,y,.034f,550,25f,align=-1f).z=.01f
+                label(options,"›",.454f,y,.038f,500,2f,alpha=.65f).z=.01f
             }
+            if(count>1) {
+                button(options,Glyph.BACK,-.39f,-.34f,.095f) {
+                    optionsPage=(optionsPage-1).coerceAtLeast(0); renderOptions()
+                }
+                label(options,"${optionsPage+1} / $count",0f,-.34f,.031f,600)
+                button(options,Glyph.NEXT,.39f,-.34f,.095f) {
+                    optionsPage=(optionsPage+1).coerceAtMost(count-1); renderOptions()
+                }
+            } else label(options,"Clique fora para fechar",0f,-.34f,.025f,500,28f,alpha=.65f)
         }
     }
 
@@ -1148,7 +1177,7 @@ class Scene(
         val w = win.width
         val h = win.height
         p.add(Element(0f, -0.02f, w, h, Shaders.SHADOW).apply { radius = 0.06f; z = -0.02f; color = floatArrayOf(0f, 0f, 0f, 0.45f) })
-        p.add(Element(0f, 0f, w, h, Shaders.GLASS).apply { radius = 0.055f; color = floatArrayOf(0f, 0f, 0f, 0f) })
+        p.add(Element(0f,0f,w+.014f,h+.014f,Shaders.SOLID).apply { radius=.055f; color=SpatialStyle.control(); blocks=true })
         if (win.desktop) {
             label(p, "Desktop virtual · aguardando imagem", 0f, 0.08f, 0.043f, 650)
             label(p, "Se não abrir, volte a DeX Lab", 0f, -0.04f, 0.034f, 500)
@@ -1161,8 +1190,8 @@ class Scene(
         // Compact titlebar + separate controls: works on both portrait and landscape windows.
         val top = h / 2 + 0.078f
         val toolbarW = maxOf(w, 0.56f)
-        p.add(Element(0f, top, toolbarW, 0.135f, Shaders.GLASS).apply {
-            radius = 0.046f; color = floatArrayOf(0.035f, 0.075f, 0.12f, 0.70f)
+        p.add(Element(0f, top, toolbarW, 0.135f, Shaders.SOLID).apply {
+            radius = 0.032f; color = SpatialStyle.surface()
             grab = true
         })
         label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
@@ -1179,8 +1208,8 @@ class Scene(
             Triple(Glyph.FAR, false) { push(win, 1.4f) }
         )
         val step = 0.115f
-        p.add(Element(0f, y, controls.size * step + 0.07f, 0.14f, Shaders.GLASS).apply {
-            radius = 0.06f; color = floatArrayOf(0.025f, 0.065f, 0.10f, 0.54f)
+        p.add(Element(0f, y, controls.size * step + 0.07f, 0.14f, Shaders.SOLID).apply {
+            radius = 0.036f; color = SpatialStyle.surface(); blocks=true
         })
         controls.forEachIndexed { i, item ->
             button(p, item.first, (i - 3) * step, y, 0.105f, selected = item.second) { item.third() }
@@ -1590,6 +1619,13 @@ class Scene(
     fun onScroll(h: Float, v: Float) {
         val target = hit ?: return
         val win = target.element?.window
+        if(options.visible) {
+            if(target.panel===options && v!=0f) {
+                val next=(optionsPage+if(v<0) 1 else -1).coerceIn(0,SpatialStyle.pages(optionsRows.size)-1)
+                if(next!=optionsPage) { optionsPage=next; renderOptions() }
+            }
+            return
+        }
         if (win != null) win.scroll(target.x / win.width + 0.5f, 0.5f - target.y / win.height, h, v)
         else if (homeVisible && tab == Tab.APPS && v != 0f) goTo(page + if (v < 0) 1 else -1)
     }
@@ -2192,9 +2228,9 @@ class Scene(
         for (w in windows) {
             w.panel.visible = !w.minimized && !homeVisible && !scanning && (cinema == null || cinema === w)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
-            w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.GLASS }?.color?.let { c ->
+            w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.SOLID && it.h>.10f }?.color?.let { c ->
                 val active=w===focused && !homeVisible && !w.minimized
-                c[0]=if(active) .08f else .035f; c[1]=if(active) .29f else .075f; c[2]=if(active) .43f else .12f
+                c[0]=if(active) .075f else .035f; c[1]=if(active) .21f else .052f; c[2]=if(active) .31f else .075f
             }
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
             val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
@@ -2279,7 +2315,8 @@ class Scene(
         program.use()
         // Mouse UI feedback must not move the target or shrink its hit area.
         val scale = if (mouse.active) 1f else 1f - e.press * 0.05f
-        place(panel.matrix, e.x, e.y, e.z + e.lift * e.hover * 0.6f, scale)
+        val lift=if(mouse.active) 0f else e.lift*e.hover
+        place(panel.matrix, e.x, e.y, e.z + lift * 0.6f, scale)
         glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
         glUniform1i(program["uMode"], e.mode)
         glUniform2f(program["uSize"], e.w, e.h)
@@ -2291,6 +2328,7 @@ class Scene(
         else glUniform4fv(program["uColor"], 1, e.color, 0)
         val h = hit
         if (h != null && h.element === e) glUniform2f(program["uHit"], h.x, h.y)
+        else glUniform2f(program["uHit"],0f,0f)
         if (e.window != null) {
             glUniformMatrix4fv(program["uTexM"], 1, false, e.window!!.texMatrix, 0)
             Gl.bind(1, e.tex, GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
@@ -2299,7 +2337,7 @@ class Scene(
         }
         drawUnit()
         if (e.front != 0) {
-            place(panel.matrix, e.x, e.y, e.z + 0.004f + e.lift * e.hover, scale * (1f + 0.05f * e.hover))
+            place(panel.matrix, e.x, e.y, e.z + 0.004f + lift, scale * (if(mouse.active) 1f else 1f + 0.05f * e.hover))
             glUniformMatrix4fv(program["uModel"], 1, false, model, 0)
             glUniform1f(program["uHover"], 0f)
             Gl.bind(1, e.front)
