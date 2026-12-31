@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.hypot
 
 /** A virtual display plus its 3D window. Texture work happens on the GL thread. */
-class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellClient, val desktop: Boolean = false) {
+class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellClient, val desktop: Boolean = false, val chatWeb: Boolean = false) {
     val panel = Panel(dist = 2f, free = true)
     val tex = Gl.externalTexture()
     val texMatrix = FloatArray(16)

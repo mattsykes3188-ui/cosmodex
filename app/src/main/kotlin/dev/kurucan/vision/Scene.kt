@@ -32,6 +32,7 @@ class Scene(
         /** Creates the virtual display and launches the app in the background. */
         fun openWindow(window: AppWindow)
         fun launchInDesktop(window: AppWindow, app: AppEntry)
+        fun launchChatIn(window: AppWindow, app: AppEntry)
         fun closeWindow(window: AppWindow)
         fun launchOnPhone(component: String)
         fun settingsChanged()
@@ -60,6 +61,16 @@ class Scene(
     private val tabs = Panel(yaw = 29f, dist = 2f)
     private val status = Panel(pitch = 19.5f, dist = 2f)
     private val dock = Panel(pitch = -31f, dist = 1.65f)
+    private val options = Panel(dist = 1.5f)
+    private val heatHud = Panel(dist = 1.65f)
+    private var heatSignature = ""
+    private var optionYaw = 0f
+    private var optionPitch = 0f
+    private var optionDistance = 2f
+    private var optionTarget: AppWindow? = null
+    private var arcMode = false
+    private var arcYaw = 0f
+    private var arcPitch = 0f
     private var dockDirty = true
     private var dockQuick = false
     private val toast = Panel(pitch = -17f, dist = 1.5f)
@@ -435,6 +446,7 @@ class Scene(
             blocks = false
         })
         label(home, "MINERVA", -0.76f, 0.60f, 0.061f, 700, 15f, align = -1f)
+        launcherChip("ChatGPT", 0.10f, 0.60f, 0.36f, false) { openOptions(true) }
         launcherChip("DeX Lab", 0.53f, 0.60f, 0.40f, windows.any { it.desktop }) { showDesktopLab() }
         val running = windows.map { it.app.component }
         launcherChip("Todos", -0.57f, 0.475f, 0.30f, launcherFilter == LauncherModel.Filter.ALL) { setLauncherFilter(LauncherModel.Filter.ALL) }
@@ -531,6 +543,7 @@ class Scene(
     }
 
     private fun restoreWorkspace(slot: Int) {
+        arcMode = false
         val entries = prefs.workspace(slot)
         if (!WorkspacePlan.canRestore(entries, apps.map { it.component }.toSet(), windows.map { it.app.component }.toSet())) {
             toast("Espaço vazio, app ausente ou limite de 3 janelas"); return
@@ -555,6 +568,142 @@ class Scene(
             element.h = 0.033f * t.height / TextPainter.PX
             element.w = element.h * t.width / t.height
         }
+    }
+
+    private fun dismissOptions() {
+        options.visible = false; options.alpha = 0f
+    }
+
+    private fun layoutArc() {
+        if (cinema != null) return
+        val visible = windows.filterNot { it.minimized || it.closed }
+        if (visible.isEmpty()) return
+        val ordered = if (visible.size == 3 && focused in visible) {
+            val side = visible.filter { it !== focused }
+            listOf(side[0],focused!!,side[1])
+        } else visible
+        val d = 2.2f
+        val placements = ArcLayout.compute(ordered.map { maxOf(it.width + .16f,.88f) },d,(d/2f).pow(.85f))
+        ordered.forEachIndexed { i,w ->
+            val p=w.panel; val yaw=arcYaw+placements[i].offset
+            val dir=FloatArray(3)
+            Panel.direction(yaw,arcPitch,dir)
+            for (j in 0..2) p.targetPos[j]=eye[j]+dir[j]*d
+            p.targetYaw=yaw; p.targetPitch=arcPitch; p.targetScale=placements[i].scale
+            w.distance=d; w.movedByUser=true
+        }
+        dockDirty=true
+    }
+
+    private fun bringHere(w:AppWindow) {
+        if (w.closed || w !in windows) { dismissOptions(); return }
+        dismissOptions(); exitCinema(true); arcMode=false
+        w.minimized=false; focus(w); w.movedByUser=true
+        place(w,optionYaw,optionPitch,optionDistance)
+        setHome(false); dockDirty=true
+    }
+
+    private fun openOptions(chat:Boolean=false) {
+        optionYaw=rayYaw(); optionPitch=rayPitch().coerceIn(-60f,60f)
+        optionDistance=(hit?.t ?: 2f).coerceIn(1.1f,5f)
+        optionTarget=windows.firstOrNull { it.panel === hit?.panel } ?: focused
+        // Near, compact popup anchored to the original click, with clamped vertical pitch.
+        val headYaw=deg(atan2(headNow[8],headNow[10]))
+        val headPitch=deg(asin((-headNow[9]).coerceIn(-1f,1f)))
+        options.yaw=headYaw+angle(optionYaw-headYaw).coerceIn(-18f,18f)
+        options.pitch=(headPitch+(optionPitch-headPitch).coerceIn(-12f,12f)).coerceIn(-65f,65f)
+        options.targetYaw=options.yaw; options.targetPitch=options.pitch
+        options.visible=true; options.alpha=1f
+        if (chat) buildChatOptions() else buildOptions()
+        options.update(1f,eye)
+    }
+
+    private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>) {
+        options.rebuild {
+            val h=.14f+rows.size*.105f
+            options.add(Element(0f,0f,1.02f,h,Shaders.GLASS).apply {
+                radius=.055f; color=floatArrayOf(.025f,.045f,.075f,.97f)
+            })
+            label(options,title,-.44f,h/2-.068f,.038f,700,24f,align=-1f).z=.008f
+            rows.forEachIndexed { i,row ->
+                val y=h/2-.15f-i*.105f
+                options.add(Element(0f,y,.92f,.093f,Shaders.SOLID).apply {
+                    radius=.024f; color=floatArrayOf(.13f,.22f,.30f,.88f); onClick=row.second
+                })
+                label(options,row.first,-.42f,y,.035f,550,24f,align=-1f).z=.01f
+            }
+        }
+    }
+
+    private fun buildOptions() {
+        optionRows("MINERVA · Opções",listOf(
+            "Trazer janela para cá" to { buildBringOptions() },
+            (if (arcMode) "Separar janelas" else "Unir em arco") to {
+                dismissOptions(); exitCinema(true)
+                if (windows.isEmpty()) toast("Abra pelo menos uma janela")
+                else if (arcMode) { arcMode=false; windows.forEach { it.movedByUser=false }; arrange(); setHome(false) }
+                else { arcMode=true; arcYaw=optionYaw; arcPitch=optionPitch.coerceIn(-30f,30f); layoutArc(); setHome(false) }
+            },
+            "ChatGPT · abrir" to { buildChatOptions() },
+            "Aplicativos" to { dismissOptions(); setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) },
+            "Configurações" to { dismissOptions(); setHome(true); show(Tab.SETTINGS) },
+            "Fechar menu" to { dismissOptions() }
+        ))
+    }
+
+    private fun buildBringOptions() {
+        val rows=windows.filterNot { it.closed }.sortedBy { if(it===optionTarget) 0 else 1 }.map { w ->
+            (w.app.label.take(22)+if(w.minimized) " · min." else "") to { bringHere(w) }
+        }
+        optionRows("Qual janela trazer?",rows+("Voltar" to { buildOptions() }))
+    }
+
+    private fun buildChatOptions() {
+        val native=apps.firstOrNull { it.component.startsWith("com.openai.chatgpt/") }
+        val browsers=ChatBrowser.packages.mapNotNull { pkg -> apps.firstOrNull { it.component.startsWith(pkg+"/") } }.take(4)
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        native?.let { app -> rows.add("ChatGPT · aplicativo" to { dismissOptions(); open(app) }) }
+        val dex=windows.firstOrNull { it.desktop && it.launchReady && !it.closed }
+        if (dex!=null && browsers.isNotEmpty()) {
+            val browser=browsers.first()
+            rows.add("ChatGPT no DeX" to { dismissOptions(); host.launchChatIn(dex,browser); restoreWindow(dex) })
+        }
+        browsers.forEach { app -> rows.add(("Web · "+app.label.take(19)) to { dismissOptions(); open(app,chatWeb=true) }) }
+        if(rows.isEmpty()) rows.add("Instale um navegador" to { dismissOptions(); toast("Instale Chrome ou Samsung Internet no Android") })
+        optionRows("ChatGPT · abrir sessão",rows.take(6)+("Voltar" to { buildOptions() }))
+    }
+
+    private fun updateHeatHud(ease:Float) {
+        val level=thermal.level
+        val state=when(level) {
+            ThermalGuard.Level.COOL -> "NORMAL"
+            ThermalGuard.Level.WARM -> "MORNO"
+            ThermalGuard.Level.HOT -> "QUENTE"
+            ThermalGuard.Level.CRITICAL -> "CRÍTICO"
+        }
+        val sig=thermal.temperatureLabel+"|"+thermal.batteryPercent+"|"+state
+        if(sig!=heatSignature) {
+            heatSignature=sig
+            heatHud.rebuild {
+                heatHud.add(Element(0f,0f,.58f,.16f,Shaders.SOLID).apply {
+                    radius=.045f; blocks=false
+                    color=when(level) {
+                        ThermalGuard.Level.COOL -> floatArrayOf(.055f,.18f,.16f,.90f)
+                        ThermalGuard.Level.WARM -> floatArrayOf(.38f,.23f,.075f,.95f)
+                        else -> floatArrayOf(.54f,.09f,.075f,.98f)
+                    }
+                })
+                label(heatHud,thermal.temperatureLabel+" · "+state,0f,.033f,.034f,700,20f).z=.006f
+                label(heatHud,"Bateria "+(if(thermal.batteryPercent<0) "--" else thermal.batteryPercent.toString()+"%"),0f,-.035f,.028f,500).z=.006f
+            }
+        }
+        val yaw=deg(atan2(headNow[8],headNow[10]))
+        val pitch=deg(asin((-headNow[9]).coerceIn(-1f,1f)))
+        heatHud.targetYaw=yaw-18f
+        heatHud.targetPitch=(pitch+18f).coerceIn(-65f,65f)
+        if (!heatHud.visible) { heatHud.yaw=heatHud.targetYaw; heatHud.pitch=heatHud.targetPitch }
+        heatHud.visible=true
+        heatHud.update(ease,eye)
     }
 
     private fun showDesktopLab() {
@@ -846,14 +995,15 @@ class Scene(
 
     // ---------------------------------------------------------------- windows
 
-    private fun open(app: AppEntry, saved: WindowPlacement? = null, anchor: Float = home.yaw) {
+    private fun open(app: AppEntry, saved: WindowPlacement? = null, anchor: Float = home.yaw, chatWeb: Boolean = false) {
         windows.firstOrNull { it.app.component == app.component }?.let {
             if (saved != null) applyPlacement(it, saved, anchor) else restoreWindow(it)
+            if (chatWeb && it.launchReady) host.launchChatIn(it,app)
             return
         }
         if (shell.service == null) {
             if (ShellClient.isReady()) {
-                waiting = app
+                if (!chatWeb) waiting = app
                 host.reconnect()
                 toast("Connecting for ${app.label}; it will open when ready")
             } else toast("Shizuku inativo. Confira a tela inicial")
@@ -868,7 +1018,7 @@ class Scene(
             app.backTex = Gl.texture(app.back)
             app.frontTex = Gl.texture(app.front)
         }
-        val window = AppWindow(app, app.landscape, shell)
+        val window = AppWindow(app, app.landscape || chatWeb, shell, chatWeb = chatWeb)
         windows.add(window)
         focused = window
         if (saved == null) { buildWindow(window); arrange() } else applyPlacement(window, saved, anchor)
@@ -886,6 +1036,7 @@ class Scene(
 
     /** The newest goes in the middle, the others on either side; windows moved by the user are left alone. */
     private fun arrange() {
+        if (arcMode) { layoutArc(); return }
         val center = home.yaw
         fun yawOf(w: AppWindow) = deg(atan2(-(w.panel.targetPos[0] - eye[0]), -(w.panel.targetPos[2] - eye[2])))
         val visible = windows.filterNot { it.minimized }
@@ -1025,6 +1176,7 @@ class Scene(
 
     /** Lines up all windows on an arc in front of the gaze direction. */
     private fun gather() {
+        arcMode = false
         exitCinema(true)
         if (windows.isEmpty()) return
         val yaw = deg(atan2(headNow[8], headNow[10]))
@@ -1081,6 +1233,7 @@ class Scene(
         val p = win.panel
         val to = FloatArray(3) { p.targetPos[it] - eye[it] }
         val d = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.1f)
+        arcMode = false
         win.movedByUser = true
         place(win, deg(atan2(-to[0], -to[2])), deg(asin(to[1] / d)), d * factor)
         showDistance(win)
@@ -1148,12 +1301,14 @@ class Scene(
     private fun resize(win: AppWindow, delta: Float) {
         win.size = (win.size + delta).coerceIn(0.5f, 2.5f)
         buildWindow(win)
+        if (arcMode && cinema == null) layoutArc()
     }
 
     private fun minimizeWindow(win: AppWindow) {
         if (win.closed || win.minimized) return
         if (cinema === win) exitCinema(true)
         win.minimized = true
+        if (arcMode) layoutArc()
         if (focused === win) focused = windows.lastOrNull { !it.minimized }
         dockDirty = true
         statusText = ""
@@ -1168,7 +1323,7 @@ class Scene(
         win.minimized = false
         if (cinema != null && cinema !== win) exitCinema(true)
         focus(win)
-        if (wasMinimized && !win.movedByUser) arrange()
+        if (wasMinimized && (arcMode || !win.movedByUser)) arrange()
         dockDirty = true
         setHome(false)
     }
@@ -1178,6 +1333,7 @@ class Scene(
         if (pressed?.panel === win.panel) cancelPress()
         if (hoverWindow === win) { win.mouseHoverExit(); hoverWindow = null }
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
+        if (optionTarget === win) optionTarget = null
         windows.remove(win)
         if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
         if (cinema === win) exitCinema(false)
@@ -1199,7 +1355,7 @@ class Scene(
     fun onDisplayRotated(displayId: Int) {
         val win = windows.firstOrNull { it.displayId == displayId } ?: return
         if (pressed?.panel === win.panel) cancelPress()
-        if (!win.desktop && win.flip(false)) buildWindow(win)
+        if (!win.desktop && win.flip(false)) { buildWindow(win); if (arcMode && cinema == null) layoutArc() }
     }
 
     private fun back(win: AppWindow) {
@@ -1209,6 +1365,7 @@ class Scene(
 
     private fun setHome(visible: Boolean) {
         if (isDown) cancelPress()
+        dismissOptions()
         homeVisible = visible || windows.isEmpty()
         if (homeVisible) {
             dockQuick = false
@@ -1227,12 +1384,14 @@ class Scene(
 
     /** Physical back key: back inside an app, exit on the home view. */
     fun onBack() {
+        if (options.visible) { dismissOptions(); return }
         if (scanning) return finishScan("Scan skipped")
         val win = focused
         if (!homeVisible && win != null) back(win) else host.exit()
     }
 
     fun onHome() {
+        if (options.visible) { dismissOptions(); return }
         if (scanning) return
         if (windows.isNotEmpty()) setHome(!homeVisible)
     }
@@ -1413,8 +1572,8 @@ class Scene(
         aimMouse()
         hit = pick()
         if (edges.hands) {
-            cancelMouseButtons()
-            if (scanning) finishScan("Mapeamento ignorado") else onHome()
+            cancelPress()
+            if (scanning) finishScan("Mapeamento ignorado") else if (options.visible) dismissOptions() else openOptions()
             return false
         }
         val target = hit
@@ -1424,7 +1583,7 @@ class Scene(
             if (desktop != null && target != null) {
                 contextWindow = desktop
                 desktop.beginContextMouse(target.x / desktop.width + .5f, .5f - target.y / desktop.height)
-            } else if (scanning) finishScan("Mapeamento ignorado") else onHome()
+            } else if (scanning) finishScan("Mapeamento ignorado") else if (options.visible) dismissOptions() else openOptions()
         }
         if (wasSecondary && !mouse.secondaryDown) {
             contextWindow?.endContextMouse(); contextWindow = null
@@ -1441,6 +1600,7 @@ class Scene(
 
     fun mouseOff() {
         cancelMouseButtons()
+        dismissOptions()
         hoverWindow?.mouseHoverExit(); hoverWindow = null
         mouse.clear(); handGone()
     }
@@ -1496,6 +1656,7 @@ class Scene(
     fun press(): Boolean {
         if (isDown) return true
         val h = pick()
+        if (options.visible && h?.panel !== options) { dismissOptions(); return true }
         hit = h
         pressed = h
         isDown = true
@@ -1594,6 +1755,7 @@ class Scene(
                 val pitchDelta = rayPitch() - pressPitch
                 if (!gestureMoved && !SpatialGesture.intentionalMove(yawDelta, pitchDelta, reach, handPressed)) return
                 gestureMoved = true
+                arcMode = false
                 w.movedByUser = true
                 val factor = SpatialGesture.reachFactor(reach)
                 val zone = if (handPressed) 1.5f else 0.6f
@@ -1631,6 +1793,7 @@ class Scene(
                 w.distance = hypot(hypot(w.panel.targetPos[0]-eye[0],w.panel.targetPos[1]-eye[1]),w.panel.targetPos[2]-eye[2])
             }
             buildWindow(w)
+            if (arcMode && cinema == null) layoutArc()
         }
         else if (!longFired && !swiped) {
             // Small slips during a hand press must not cancel the click.
@@ -1640,6 +1803,8 @@ class Scene(
     }
 
     private fun panels(): List<Panel> = buildList {
+        if (options.visible) add(options)
+        if (heatHud.alpha > 0.01f) add(heatHud)
         if (!mousePresent && !mouse.active && recoveryPanel.alpha > 0.01f) add(recoveryPanel)
         if (wrist.alpha > 0.01f) add(wrist)
         if (toast.alpha > 0.01f) add(toast)
@@ -1801,6 +1966,8 @@ class Scene(
             }
         }
         updateRecoveryPanel(now, ease)
+        updateHeatHud(ease)
+        if (options.visible) options.update(1f,eye)
         if (tab == Tab.APPS) layoutPages()
 
         hit = pick()

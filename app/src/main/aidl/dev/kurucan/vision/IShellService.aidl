@@ -22,4 +22,5 @@ interface IShellService {
     int createDesktopDisplay(in Surface surface) = 10;
     String desktopTasks(int displayId) = 11;
     oneway void mouse(int displayId, int action, float x, float y, int buttons, int changed, long downTime) = 12;
+    String launchChat(int displayId, String packageName) = 13;
 }

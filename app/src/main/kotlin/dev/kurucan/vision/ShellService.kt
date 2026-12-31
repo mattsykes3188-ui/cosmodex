@@ -106,11 +106,21 @@ class ShellService(base: Context) : IShellService.Stub() {
         // Only a plain "package/activity" name is accepted, so nothing can be smuggled in as an extra `am` option.
         if (!COMPONENT.matches(component)) return "Invalid component"
         // Arguments are passed as an array; no shell interpretation.
-        val process = ProcessBuilder(
-            "am", "start", "--display", displayId.toString(),
+        return runLaunch(listOf("am", "start", "--display", displayId.toString(),
             "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-            "-f", "0x10000000", "-n", component,
-        ).redirectErrorStream(true).start()
+            "-f", "0x10000000", "-n", component))
+    }
+
+    override fun launchChat(displayId: Int, packageName: String): String? {
+        if (!displays.containsKey(displayId)) return "Display closed"
+        if (!ChatBrowser.allowed(packageName)) return "Browser not supported"
+        return runLaunch(listOf("am", "start", "--display", displayId.toString(),
+            "-a", "android.intent.action.VIEW", "-d", ChatBrowser.URL,
+            "-f", "0x10000000", "-p", packageName))
+    }
+
+    private fun runLaunch(args: List<String>): String? {
+        val process = ProcessBuilder(args).redirectErrorStream(true).start()
         // Drain the pipe concurrently so readText cannot defeat the launch timeout.
         val output = StringBuffer()
         val reader = Thread {

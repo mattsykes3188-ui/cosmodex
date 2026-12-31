@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Produtividade RC9
+
+Botão direito fora do conteúdo DeX ou botão do meio abre opções espaciais: trazer janela ao ponto clicado, unir/separar em arco, ChatGPT, aplicativos e ajustes. O arco reúne as telas em painéis planos contíguos, não altera resolução e reordena ao redimensionar. Arrastar manualmente ou trazer uma janela desativa o agrupamento. ChatGPT abre o app instalado ou o site oficial em navegadores existentes; use navegadores distintos para tentar até três displays independentes, ou abas dentro do navegador no DeX. A ROM/navegador pode reutilizar tarefas, não há promessa de múltiplas instâncias nem automação. Login é diretamente no navegador. O HUD mostra temperatura da bateria, carga e estado térmico do Android, inclusive no cinema. Não é leitura de temperatura do chip. Os limites térmicos existentes são mantidos; a gravação pausa em HOT.
+
 ## Perfil Galaxy S24 FE (RC8)
 
 Detectado automaticamente em modelos Samsung SM-S721. Em Controle e interação, use **Aplicar configuração S24 FE** para configurar Auto, diagnóstico, desligar mapeamento ARCore e gravação. Não modifica IPD, lentes, layouts ou a preferência de mãos. O perfil pode ser desativado. Com mouse conectado, processamento de mãos é suspenso e volta quando desconectado, se habilitado. A câmera de passthrough continua disponível. Renderização visa 60 Hz; escala Auto 70–100%, Nitidez 70–115%, Economia 70–85%, com limites térmicos. São metas e parâmetros, não medições físicas. O DeX mantém seu display 1920×1080. 

@@ -415,11 +415,11 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         when (next) {
             ThermalGuard.Level.HOT -> {
                 if (wakeArmed) endWake("Ativação pausada por temperatura")
-                post { it.toast("Phone is warm: camera paused (hand and room tracking stopped)") }
+                post { it.toast("Temperatura alta: câmera pausada. Retire os óculos se o aparelho estiver quente.") }
                 applyCamera()
             }
             ThermalGuard.Level.CRITICAL -> {
-                Toast.makeText(this, "VR was closed because the phone got too hot. Let it cool down for a bit.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Minerva encerrada por proteção térmica. Retire o aparelho dos óculos e deixe esfriar.", Toast.LENGTH_LONG).show()
                 finish()
             }
             else -> applyCamera()
@@ -487,7 +487,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 val service = shell.service ?: error("Shizuku is not connected")
                 window.displayId = if (window.desktop) service.createDesktopDisplay(window.surface)
                     else service.createDisplay("Minerva: ${window.app.label}", w, h, window.density, window.surface)
-                if (window.closed || window.desktop) null else service.launch(window.displayId, window.app.component)
+                if (window.closed || window.desktop) null else if (window.chatWeb) service.launchChat(window.displayId,window.app.component.substringBefore('/'))
+                else service.launch(window.displayId, window.app.component)
             } catch (e: Exception) {
                 Log.e("Vision", "window", e)
                 e.message ?: e.javaClass.simpleName
@@ -519,6 +520,17 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             if (window.closed || !window.desktop || !window.launchReady || window.displayId < 0) return@execute
             val result = runCatching { val service = shell.service ?: error("Shizuku indisponível"); service.launch(window.displayId, app.component) }
             post { it.toast(if(result.isSuccess && result.getOrNull()==null) "Solicitação de abertura enviada ao desktop" else "Não foi possível iniciar o app no desktop") }
+        }
+    }
+
+    override fun launchChatIn(window: AppWindow, app: AppEntry) {
+        io.execute {
+            if (window.closed || !window.launchReady || window.displayId < 0) return@execute
+            val result = runCatching {
+                val service = shell.service ?: error("Shizuku indisponível")
+                service.launchChat(window.displayId,app.component.substringBefore('/'))
+            }
+            post { it.toast(if(result.isSuccess && result.getOrNull()==null) "ChatGPT solicitado ao navegador" else "Navegador recusou abertura do ChatGPT") }
         }
     }
 
@@ -969,7 +981,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     /** When on, every ~33 ms renders and records a flat undistorted view, separate from the headset view. */
     private fun recordDemo(s: Scene, dt: Float) {
-        if (!prefs.demo || !started) return stopDemo()
+        if (!prefs.demo || !started || level >= ThermalGuard.Level.HOT) return stopDemo()
         if (recorder == null && !demoFailed) {
             recorder = DemoRecorder.start(this)
             if (recorder == null) {
