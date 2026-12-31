@@ -17,8 +17,9 @@ class SpatialStyleTest {
         assertEquals(listOf(5,6,7),SpatialStyle.range(8,99).toList())
     }
     @Test fun paletteIsIndependentAndNormalized() {
+        val original=SpatialStyle.surface().copyOf()
         val a=SpatialStyle.surface();a[0]=1f
-        assertEquals(.035f,SpatialStyle.surface()[0],0f)
+        assertArrayEquals(original,SpatialStyle.surface(),0f)
         assertTrue(listOf(SpatialStyle.surface(),SpatialStyle.control(),SpatialStyle.selected(),SpatialStyle.accent()).all { c -> c.size==4 && c.all { it in 0f..1f } })
     }
 }
