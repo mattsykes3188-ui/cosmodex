@@ -1,6 +1,6 @@
 package dev.kurucan.vision
 
-data class V9Clip(val id:String,val title:String,val category:String,val mode:String,val kind:String,val fps:Float)
+data class V9Clip(val id:String,val title:String,val category:String,val mode:String,val kind:String,val fps:Float,val timing:List<Int> = emptyList())
 
 /** State machine matching the V9.1 preview. All times count only while eligible. */
 class V9Behavior(private val clips:Map<String,V9Clip>){
@@ -126,6 +126,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             }
             Phase.SEATED->frame=frameFor(elapsed,c.fps,if(c.mode=="once")"pingpong" else c.mode)
             Phase.ACTION->{
+                if(c.timing.isNotEmpty()){
+                    val total=c.timing.sum()
+                    if(total<=0||elapsed>=total){idle();return}
+                    frame=timedFrame(elapsed,c.timing)
+                    return
+                }
                 if(c.mode=="poses"){frame=pose;return}
                 if(c.mode=="loop"||c.mode=="pingpong"){frame=frameFor(elapsed,c.fps,c.mode);return}
                 val forward=step*8;val reverse=key in listOf("sit","sit_alt","sit_alt2","sleep")
@@ -137,6 +143,14 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         }
     }
     companion object{
+        fun timedFrame(t:Float,timing:List<Int>):Int{
+            var left=t.coerceAtLeast(0f)
+            for((index,ms) in timing.withIndex()){
+                if(left<ms)return index
+                left-=ms
+            }
+            return (timing.size-1).coerceAtLeast(0)
+        }
         fun frameFor(t:Float,fps:Float,mode:String):Int{
             val i=(t*fps/1000f).toInt().coerceAtLeast(0)
             return when(mode){"pingpong"->7-kotlin.math.abs(7-i%14);"loop"->i%8;else->minOf(7,i)}

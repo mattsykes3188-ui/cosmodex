@@ -39,6 +39,17 @@ class V9BehaviorTest{
         assertEquals(V9Navigation.spots[1].point.x,b.point.x,.001f)
         assertEquals(V9Navigation.spots[1].point.z,b.point.z,.001f)
     }
+    @Test fun extendedClipKeepsAllFramesAndIndividualTiming(){
+        val timing=List(48){if(it==0)400 else 100}
+        val b=V9Behavior(clips+("rc28_pop" to V9Clip("rc28_pop","Pop","Dance","once","full",4f,timing)))
+        assertTrue(b.play("rc28_pop",false,emptyList()))
+        repeat(4){b.tick(100f,true,true,false,emptyList())}
+        assertEquals(1,b.frame)
+        repeat(46){b.tick(100f,true,true,false,emptyList())}
+        assertEquals(47,b.frame)
+        b.tick(100f,true,true,false,emptyList())
+        assertEquals(V9Behavior.Phase.IDLE,b.phase)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}

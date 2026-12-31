@@ -16,11 +16,46 @@ class V9Library(private val context:Context){
             val v=data.getJSONObject(id)
             V9Clip(id,v.getString("name"),v.getString("category"),v.getString("mode"),v.getString("kind"),v.getDouble("fps").toFloat().coerceIn(1f,12f))
         }
+    }.getOrDefault(emptyMap()) + runCatching {
+        val data=JSONObject(context.assets.open("$dir/extended/manifest.json").bufferedReader().use{it.readText()}).getJSONObject("clips")
+        data.keys().asSequence().associateWith { id ->
+            require(id.matches(Regex("rc28_[a-z0-9_]+")))
+            val v=data.getJSONObject(id)
+            val times=v.getJSONArray("timing")
+            require(times.length() in 1..120)
+            val timing=(0 until times.length()).map{times.getInt(it).coerceIn(80,5000)}
+            V9Clip(id,v.getString("name"),v.getString("category"),"once","full",4f,timing)
+        }
     }.getOrDefault(emptyMap())
     var available=clips.containsKey("idle")&&clips.containsKey("sit_floor");private set
     private var idle=intArrayOf()
     private var active=intArrayOf()
     private var loaded=""
+    private var extendedPage=""
+    private var extendedTextures=intArrayOf()
+    private fun extendedTexture(id:String,frame:Int):Int{
+        val count=clips[id]?.timing?.size?:return 0
+        val index=frame.coerceIn(0,count-1)
+        val page=index/8
+        val key="$id/$page"
+        if(extendedPage!=key){
+            val next=mutableListOf<Int>()
+            try{
+                val bitmap=context.assets.open("$dir/extended/$id/$page.webp").use{BitmapFactory.decodeStream(it)}?:return 0
+                try{
+                    val w=bitmap.width/4;val h=bitmap.height/2
+                    require(w==640&&h==736)
+                    for(i in 0 until minOf(8,count-page*8)){
+                        val cell=Bitmap.createBitmap(bitmap,i%4*w,i/4*h,w,h)
+                        try{next.add(Gl.texture(cell))}finally{cell.recycle()}
+                    }
+                }finally{bitmap.recycle()}
+                extendedTextures.forEach(Gl::delete)
+                extendedTextures=next.toIntArray();extendedPage=key
+            }catch(e:Exception){next.forEach(Gl::delete);return 0}
+        }
+        return extendedTextures.getOrElse(index%8){0}
+    }
     private fun load(id:String):IntArray{
         val ids=mutableListOf<Int>()
         return try {
@@ -39,6 +74,11 @@ class V9Library(private val context:Context){
     fun texture(id:String,frame:Int):Int{
         if(!available)return 0
         if(idle.isEmpty()){idle=load("idle");if(idle.isEmpty()){available=false;return 0}}
+        if(clips[id]?.timing?.isNotEmpty()==true){
+            val tex=extendedTexture(id,frame)
+            return if(tex!=0)tex else idle[0]
+        }
+        if(extendedTextures.isNotEmpty()){extendedTextures.forEach(Gl::delete);extendedTextures=intArrayOf();extendedPage=""}
         if(id=="idle"||id !in clips)return idle[frame.coerceIn(0,7)]
         if(loaded!=id){
             val next=load(id)
