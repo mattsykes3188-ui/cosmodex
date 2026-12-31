@@ -71,6 +71,10 @@ class Scene(
     }
     private val mascotContext=context.applicationContext
     private val v9=V9Library(mascotContext)
+    private val mascotAudio=mascotContext.getSystemService(android.media.AudioManager::class.java)
+    private var mediaPollAt=0L
+    private var mediaActive=false
+    private var mediaSamples=0
     private val living=V9Behavior(v9.clips)
     private val livingWorld=V9World()
     private var livingWelcomed=false
@@ -2608,7 +2612,7 @@ class Scene(
     private fun buildLivingOptions() {
         optionRows("MINERVA · Central da personagem",listOf(
             "Animações e poses · ${v9.clips.values.count{it.kind!="bust"}}" to {buildLivingCategories()},
-            "Movimentação e descanso" to {buildLivingMovement()},
+            "Colocar Minerva no ambiente" to {dismissOptions();prefs.mascotVisible=true;prefs.mascotRoutine=true;ensureLivingAnchor();living.resumeRoutine(livingObstacles())},
             "Comportamento e rotina" to {buildLivingRoutine()},
             "Trazer Minerva para perto" to {dismissOptions();prefs.mascotVisible=true;livingWorld.anchor(eye,headYawNow());living.reset(prefs.mascotLeft)},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
@@ -2628,6 +2632,7 @@ class Scene(
                 prefs.mascotRoutine=!prefs.mascotRoutine;ensureLivingAnchor();living.resumeRoutine(livingObstacles());buildLivingRoutine()
             },
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
+            (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
     }
@@ -2647,10 +2652,16 @@ class Scene(
         mascot.visible=prefs.mascotVisible&&!scanning&&cinema==null&&!focusMode&&!environment.isCamera
         if(mascot.visible){
             ensureLivingAnchor()
-            val quiet=!homeVisible&&!options.visible&&!isDown&&now-mascotLastInput>=MascotRoutine.QUIET_MS
+            val quiet=!options.visible&&!isDown
+            if(now>=mediaPollAt){
+                mediaPollAt=now+750L
+                val active=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
+                mediaSamples=if(active)(mediaSamples+1).coerceAtMost(2) else 0
+                mediaActive=mediaSamples>=2
+            }
             val obstacles=livingObstacles()
             if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
-            living.tick(dt*1000f,!options.visible&&!isDown,quiet,prefs.mascotRoutine,obstacles)
+            living.tick(dt*1000f,true,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{

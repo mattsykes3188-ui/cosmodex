@@ -14,6 +14,7 @@ class Prefs(context: Context) {
     var mascotVisible by bool("mascotVisible", true)
     var mascotLeft by bool("mascotLeft", false)
     var mascotRoutine by bool("mascotRoutine", true)
+    var mascotMusic by bool("mascotMusic", true)
     fun launcherPins(): Set<String>? = store.getStringSet("minerva_pins", null)?.toSet()
     fun saveLauncherPins(pins: Set<String>) { store.edit().putStringSet("minerva_pins", pins.toSet()).apply() }
     var workspaceLayout by int("workspaceLayout", 0, 0..1)

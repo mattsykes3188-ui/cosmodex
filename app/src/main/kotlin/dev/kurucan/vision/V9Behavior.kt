@@ -16,6 +16,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var elapsed=0f
     private var wait=18000f
     private var routineIndex=0
+    private var danceIndex=0
+    private var musicWait=0f
+    private var manualGrace=0f
+    private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
     private var pose=0
     private var queued:Request?=null
     private var seatNext:Request?=null
@@ -30,7 +34,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
-        manual=false;wait=18000f;routineIndex=0;idle()
+        manual=false;wait=18000f;routineIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;idle()
     }
     private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
@@ -40,7 +44,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun play(id:String,auto:Boolean,obstacles:List<V9Navigation.Obstacle>,selectedPose:Int=0):Boolean{
         val c=clips[id]?:return false
         if(c.kind=="bust")return false
-        manual=!auto;if(!auto)wait=18000f
+        manual=!auto;if(!auto){wait=18000f;manualGrace=12000f}
         val req=Request(id,auto,selectedPose.coerceIn(0,7))
         if(phase==Phase.STAND){queued=req;automatic=auto;return true}
         if(seated||phase==Phase.SIT_DOWN){
@@ -61,10 +65,23 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(id=="sit_floor"){seatNext=null;begin(id,auto,Phase.SIT_DOWN);return true}
         pose=req.pose;begin(id,auto,Phase.ACTION,if(c.mode=="poses")pose else 0);return true
     }
-    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>){
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
-        if(automatic&&!quiet&&phase!=Phase.IDLE)return
+        musicWait=(musicWait-dt).coerceAtLeast(0f)
+        if(phase==Phase.IDLE&&manual){
+            manualGrace=(manualGrace-dt).coerceAtLeast(0f)
+            if(manualGrace==0f)manual=false
+        }
+        if(music&&routine&&quiet&&!manual&&musicWait==0f&&
+            (phase==Phase.IDLE||phase==Phase.HOLD)){
+            val choices=dances.filter{it in clips}
+            val clear=listOf(-.65f,0f,.65f).all{x->listOf(-.65f,0f,.65f).all{z->
+                V9Navigation.clear(point,V9Navigation.Point(point.x+x,point.z+z),obstacles)}}
+            if(choices.isNotEmpty()&&clear){
+                if(play(choices[danceIndex++%choices.size],true,obstacles)){musicWait=2500f;return}
+            }else musicWait=3000f
+        }
         val c=clips[key]?:return
         val step=1000f/c.fps
         elapsed+=dt
@@ -73,7 +90,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 frame=frameFor(elapsed,c.fps,"loop")
                 if(!routine||manual||!quiet)return
                 wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
-                val actions=listOf("walk","stretch","sit_floor","sleep")
+                val actions=listOf("walk","stretch","think","sit_floor","rc28_aceno","sleep").filter{it in clips}
                 val id=actions[routineIndex++%actions.size];wait=22000f+(routineIndex%3)*5000f
                 if(!play(id,true,obstacles)&&id=="walk")play("stretch",true,obstacles)
             }
@@ -133,7 +150,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                     return
                 }
                 if(c.mode=="poses"){frame=pose;return}
-                if(c.mode=="loop"||c.mode=="pingpong"){frame=frameFor(elapsed,c.fps,c.mode);return}
+                if(c.mode=="loop"||c.mode=="pingpong"){
+                    if(automatic&&elapsed>=step*(if(c.mode=="pingpong")14 else 8)){idle();return}
+                    frame=frameFor(elapsed,c.fps,c.mode);return
+                }
                 val forward=step*8;val reverse=key in listOf("sit","sit_alt","sit_alt2","sleep")
                 val hold=if(key=="sleep")2500f else 650f
                 val duration=forward+hold+if(reverse)step*7 else 0f

@@ -50,6 +50,24 @@ class V9BehaviorTest{
         b.tick(100f,true,true,false,emptyList())
         assertEquals(V9Behavior.Phase.IDLE,b.phase)
     }
+    @Test fun musicStartsDanceAndManualSelectionHasPriority(){
+        val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
+        val b=V9Behavior(clips+(dance.id to dance))
+        b.tick(100f,true,true,true,emptyList(),music=true)
+        assertEquals(dance.id,b.key)
+        b.play("wave",false,emptyList())
+        b.tick(100f,true,true,true,emptyList(),music=true)
+        assertEquals("wave",b.key)
+    }
+    @Test fun musicDoesNotStartDanceWhenDisabledOrBlocked(){
+        val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
+        val b=V9Behavior(clips+(dance.id to dance))
+        b.tick(100f,true,true,false,emptyList(),music=true)
+        assertEquals("idle",b.key)
+        val obstacle=V9Navigation.Obstacle(b.point,0f,1f,1f)
+        b.tick(100f,true,true,true,listOf(obstacle),music=true)
+        assertEquals("idle",b.key)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}
