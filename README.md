@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Desempenho por monitor RC13
+
+Economia por monitor (padrão no S24 FE) limita a frequência de aquisição de novas texturas dos monitores secundários: intervalos de 33/50/67 ms conforme calor e pressão de RAM; janelas escondidas 67/100 ms. Monitor ativo, sob cursor ou em interação e cinema não têm esse limite. Todos os displays continuam conectados e a textura pendente continua sendo consumida periodicamente. Isso não limita o FPS interno do app, nem comprova redução de RAM ou temperatura. Dock > Janelas > Desempenho e RAM mostra memória disponível do sistema (ActivityManager), atualizações de textura por segundo e estimativa de três buffers RGBA por display, não memória do aplicativo. Atualize para consultar as leituras. O HUD térmico indica baixa memória. Nenhum encerramento automático novo por pressão de memória; proteção térmica e detecção de display sem conteúdo permanecem.
+
 ## Gerenciador de monitores RC12
 
 Dock > Janelas ou menu contextual > Gerenciar monitores mostra os três slots numerados, incluindo minimizados. O foco fica destacado na barra superior e no dock. Ctrl+Alt+1/2/3 seleciona monitor, Ctrl+Alt+M abre gerenciador, Ctrl+Alt+A alterna arco, Ctrl+Alt+G reúne, Ctrl+Alt+H abre/fecha launcher e Ctrl+Alt+F alterna cinema. Cliques e teclas entram na mesma fila por frame; tecla solta volta ao display original e teclas presas são liberadas ao perder foco. O arco preserva ordem dos slots ao alternar foco. Sem aumentar o limite de três displays.

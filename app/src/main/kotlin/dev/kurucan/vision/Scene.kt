@@ -113,6 +113,8 @@ class Scene(
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
     private var performanceText = "Aguardando medição"
+    private var deviceMemory = DeviceMemory()
+    private var heatRefreshAt = -1L
     private var performanceLabel: Element? = null
     private var lastStatusAt = 0L
 
@@ -564,6 +566,8 @@ class Scene(
         toast("Layout restaurado · apps reabertos quando necessário")
     }
 
+    fun updateMemory(snapshot:DeviceMemory) { deviceMemory=snapshot }
+
     fun renderStats(fps: Int, worstMs: Int, scale: Float) {
         performanceText = "${fps} FPS · pico ${worstMs} ms · ${(scale * 100).toInt()}%"
         performanceLabel?.let { element ->
@@ -678,6 +682,7 @@ class Scene(
     }
 
     private fun updateHeatHud(ease:Float) {
+        val now=SystemClock.uptimeMillis()
         val level=thermal.level
         val state=when(level) {
             ThermalGuard.Level.COOL -> "NORMAL"
@@ -685,7 +690,9 @@ class Scene(
             ThermalGuard.Level.HOT -> "QUENTE"
             ThermalGuard.Level.CRITICAL -> "CRÍTICO"
         }
-        val sig=thermal.temperatureLabel+"|"+thermal.batteryPercent+"|"+state
+        if (heatRefreshAt<0L || now-heatRefreshAt>=500L) {
+        heatRefreshAt=now
+        val sig=thermal.temperatureLabel+"|"+thermal.batteryPercent+"|"+state+"|"+deviceMemory.low
         if(sig!=heatSignature) {
             heatSignature=sig
             heatHud.rebuild {
@@ -698,8 +705,9 @@ class Scene(
                     }
                 })
                 label(heatHud,thermal.temperatureLabel+" · "+state,0f,.033f,.034f,700,20f).z=.006f
-                label(heatHud,"Bateria "+(if(thermal.batteryPercent<0) "--" else thermal.batteryPercent.toString()+"%"),0f,-.035f,.028f,500).z=.006f
+                label(heatHud,if(deviceMemory.low) "RAM sob pressão" else "Bateria "+(if(thermal.batteryPercent<0) "--" else thermal.batteryPercent.toString()+"%"),0f,-.035f,.028f,500).z=.006f
             }
+        }
         }
         val yaw=deg(atan2(headNow[8],headNow[10]))
         val pitch=deg(asin((-headNow[9]).coerceIn(-1f,1f)))
@@ -1483,8 +1491,26 @@ class Scene(
         }
         rows.add((if(arcMode) "Separar monitores" else "Unir em arco") to { toggleArcFromHead() })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
+        rows.add("Desempenho e RAM" to { buildPerformanceOptions() })
         rows.add("Voltar" to { buildOptions() })
         optionRows("MONITORES · Ctrl+Alt+1–3",rows)
+    }
+
+    private fun buildPerformanceOptions() {
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        val mem=if(deviceMemory.known) String.format(Locale.US,"RAM livre %.1f / %.1f GiB",
+            deviceMemory.available/1073741824.0,deviceMemory.total/1073741824.0) else "RAM · aguardando leitura"
+        rows.add((mem+if(deviceMemory.low) " !" else "") to { buildPerformanceOptions() })
+        windows.sortedBy { it.monitorSlot }.forEach { w ->
+            val mb=MonitorBudget.rgbaTripleBytes(w.pixelW,w.pixelH)/1048576L
+            rows.add(("${w.monitorSlot} · ${w.sampledUpdates} q/s · ~${mb} MiB*") to { buildPerformanceOptions() })
+        }
+        rows.add((if(prefs.adaptiveMonitors) "Economia por monitor: SIM" else "Economia por monitor: NÃO") to {
+            prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildPerformanceOptions()
+        })
+        rows.add("Atualizar leituras" to { buildPerformanceOptions() })
+        rows.add("Voltar" to { buildMonitorManager() })
+        optionRows("RAM · *3 buffers RGBA estimados",rows)
     }
 
     fun onScroll(h: Float, v: Float) {
@@ -2096,7 +2122,9 @@ class Scene(
                 val active=w===focused && !homeVisible && !w.minimized
                 c[0]=if(active) .08f else .035f; c[1]=if(active) .29f else .075f; c[2]=if(active) .43f else .12f
             }
-            w.updateTexture()
+            val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
+            val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
+            w.updateTexture(now,interval)
             w.panel.elements.firstOrNull { it.window != null }?.let {
                 it.alpha += ((if (w.hasFrame && w.hadContent) 1f else 0f) - it.alpha) * ease
             }

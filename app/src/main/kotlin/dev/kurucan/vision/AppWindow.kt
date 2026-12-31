@@ -15,6 +15,11 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     private val texture = SurfaceTexture(tex)
     val surface = Surface(texture)
     private val frameReady = AtomicBoolean()
+    private var lastAcquireAt = -1L
+    private var sampleAt = -1L
+    private var acquiredCount = 0
+    var sampledUpdates = 0; private set
+    var acquisitionInterval = 0L; private set
 
     @Volatile var displayId = -1
     @Volatile var closed = false
@@ -85,12 +90,22 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         texture.setOnFrameAvailableListener { frameReady.set(true) }
     }
 
-    fun updateTexture() {
-        if (frameReady.getAndSet(false)) {
+    fun updateTexture(now:Long, interval:Long) {
+        acquisitionInterval=interval
+        if(sampleAt<0L) sampleAt=now
+        if(now-sampleAt>=2000L) {
+            sampledUpdates=(acquiredCount*1000L/(now-sampleAt)).toInt()
+            acquiredCount=0; sampleAt=now
+        }
+        // Leave the pending flag set during throttling; consume the freshest available frame.
+        // Always acquire the first frame, and keep draining even hidden displays.
+        if(hasFrame && lastAcquireAt>=0L && now-lastAcquireAt<interval) return
+        if(frameReady.getAndSet(false)) {
             texture.updateTexImage()
             texture.getTransformMatrix(texMatrix)
-            hasFrame = true
-            if (desktop) hadContent = true // A frame is evidence of output only, not of DeX activation.
+            lastAcquireAt=now; acquiredCount++
+            hasFrame=true
+            if(desktop) hadContent=true
         }
     }
 

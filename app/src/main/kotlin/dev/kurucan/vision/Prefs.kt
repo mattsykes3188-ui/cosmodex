@@ -30,8 +30,9 @@ class Prefs(context: Context) {
     var s24Profile by bool("s24Profile", isS24Fe)
     var renderMode by int("renderMode", 0, 0..2)
     fun applyS24Profile() {
-        s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true
+        s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true; adaptiveMonitors = true
     }
+    var adaptiveMonitors by bool("adaptiveMonitors", isS24Fe)
     var showDiagnostics by bool("showDiagnostics", false)
     fun workspace(slot: Int): List<WindowPlacement> = WorkspaceCodec.decode(store.getString("workspace_" + slot.coerceIn(0, 1), null))
     fun saveWorkspace(slot: Int, entries: List<WindowPlacement>) {
