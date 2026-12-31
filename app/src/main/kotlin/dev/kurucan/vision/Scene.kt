@@ -82,6 +82,9 @@ class Scene(
     private var assistantText = "Diga: pergunte à IA, seguido da sua pergunta."
     private var assistantPage = 0
     private var assistantQuestion = ""
+    private var launcherFilter = LauncherModel.Filter.ALL
+    private var editingPins = false
+    private var pins: Set<String> = emptySet()
     private var page = 0
     private var pageAnim = 0f
     private var pageCount = 1
@@ -152,6 +155,9 @@ class Scene(
 
     fun setApps(list: List<AppEntry>) {
         apps = list
+        val installed = list.map { it.component }
+        pins = prefs.launcherPins() ?: DesktopDock.select(installed, emptyList()).toSet()
+        if (prefs.launcherPins() == null && installed.isNotEmpty()) prefs.saveLauncherPins(pins)
         dockDirty = true
         buildHome()
     }
@@ -176,14 +182,21 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.19f, 1.23f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        button(tabs, Glyph.APPS, 0f, 0.51f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
-        button(tabs, Glyph.ENVIRONMENT, 0f, 0.34f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
-        button(tabs, Glyph.SETTINGS, 0f, 0.17f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
-        button(tabs, Glyph.ASSISTANT, 0f, 0f, 0.15f, tab == Tab.ASSISTANT) { show(Tab.ASSISTANT) }
-        button(tabs, Glyph.MIC, 0f, -0.17f, 0.15f) { host.requestVoice() }
-        button(tabs, Glyph.WAKE, 0f, -0.34f, 0.15f, wakeArmed) { host.toggleWake() }
-        button(tabs, Glyph.EXIT, 0f, -0.51f, 0.15f) { host.exit() }
+        tabs.add(Element(0f, 0f, 0.22f, 1.10f, Shaders.GLASS).apply { radius = 0.09f; color = floatArrayOf(0.025f, 0.045f, 0.07f, 0.65f) })
+        val items = listOf(
+            Triple(Glyph.APPS, "Apps") { show(Tab.APPS) },
+            Triple(Glyph.ENVIRONMENT, "Mundos") { show(Tab.ENVIRONMENTS) },
+            Triple(Glyph.SETTINGS, "Ajustes") { show(Tab.SETTINGS) },
+            Triple(Glyph.ASSISTANT, "IA") { show(Tab.ASSISTANT) },
+            Triple(Glyph.EXIT, "Sair") { host.exit() }
+        )
+        items.forEachIndexed { i, item ->
+            val y = 0.42f - i * 0.21f
+            val selected = (i == 0 && tab == Tab.APPS) || (i == 1 && tab == Tab.ENVIRONMENTS) ||
+                (i == 2 && tab == Tab.SETTINGS) || (i == 3 && tab == Tab.ASSISTANT)
+            button(tabs, item.first, 0f, y, 0.14f, selected = selected) { item.third() }
+            label(tabs, item.second, 0f, y - 0.078f, 0.027f, 600).z = 0.01f
+        }
     }
 
     private fun show(next: Tab) {
@@ -247,7 +260,7 @@ class Scene(
     /** Dock lives on its own panel so apps remain visible while using quick controls. */
     private fun buildDock(): Unit = dock.rebuild {
         val running = windows.map { it.app.component }
-        val items = DesktopDock.select(apps.map { it.component }, running)
+        val items = LauncherModel.dock(apps.map { it.component }, pins, running)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
         val step = 0.19f
         val total = items.size + 3
@@ -256,7 +269,7 @@ class Scene(
             radius = 0.09f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
         })
         fun x(i: Int) = (i - (total - 1) / 2f) * step
-        button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true) }
+        button(dock, Glyph.APPS, x(0), 0.025f, 0.14f, glass = true) { setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
         label(dock, "Apps", x(0), -0.075f, 0.032f, 600).z = 0.008f
         items.forEachIndexed { i, app ->
             val px = x(i + 1)
@@ -282,8 +295,10 @@ class Scene(
             })
             else label(dock, app.label, px, -0.078f, 0.029f, 500, 5f).z = 0.008f
         }
-        button(dock, Glyph.MIC, x(total - 2), 0.025f, 0.14f, glass = true) { host.requestVoice() }
-        label(dock, "Voz", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
+        button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) {
+            setHome(true); setLauncherFilter(LauncherModel.Filter.RUNNING)
+        }
+        label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
         button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = dockQuick) { dockQuick = !dockQuick; dockDirty = true }
         label(dock, "Atalhos", x(total - 1), -0.075f, 0.032f, 600).z = 0.008f
         if (dockQuick) {
@@ -313,7 +328,7 @@ class Scene(
             Tab.ASSISTANT -> "Link Assistant"
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
-        if (tab != Tab.SETTINGS) {
+        if (tab != Tab.SETTINGS && tab != Tab.APPS) {
             label(home, "MINERVA  /  " + title, 0f, 0.57f, 0.046f, 650, 25f, alpha = 0.92f)
         }
         when (tab) {
@@ -358,58 +373,81 @@ class Scene(
         button(home, Glyph.MIC, 0.60f, -0.43f, 0.105f, glass = true) { host.requestVoice() }
     }
 
+    private fun setLauncherFilter(filter: LauncherModel.Filter) {
+        launcherFilter = filter
+        editingPins = false
+        page = 0; pageAnim = 0f
+        if (tab != Tab.APPS) show(Tab.APPS) else buildHome()
+    }
+
+    private fun launcherChip(textValue: String, x: Float, y: Float, width: Float, active: Boolean, action: () -> Unit) {
+        home.add(Element(x, y, width, 0.094f, Shaders.SOLID).apply {
+            radius = 0.047f
+            color = if (active) floatArrayOf(0.20f, 0.58f, 0.77f, 0.66f) else floatArrayOf(0.75f, 0.87f, 1f, 0.12f)
+            onClick = action
+        })
+        label(home, textValue, x, y, 0.032f, 600, 11f).z = 0.012f
+    }
+
     private fun buildApps() {
-        if (apps.isEmpty()) {
-            label(home, "Carregando aplicativos…", 0f, 0f, 0.05f)
-            return
+        home.add(Element(0f, -0.02f, 1.76f, 1.48f, Shaders.GLASS).apply {
+            radius = 0.12f; color = floatArrayOf(0.025f, 0.045f, 0.075f, 0.68f)
+            blocks = false
+        })
+        label(home, "MINERVA", -0.76f, 0.60f, 0.061f, 700, 15f, align = -1f)
+        label(home, "WORKSPACE", 0.76f, 0.60f, 0.031f, 600, 13f, align = 1f, alpha = 0.72f)
+        val running = windows.map { it.app.component }
+        launcherChip("Todos", -0.57f, 0.475f, 0.30f, launcherFilter == LauncherModel.Filter.ALL) { setLauncherFilter(LauncherModel.Filter.ALL) }
+        launcherChip("Favoritos", -0.19f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.FAVORITES) { setLauncherFilter(LauncherModel.Filter.FAVORITES) }
+        launcherChip("Abertos ${windows.size}", 0.22f, 0.475f, 0.38f, launcherFilter == LauncherModel.Filter.RUNNING) { setLauncherFilter(LauncherModel.Filter.RUNNING) }
+        launcherChip(if (editingPins) "Concluir" else "Fixar", 0.63f, 0.475f, 0.32f, editingPins) {
+            editingPins = !editingPins
+            if (editingPins) { launcherFilter = LauncherModel.Filter.ALL; page = 0; pageAnim = 0f }
+            buildHome()
         }
-        val pages = apps.chunked(PER_PAGE)
-        pageCount = pages.size
-        page = page.coerceIn(0, pageCount - 1)
-        pages.forEachIndexed { p, list ->
-            list.forEachIndexed { i, app ->
-                val (gx, gy) = slot(i)
-                if (app.backTex == 0) {
-                    app.backTex = Gl.texture(app.back)
-                    app.frontTex = Gl.texture(app.front)
+        val visible = LauncherModel.visible(apps.map { it.component }, pins, running, launcherFilter)
+            .mapNotNull { id -> apps.firstOrNull { it.component == id } }
+        if (visible.isEmpty()) {
+            pageCount = 1; page = 0; pageAnim = 0f
+            val message = when (launcherFilter) {
+                LauncherModel.Filter.ALL -> "Carregando aplicativos…"
+                LauncherModel.Filter.FAVORITES -> "Nenhum favorito. Use Fixar para escolher."
+                LauncherModel.Filter.RUNNING -> "Nenhuma janela aberta."
+            }
+            label(home, message, 0f, -0.02f, 0.042f, 550, 37f)
+        } else {
+            val pages = visible.chunked(PER_PAGE)
+            pageCount = pages.size
+            page = page.coerceIn(0, pageCount - 1)
+            for (p in LauncherModel.nearbyPages(page, pageCount)) {
+                pages[p].forEachIndexed { i, app ->
+                    val (gx, gy) = slot(i)
+                    if (app.backTex == 0) { app.backTex = Gl.texture(app.back); app.frontTex = Gl.texture(app.front) }
+                    val win = windows.firstOrNull { it.app.component == app.component }
+                    home.add(Element(gx, gy + 0.03f, 0.18f, 0.18f, Shaders.IMAGE).apply {
+                        radius = 0.048f; tex = app.backTex; front = app.frontTex
+                        lift = 0.045f; hitPad = 0.025f; page = p
+                        onClick = {
+                            if (editingPins) {
+                                pins = LauncherModel.toggle(pins, app.component)
+                                prefs.saveLauncherPins(pins); dockDirty = true; buildHome()
+                            } else open(app)
+                        }
+                        onLong = { if (!editingPins) host.launchOnPhone(app.component) }
+                    })
+                    val prefix = if (editingPins) { if (app.component in pins) "★ " else "☆ " }
+                        else if (win != null) { if (win.minimized) "○ " else "● " } else ""
+                    label(home, prefix + app.label, gx, gy - 0.102f, 0.034f, 600, 8.3f).page = p
                 }
-                home.add(Element(gx, gy + 0.03f, 0.205f, 0.205f, Shaders.IMAGE).apply {
-                    radius = 0.054f
-                    tex = app.backTex
-                    front = app.frontTex
-                    lift = 0.07f
-                    hitPad = 0.03f
-                    page = p
-                    onClick = { open(app) }
-                    onLong = { host.launchOnPhone(app.component) }
-                })
-                label(home, app.label, gx, gy - 0.115f, 0.037f, 550, 7.6f).page = p
             }
         }
         if (pageCount > 1) {
-            // Dedicated large page controls supplement the original swipe and initials.
-            for ((x, delta) in listOf(-0.89f to -1, 0.89f to 1)) {
-                home.add(Element(x, -0.60f, 0.13f, 0.105f, Shaders.SOLID).apply {
-                    radius = 0.045f
-                    color = floatArrayOf(0.18f, 0.65f, 0.84f, 0.46f)
-                    hitPad = 0.015f
-                    onClick = { goTo(page + delta) }
-                })
-                label(home, if (delta < 0) "‹" else "›", x, -0.60f, 0.063f, 650).z = 0.008f
-            }
-            // Initials instead of page dots: jump straight to a page in a long list.
-            val step = minOf(0.105f, 1.5f / pageCount)
-            home.add(Element(0f, -0.60f, step * pageCount + 0.05f, 0.105f, Shaders.GLASS).apply { radius = 0.0525f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-            pages.forEachIndexed { p, list ->
-                val x = (p - (pageCount - 1) / 2f) * step
-                home.add(Element(x, -0.60f, step * 0.92f, 0.085f, Shaders.SOLID).apply {
-                    radius = 0.0425f
-                    color = floatArrayOf(0.25f, 0.75f, 0.95f, if (p == page) 0.5f else 0f)
-                    onClick = { goTo(p) }
-                })
-                label(home, list.first().label.take(1).uppercase(Locale.getDefault()), x, -0.60f, 0.042f, 600).z = 0.005f
-            }
+            launcherChip("‹", -0.66f, -0.625f, 0.18f, false) { goTo(page - 1) }
+            launcherChip("›", 0.66f, -0.625f, 0.18f, false) { goTo(page + 1) }
         }
+        val footer = if (editingPins) "Toque nos apps para fixar ou desafixar"
+            else "${visible.size} aplicativos   ·   ${page + 1} / $pageCount"
+        label(home, footer, 0f, -0.625f, 0.035f, 550, 35f, alpha = 0.83f)
     }
 
     /** Pages wrap around: going back from the first page lands on the last, and forward from the last lands on the first. */
@@ -420,6 +458,7 @@ class Scene(
         // When wrapping, don't slide past every page: the new page enters from one side.
         if (target < 0) pageAnim = next + 1f
         else if (target >= pageCount) pageAnim = next - 1f
+        else pageAnim = next + if (next > page) -1f else 1f
         page = next
         buildHome()
     }
@@ -938,6 +977,7 @@ class Scene(
         win.releaseTexture()
         arrange()
         if (windows.isEmpty() || (windows.all { it.minimized } && !prefs.desktopDock)) setHome(true)
+        else if (homeVisible && tab == Tab.APPS) buildHome()
     }
 
     fun closeAll() {
@@ -968,7 +1008,7 @@ class Scene(
                 tabs.yaw = yaw + 29f; tabs.targetYaw = tabs.yaw
                 status.yaw = yaw; status.targetYaw = yaw
             }
-            if (tab != Tab.APPS) show(Tab.APPS)
+            if (tab != Tab.APPS) show(Tab.APPS) else buildHome()
         }
     }
 
@@ -1329,7 +1369,7 @@ class Scene(
             val (gx, gy) = slot(index / 2 % PER_PAGE)
             val offset = e.page - pageAnim
             e.x = gx * spread + offset * 1.7f
-            e.y = gy * spread + if (index % 2 == 0) 0.03f else -0.115f
+            e.y = gy * spread + if (index % 2 == 0) 0.03f else -0.102f
             e.alpha = (1f - abs(offset) * 1.4f).coerceIn(0f, 1f)
             if (index % 2 == 1) previous?.let { e.z = it.hover * 0.02f }
             previous = e
@@ -1479,9 +1519,9 @@ class Scene(
 
         /** 4-5-4 honeycomb layout. */
         fun slot(i: Int): Pair<Float, Float> = when {
-            i < 4 -> (i - 1.5f) * 0.32f to 0.345f
-            i < 9 -> (i - 6f) * 0.32f to 0f
-            else -> (i - 10.5f) * 0.32f to -0.345f
+            i < 4 -> (i - 1.5f) * 0.32f to 0.245f
+            i < 9 -> (i - 6f) * 0.32f to -0.04f
+            else -> (i - 10.5f) * 0.32f to -0.325f
         }
 
         private fun deg(r: Float) = (r * 180.0 / PI).toFloat()

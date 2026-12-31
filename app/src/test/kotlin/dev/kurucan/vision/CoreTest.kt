@@ -105,7 +105,7 @@ class CoreTest {
     @Test fun homeGridIsHoneycomb() {
         val slots = (0 until Scene.PER_PAGE).map(Scene::slot)
         assertEquals(13, slots.toSet().size)
-        assertEquals(0f to 0f, slots[6])
+        assertEquals(0f to -0.04f, slots[6])
         assertEquals(0f, slots.map { it.first }.sum(), 1e-4f)
     }
 }
