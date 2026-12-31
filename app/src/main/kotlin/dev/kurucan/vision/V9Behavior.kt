@@ -24,12 +24,15 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var target:V9Navigation.Spot?=null
     private var lastSpot:String?="direita"
     private var restAfterWalk=false
+    private var walkSpeed=0f
+    private var walkDistance=0f
+    private var replanDelay=0f
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
         manual=false;wait=18000f;routineIndex=0;idle()
     }
-    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false}
+    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
         key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
     }
@@ -50,6 +53,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(id=="walk"||id=="walk_back"){
             val dest=V9Navigation.choose(point,obstacles,lastSpot)?:run{idle();wait=8000f;return false}
             target=dest.first;path=dest.second.toMutableList();restAfterWalk=auto
+            walkSpeed=0f;walkDistance=0f;replanDelay=0f
             begin(id,auto,Phase.WALK);return true
         }
         path.clear();target=null
@@ -74,24 +78,37 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 if(!play(id,true,obstacles)&&id=="walk")play("stretch",true,obstacles)
             }
             Phase.WALK->{
-                var budget=dt*.00085f
+                // Accelerate and brake in floor coordinates; animation follows distance, not wall time.
+                val remaining=if(path.isEmpty())0f else V9Navigation.distance(point,path.first())+
+                    path.zipWithNext().sumOf{V9Navigation.distance(it.first,it.second).toDouble()}.toFloat()
+                val desired=minOf(.85f,kotlin.math.sqrt(2f*1.8f*remaining))
+                val previous=walkSpeed
+                val delta=1.8f*dt/1000f
+                walkSpeed=desired.coerceIn(maxOf(0f,walkSpeed-delta),walkSpeed+delta)
+                var budget=(previous+walkSpeed)*.5f*dt/1000f
+                replanDelay=(replanDelay-dt).coerceAtLeast(0f)
                 while(path.isNotEmpty()&&budget>0f){
                     val b=path.first()
                     if(!V9Navigation.clear(point,b,obstacles)){
+                        walkSpeed=0f
+                        if(replanDelay>0f)return
+                        replanDelay=350f
                         val retry=target?.let{V9Navigation.route(point,it.point,obstacles)}
                         if(retry.isNullOrEmpty()){idle();wait=8000f;return}
                         path=retry.toMutableList();return
                     }
                     val d=V9Navigation.distance(point,b)
                     if(d<.0001f){path.removeAt(0);continue}
-                    val n=minOf(d,budget);mirrored=b.x<point.x-.01f
+                    val n=minOf(d,budget)
+                    val dx=b.x-point.x
+                    if(kotlin.math.abs(dx)>.06f)mirrored=dx<0f
                     point=V9Navigation.Point(point.x+(b.x-point.x)*n/d,point.z+(b.z-point.z)*n/d)
-                    budget-=n;if(n>=d-.0001f)path.removeAt(0)
+                    walkDistance+=n;budget-=n;if(n>=d-.0001f)path.removeAt(0)
                 }
                 if(path.isEmpty()){
                     val rest=restAfterWalk;val auto=automatic;lastSpot=target?.id?:lastSpot
                     idle();if(rest)play("sit_floor",auto,obstacles)
-                }else frame=frameFor(elapsed,c.fps,"loop")
+                }else frame=frameFor(walkDistance/.85f*1000f,c.fps,"loop")
             }
             Phase.SIT_DOWN->{
                 frame=minOf(7,(elapsed/step).toInt())

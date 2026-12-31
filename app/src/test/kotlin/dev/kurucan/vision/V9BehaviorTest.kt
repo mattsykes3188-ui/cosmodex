@@ -22,6 +22,23 @@ class V9BehaviorTest{
         repeat(20){b.tick(100f,true,true,true,emptyList())}
         assertEquals(V9Behavior.Phase.WALK,b.phase)
     }
+    @Test fun walkingAcceleratesAndStopsWhileIneligible(){
+        val b=V9Behavior(clips);b.reset(false)
+        assertTrue(b.play("walk",false,emptyList()))
+        val start=b.point
+        b.tick(100f,true,true,true,emptyList())
+        val first=V9Navigation.distance(start,b.point)
+        assertTrue(first>0f && first<.04f)
+        val p=b.point
+        b.tick(100f,false,true,true,emptyList())
+        assertEquals(p,b.point)
+        b.tick(100f,true,true,true,emptyList())
+        assertTrue(V9Navigation.distance(p,b.point)>first)
+        repeat(100){b.tick(100f,true,true,true,emptyList())}
+        assertEquals(V9Behavior.Phase.IDLE,b.phase)
+        assertEquals(V9Navigation.spots[1].point.x,b.point.x,.001f)
+        assertEquals(V9Navigation.spots[1].point.z,b.point.z,.001f)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}
