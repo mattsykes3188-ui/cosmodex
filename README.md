@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Grupo de monitores RC18
+
+Menu contextual ou gerenciador > Unir e mover em grupo (Ctrl+Alt+A) cria o arco. Arraste a barra de qualquer tela para mover todas as visíveis juntas: rotação horizontal comum ao redor do ponto de visão inicial e deslocamento vertical comum, conservando distâncias entre monitores, tamanhos e escala. Soltar mantém o arco. Cancelar restaura as posições iniciais. Desagrupar conserva posições. O encaixe magnético individual não atua durante o arraste do grupo. Redimensionar uma tela continua reorganizando o arco; distância individual exige desagrupar. O grupo é salvo com o workspace RC15. Modo cinema e mapeamento de sala ficam fora da movimentação em grupo; janelas minimizadas reentram no arco ao restaurar. A movimentação vertical é limitada a ±30° do centro do arco. Abrir, fechar ou redimensionar uma tela pode recalcular o arco. Este comportamento substitui a separação automática ao arrastar da RC17.
+
 ## Spatial Intelligence RC17
 
 Ao mover uma janela pela barra superior, as barras dos dois monitores ficam verdes quando um encaixe lateral próximo está disponível. Somente ao soltar a janela ela é alinhada; o vizinho permanece imóvel. O sistema considera largura, altura, distância, espaço para controles e outros monitores. Alinhamento de topo ou centro ocorre quando já estão próximos. O gerenciador permite desligar o encaixe. Novas janelas procuram espaço disponível sem reorganizar as existentes; ao fechar uma janela as demais conservam posição (exceto arco ativo). Trazer para cá mantém o ponto solicitado. Encaixe desativado no cinema e na sala mapeada; no arco, mover uma janela manualmente separa o grupo como antes. As projeções angulares são aproximações, e não uma garantia de ausência de colisões físicas em todas as orientações. 

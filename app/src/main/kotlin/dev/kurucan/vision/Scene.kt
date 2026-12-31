@@ -76,6 +76,12 @@ class Scene(
     private var arcMode = false
     private var arcYaw = 0f
     private var arcPitch = 0f
+    private data class GroupStart(val window:AppWindow,val pose:GroupMotion.Pose,val target:GroupMotion.Pose,val moved:Boolean,val distance:Float)
+    private var groupStart:List<GroupStart> = emptyList()
+    private var groupPivot=GroupMotion.Vec(0f,0f,0f)
+    private var groupStartYaw=0f
+    private var groupStartPitch=0f
+    private var groupRadius=2.2f
     private var dockDirty = true
     private var dockQuick = false
     private val toast = Panel(pitch = -17f, dist = 1.5f)
@@ -625,6 +631,12 @@ class Scene(
         optionsRows=emptyList(); optionsPage=0
     }
 
+    private fun unlinkArc() {
+        arcMode=false
+        windows.forEach { it.movedByUser=true }
+        clearSnap(); dockDirty=true
+    }
+
     private fun layoutArc() {
         if (cinema != null) return
         val visible = windows.filterNot { it.minimized || it.closed }
@@ -713,10 +725,11 @@ class Scene(
         optionRows("MINERVA · Opções",listOf(
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
-            (if (arcMode) "Separar janelas" else "Unir em arco") to {
+            (if (arcMode) "Desagrupar telas" else "Unir e mover em grupo") to {
                 dismissOptions(); exitCinema(true)
-                if (windows.isEmpty()) toast("Abra pelo menos uma janela")
-                else if (arcMode) { arcMode=false; windows.forEach { it.movedByUser=false }; arrange(); setHome(false) }
+                if (windows.none { !it.closed && !it.minimized }) toast("Abra pelo menos uma janela")
+                else if(!arcMode && room.active) toast("Grupo disponível nos ambientes sem mapeamento")
+                else if (arcMode) { unlinkArc(); setHome(false) }
                 else { arcMode=true; arcYaw=optionYaw; arcPitch=optionPitch.coerceIn(-30f,30f); layoutArc(); setHome(false) }
             },
             "ChatGPT · abrir" to { buildChatOptions() },
@@ -1400,6 +1413,7 @@ class Scene(
         val p = win.panel
         val to = FloatArray(3) { p.targetPos[it] - eye[it] }
         val d = hypot(hypot(to[0], to[1]), to[2]).coerceAtLeast(0.1f)
+        if(arcMode && cinema==null) { toast("Desagrupe para ajustar a distância individual"); return }
         arcMode = false
         win.movedByUser = true
         place(win, deg(atan2(-to[0], -to[2])), deg(asin(to[1] / d)), d * factor)
@@ -1500,7 +1514,7 @@ class Scene(
     fun close(win: AppWindow) {
         if (win !in windows) return
         releaseKeyboard(win)
-        if (pressed?.panel === win.panel) cancelPress()
+        if (pressed?.panel === win.panel || groupStart.any { it.window===win }) cancelPress()
         if (hoverWindow === win) { win.mouseHoverExit(); hoverWindow = null }
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
         if (optionTarget === win) optionTarget = null
@@ -1616,7 +1630,8 @@ class Scene(
     private fun toggleArcFromHead() {
         dismissOptions(); exitCinema(true)
         if(windows.none { !it.minimized && !it.closed }) { toast("Abra uma janela primeiro"); return }
-        if(arcMode) { arcMode=false; windows.forEach { it.movedByUser=false }; arrange() }
+        if(!arcMode && room.active) { toast("Grupo disponível nos ambientes sem mapeamento"); return }
+        if(arcMode) { unlinkArc() }
         else {
             arcMode=true
             arcYaw=deg(atan2(headNow[8],headNow[10]))
@@ -1641,7 +1656,8 @@ class Scene(
                 rows.add(("$slot  "+w.app.label.take(17)+state) to { selectMonitor(slot) })
             } else rows.add(("$slot  · livre") to { dismissOptions(); setHome(true) })
         }
-        rows.add((if(arcMode) "Separar monitores" else "Unir em arco") to { toggleArcFromHead() })
+        rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
+        if(arcMode) rows.add("Grupo · arraste qualquer barra" to { dismissOptions(); toast("Arraste uma barra superior para mover o grupo") })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
         rows.add((if(prefs.magneticWindows) "Encaixe magnético: ligado" else "Encaixe magnético: desligado") to { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildMonitorManager() })
         rows.add("Espaços salvos" to { dismissOptions(); setHome(true); show(Tab.WORKSPACE) })
@@ -1946,6 +1962,7 @@ class Scene(
 
     /** Tracking loss / Android cancellation is not a click or a resize commit. */
     fun cancelPress() {
+        finishGroupDrag(restore=true)
         clearSnap()
         val p = pressed
         pressed = null
@@ -1994,6 +2011,7 @@ class Scene(
         grabPitch = rayPitch()
         if (e?.grab == true) {
             clearSnap()
+            beginGroupDrag()
             windows.firstOrNull { it.panel === h.panel }?.let(::focus)
             // Direction and distance of the window center as seen from the head.
             val to = FloatArray(3) { h.panel.pos[it] - eye[it] }
@@ -2028,6 +2046,56 @@ class Scene(
 
     private fun focus(win: AppWindow) {
         if (focused !== win) { focused?.let { releaseKeyboard(it) }; focused = win; dockDirty = true }
+    }
+
+    private fun beginGroupDrag() {
+        groupStart=emptyList()
+        if(!arcMode || cinema!=null || room.active) return
+        val members=windows.filter { !it.closed && !it.minimized }
+        if(members.size<2) return
+        groupPivot=GroupMotion.Vec(eye[0],eye[1],eye[2])
+        groupStartYaw=arcYaw; groupStartPitch=arcPitch
+        groupStart=members.map { w ->
+            val p=w.panel
+            GroupStart(w,GroupMotion.Pose(GroupMotion.Vec(p.pos[0],p.pos[1],p.pos[2]),p.yaw,p.pitch,p.scale),
+                GroupMotion.Pose(GroupMotion.Vec(p.targetPos[0],p.targetPos[1],p.targetPos[2]),p.targetYaw,p.targetPitch,p.targetScale),
+                w.movedByUser,w.distance)
+        }
+        groupRadius=groupStart.map { hypot(it.pose.pos.x-groupPivot.x,it.pose.pos.z-groupPivot.z) }.average().toFloat()
+    }
+
+    private fun applyGroupPose(w:AppWindow,pose:GroupMotion.Pose,settle:Boolean=true) {
+        if(w.closed) return
+        val p=w.panel
+        p.targetPos[0]=pose.pos.x; p.targetPos[1]=pose.pos.y; p.targetPos[2]=pose.pos.z
+        p.targetYaw=pose.yaw; p.targetPitch=pose.pitch; p.targetScale=pose.scale
+        w.distance=hypot(hypot(p.targetPos[0]-eye[0],p.targetPos[1]-eye[1]),p.targetPos[2]-eye[2])
+        if(settle) { p.settle(); p.update(1f,eye) }
+    }
+
+    private fun moveGroup(yawDelta:Float,pitchDelta:Float) {
+        if(groupStart.isEmpty()) return
+        val pitch=(groupStartPitch+pitchDelta).coerceIn(-30f,30f)
+        val vertical=GroupMotion.vertical(groupRadius,groupStartPitch,pitch)
+        groupStart.forEach { entry ->
+            applyGroupPose(entry.window,GroupMotion.rotate(entry.pose,groupPivot,yawDelta,vertical))
+            entry.window.movedByUser=true
+        }
+        arcYaw=groupStartYaw+yawDelta; arcPitch=pitch
+    }
+
+    private fun finishGroupDrag(restore:Boolean) {
+        if(groupStart.isEmpty()) return
+        if(restore && gestureMoved) {
+            groupStart.forEach { entry ->
+                applyGroupPose(entry.window,entry.pose)
+                applyGroupPose(entry.window,entry.target,settle=false)
+                entry.window.movedByUser=entry.moved; entry.window.distance=entry.distance
+            }
+            arcYaw=groupStartYaw; arcPitch=groupStartPitch
+        }
+        groupStart=emptyList()
+        dockDirty=true
     }
 
     private fun positionResized(w: AppWindow, width:Float, height:Float) {
@@ -2073,6 +2141,11 @@ class Scene(
                 val pitchDelta = rayPitch() - pressPitch
                 if (!gestureMoved && !SpatialGesture.intentionalMove(yawDelta, pitchDelta, reach, handPressed)) return
                 gestureMoved = true
+                if(groupStart.isNotEmpty()) {
+                    val zone=if(handPressed) 1.5f else .6f
+                    moveGroup(SpatialGesture.deadZone(yawDelta,zone),SpatialGesture.deadZone(pitchDelta,zone))
+                    return
+                }
                 arcMode = false
                 w.movedByUser = true
                 val factor = SpatialGesture.reachFactor(reach)
@@ -2117,10 +2190,12 @@ class Scene(
             if (arcMode && cinema == null) layoutArc()
         }
         else if(e.grab && gestureMoved) {
-            windows.firstOrNull { it.panel===p.panel }?.let(::commitSnap)
+            if(groupStart.isNotEmpty()) finishGroupDrag(restore=false)
+            else windows.firstOrNull { it.panel===p.panel }?.let(::commitSnap)
             clearSnap()
         }
         else if (!longFired && !swiped) {
+            finishGroupDrag(restore=false)
             clearSnap()
             // Small slips during a hand press must not cancel the click.
             val steady = handPressed && hypot(angle(rayYaw() - pressYaw), rayPitch() - pressPitch) < 2.5f
@@ -2290,9 +2365,11 @@ class Scene(
             w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.SOLID && it.h>.10f }?.color?.let { c ->
                 val active=w===focused && !homeVisible && !w.minimized
                 val aligned=snapWindow===w || pendingSnap?.neighbor==w.monitorSlot
-                c[0]=if(aligned) .07f else if(active) .075f else .035f
-                c[1]=if(aligned) .35f else if(active) .21f else .052f
-                c[2]=if(aligned) .25f else if(active) .31f else .075f
+                val grouped=arcMode && cinema==null && !w.minimized
+                val moving=groupStart.any { it.window===w } && gestureMoved
+                c[0]=if(aligned) .07f else if(grouped) .065f else if(active) .075f else .035f
+                c[1]=if(aligned) .35f else if(moving) .34f else if(active) .26f else if(grouped) .16f else .052f
+                c[2]=if(aligned) .25f else if(moving) .50f else if(active) .39f else if(grouped) .26f else .075f
             }
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
             val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
