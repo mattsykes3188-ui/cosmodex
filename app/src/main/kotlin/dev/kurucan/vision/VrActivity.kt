@@ -56,7 +56,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private val roomRestarts = ArrayDeque<Long>()
     /** There is one camera: CameraX must wait while room scanning is starting. */
     private var roomPending = false
-    private var started = false
+    @Volatile private var started = false
+    @Volatile private var resumedAt = 0L
     @Volatile private var scanWanted = true
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -330,13 +331,14 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onStart() {
         super.onStart()
         view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f }
+        resumedAt = SystemClock.uptimeMillis()
         started = true
         head.start()
         thermal.start()
         view.onResume()
         applyCamera()
         // Reattach app displays that were stopped while in the background.
-        post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, w.surface) } } }
+        post { s -> s.openWindows().forEach { w -> if (w.displayId >= 0 && !w.closed) shell.call { it.setSurface(w.displayId, w.surface) } } }
     }
 
     override fun onPause() {
@@ -347,6 +349,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onStop() {
+        started = false
         endWake()
         speechEpoch++
         speaker.stop()
@@ -355,7 +358,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         assistantJob = null
         stopVoice()
         // Nothing runs in the background: sensors, camera, GPU and virtual displays stop.
-        post { s -> s.openWindows().forEach { w -> shell.call { it.setSurface(w.displayId, null) } } }
+        post { s -> s.openWindows().forEach { w -> if (w.displayId >= 0 && !w.closed) shell.call { it.setSurface(w.displayId, null) } } }
         view.queueEvent(::stopDemo) // finalize the file cleanly (before GL stops)
         camera.configure(passthrough = false, hands = false)
         head.stop()
@@ -467,43 +470,64 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             val error = try {
                 val service = shell.service ?: error("Shizuku is not connected")
                 window.displayId = service.createDisplay("Minerva: ${window.app.label}", w, h, AppWindow.DPI, window.surface)
-                service.launch(window.displayId, window.app.component)
+                if (window.closed) null else service.launch(window.displayId, window.app.component)
             } catch (e: Exception) {
                 Log.e("Vision", "window", e)
                 e.message ?: e.javaClass.simpleName
             }
-            if (window.closed) shell.call { it.releaseDisplay(window.displayId) }
+            if (window.closed) releaseWindowDisplay(window)
             else if (error != null) {
                 Log.e("Vision", "launch: $error")
                 post {
                     it.close(window)
-                    it.toast("Couldn't open ${window.app.label}. Long-press its icon to open it on the phone")
+                    it.toast("Não foi possível abrir ${window.app.label} em VR. Pressione o ícone por mais tempo para abrir no celular.")
+                }
+            } else {
+                window.readyAt = SystemClock.uptimeMillis()
+                window.launchReady = true
+                post {
+                    if (!window.closed && window.displayId >= 0) {
+                        if (window.pixelW != w || window.pixelH != h)
+                            shell.call { service -> service.resizeDisplay(window.displayId, window.pixelW, window.pixelH, AppWindow.DPI) }
+                        if (!started) shell.call { service -> service.setSurface(window.displayId, null) }
+                    }
                 }
             }
         }
     }
 
+    // Serialize display release with creation on the same IO executor.
+    private fun releaseWindowDisplay(window: AppWindow) {
+        val id = window.displayId
+        window.displayId = -1
+        window.launchReady = false
+        if (id >= 0) shell.call { it.releaseDisplay(id) }
+    }
+
     override fun closeWindow(window: AppWindow) {
-        if (window.displayId >= 0) runCatching { io.execute { shell.call { it.releaseDisplay(window.displayId) } } }
+        runCatching { io.execute { releaseWindowDisplay(window) } }
     }
 
     /** Closes a window left empty after the user backs out of its app. */
     private fun watchWindows() {
+        if (!started) return
         val s = scene ?: return
         val open = java.util.concurrent.CompletableFuture<List<AppWindow>>()
         view.queueEvent { open.complete(s.openWindows()) }
         val windows = runCatching { open.get(500, TimeUnit.MILLISECONDS) }.getOrNull() ?: return
         for (w in windows) {
-            if (w.displayId < 0) continue
-            when (shell.call { it.hasContent(w.displayId) }) {
-                1 -> w.hadContent = true
-                -1 -> w.hadContent = true // Can't be queried on this ROM: keep the window, the user closes it.
-                0 -> {
-                    val failed = !w.hadContent
-                    if (failed && SystemClock.uptimeMillis() - w.launchedAt < 8000) continue
-                    post {
+            if (!started || w.closed || !w.launchReady || w.displayId < 0) continue
+            val now = SystemClock.uptimeMillis()
+            val result = shell.call { it.hasContent(w.displayId) }
+            if (result == 1 || result == -1) w.hadContent = true
+            val age = now - maxOf(w.readyAt, resumedAt)
+            if (w.health.observe(result, age, w.hadContent)) {
+                val failed = !w.hadContent
+                w.health.reset()
+                post {
+                    if (started && !w.closed && SystemClock.uptimeMillis() - resumedAt >= 3000L) {
                         it.close(w)
-                        if (failed) it.toast("${w.app.label} didn't open in a window")
+                        if (failed) it.toast("${w.app.label} não abriu em uma janela VR.")
                     }
                 }
             }

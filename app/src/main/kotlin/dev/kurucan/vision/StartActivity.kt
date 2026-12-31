@@ -83,7 +83,7 @@ class StartActivity : ComponentActivity() {
         list.removeAllViews()
         list.addView(label("COSMONEX  /  SPATIAL OS", 12f, 650, 0.68f))
         list.addView(label("Minerva", 38f, 700))
-        list.addView(label("Seu desktop Android em realidade virtual.", 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
+        list.addView(label("Seu desktop Android em realidade virtual · " + BuildConfig.VERSION_NAME, 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
 
         card {
             val state = ShellClient.state(this@StartActivity)
@@ -92,7 +92,7 @@ class StartActivity : ComponentActivity() {
                 ShellClient.State.NOT_INSTALLED -> "Instale o Shizuku para abrir aplicativos em janelas virtuais. Não precisa de root." to "Instalar Shizuku"
                 ShellClient.State.NOT_RUNNING -> "Inicie o Shizuku pela depuração sem fio. Repita após reiniciar o celular." to "Abrir Shizuku"
                 ShellClient.State.NO_PERMISSION -> "Shizuku ativo. Autorize o Minerva para abrir aplicativos." to "Autorizar acesso"
-                ShellClient.State.READY -> "Pronto para usar. Seus aplicativos serão abertos em janelas virtuais." to null
+                ShellClient.State.READY -> "Shizuku autorizado. A compatibilidade de cada aplicativo será verificada ao abrir uma janela." to null
             }
             addView(label(message, 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, 0) })
             if (action != null) addView(button(action, false) { resolve(state) }, params(top = 14))

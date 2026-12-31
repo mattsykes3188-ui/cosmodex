@@ -20,6 +20,11 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     @Volatile var closed = false
     val launchedAt = SystemClock.uptimeMillis()
     @Volatile var hadContent = false
+    @Volatile var launchReady = false
+    @Volatile var readyAt = 0L
+    val health = WindowHealth() // IO executor only
+    val acceptsInput get() = !closed && launchReady && displayId >= 0 && hasFrame && hadContent
+    private var touchActive = false
     var hasFrame = false
         private set
     var size = 1f
@@ -30,9 +35,9 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     private var lastFlip = 0L
 
     /** Pixel size of the virtual display; freely resizable from the corner. */
-    var pixelW = if (startWide) LONG else SHORT
+    @Volatile var pixelW = if (startWide) LONG else SHORT
         private set
-    var pixelH = if (startWide) SHORT else LONG
+    @Volatile var pixelH = if (startWide) SHORT else LONG
         private set
     val wide get() = pixelW > pixelH
     /** Size shown while dragging the corner, until released (meters). */
@@ -82,12 +87,15 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
         lastFlip = now
         pixelW = pixelH.also { pixelH = pixelW }
         texture.setDefaultBufferSize(pixelW, pixelH)
-        shell.call { it.resizeDisplay(displayId, pixelW, pixelH, DPI) }
+        if (displayId >= 0) shell.call { it.resizeDisplay(displayId, pixelW, pixelH, DPI) }
         return true
     }
 
     /** u,v: 0..1 inside the window, from the top-left corner. */
     fun touchDown(u: Float, v: Float, hand: Boolean) {
+        if (!acceptsInput) return
+        if (touchActive) touchCancel()
+        touchActive = true
         deadZone = if (hand) 44f else 26f
         downTime = SystemClock.uptimeMillis()
         startX = u * pixelW
@@ -97,6 +105,7 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     }
 
     fun touchMove(u: Float, v: Float) {
+        if (!touchActive) return
         val x = u * pixelW
         val y = v * pixelH
         // Natural head jitter must not turn a tap into a scroll.
@@ -112,14 +121,21 @@ class AppWindow(val app: AppEntry, startWide: Boolean, private val shell: ShellC
     private var lastX = 0f
     private var lastY = 0f
 
-    fun touchUp() = if (dragging) send(MotionEvent.ACTION_UP, lastX, lastY) else send(MotionEvent.ACTION_UP, startX, startY)
-    fun touchCancel() = if (dragging) send(MotionEvent.ACTION_CANCEL, lastX, lastY) else send(MotionEvent.ACTION_CANCEL, startX, startY)
+    fun touchUp() = finishTouch(MotionEvent.ACTION_UP)
+    fun touchCancel() = finishTouch(MotionEvent.ACTION_CANCEL)
+    private fun finishTouch(action: Int) {
+        if (!touchActive) return
+        touchActive = false
+        send(action, if (dragging) lastX else startX, if (dragging) lastY else startY)
+    }
 
     private fun send(action: Int, x: Float, y: Float) {
+        if (displayId < 0 || closed) return
         shell.call { it.touch(displayId, action, x.coerceIn(0f, pixelW - 1f), y.coerceIn(0f, pixelH - 1f), downTime) }
     }
 
     fun scroll(u: Float, v: Float, h: Float, amount: Float) {
+        if (!acceptsInput) return
         shell.call { it.scroll(displayId, u * pixelW, v * pixelH, h, amount) }
     }
 

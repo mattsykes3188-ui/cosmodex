@@ -88,12 +88,30 @@ class ShellService(base: Context) : IShellService.Stub() {
             "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
             "-f", "0x10000000", "-n", component,
         ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(10, TimeUnit.SECONDS)) {
-            process.destroy()
-            return "Timed out"
+        // Drain the pipe concurrently so readText cannot defeat the launch timeout.
+        val output = StringBuffer()
+        val reader = Thread {
+            runCatching {
+                process.inputStream.bufferedReader().use { input ->
+                    val chunk = CharArray(1024)
+                    while (true) {
+                        val n = input.read(chunk)
+                        if (n < 0) break
+                        val keep = minOf(n, 16384 - output.length)
+                        if (keep > 0) output.append(chunk, 0, keep)
+                    }
+                }
+            }
+        }.apply { isDaemon = true; name = "MinervaLaunchDrain"; start() }
+        try {
+            if (!process.waitFor(10, TimeUnit.SECONDS)) return "Timed out"
+            reader.join(500)
+            val error = output.toString().lineSequence().firstOrNull { it.startsWith("Error") || "Exception" in it }
+            return error ?: if (process.exitValue() != 0) "Launch failed" else null
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            runCatching { process.inputStream.close() }
         }
-        return output.lineSequence().firstOrNull { it.startsWith("Error") || "Exception" in it }
     }
 
     override fun hasContent(displayId: Int): Int = if (!displays.containsKey(displayId)) -1 else try {

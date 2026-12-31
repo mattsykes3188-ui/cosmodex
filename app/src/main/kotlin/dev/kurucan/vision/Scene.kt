@@ -1447,7 +1447,7 @@ class Scene(
 
     private fun updateDwell(dt: Float) {
         val e = hit?.element
-        if (!prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner) {
+        if (!prefs.dwell || handSeen || isDown || e == null || e.grab || e.corner || e.window?.acceptsInput == false) {
             dwell = 0f
             dwellElement = e
             return
