@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Spatial Typography RC39
+
+Hierarquia de tamanhos e pesos para menus, nomes de apps, títulos de janelas, busca e central. Rótulos principais usam largura disponível descontando margem da textura e arredondamento; nomes longos recebem reticências sem invadir controles. Sombra do texto mais curta e discreta. Sem mudar fontes dos aplicativos, IPD, resolução, tamanhos de alvos ou posições. Legibilidade óptica depende de teste físico.
+
 ## Fluid Experience RC38
 
 Abertura, minimização, restauração e foco usam opacidade independente da geometria (resposta exponencial baseada em tempo, com encerramento perto de zero/um). A entrada não desloca a janela em profundidade. Enquanto um clique de mouse comum está capturado, a interpolação da pose da janela fica suspensa; arraste e redimensionamento mantêm sua movimentação. Controles secundários e chegada da primeira imagem têm transições próprias. Minimização encerra entrada/hover pendentes; painéis totalmente ocultos saem da lista de desenho. Fechar continua liberando recursos imediatamente, sem animação que mantenha texturas destruídas. Reorganização do arco e restauração de espaços continuam com regras existentes. Validação física pendente.

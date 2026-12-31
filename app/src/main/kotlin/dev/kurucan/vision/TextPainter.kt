@@ -40,12 +40,12 @@ class TextPainter(context: Context) {
             fontVariationSettings = "'wght' $weight"
             textSize = PX
             color = Color.WHITE
-            setShadowLayer(7f, 0f, 1f, 0xE6000000.toInt())
+            setShadowLayer(3f, 0f, 1f, 0xA6000000.toInt())
         }
         val line = TextUtils.ellipsize(value, paint, maxEm * PX, TextUtils.TruncateAt.END).toString()
         val m = paint.fontMetrics
         val bitmap = Bitmap.createBitmap(
-            ceil(paint.measureText(line)).toInt().coerceAtLeast(1) + 16, ceil(m.descent - m.ascent).toInt(), Bitmap.Config.ARGB_8888,
+            ceil(paint.measureText(line)).toInt().coerceAtLeast(1) + SpatialTypography.TEXT_PADDING, ceil(m.descent - m.ascent).toInt(), Bitmap.Config.ARGB_8888,
         )
         Canvas(bitmap).drawText(line, 8f, -m.ascent, paint)
         return upload(bitmap)
@@ -176,6 +176,6 @@ class TextPainter(context: Context) {
     private fun upload(bitmap: Bitmap) = Tex(Gl.texture(bitmap), bitmap.width, bitmap.height).also { bitmap.recycle() }
 
     companion object {
-        const val PX = 56f
+        const val PX = SpatialTypography.TEXT_PX
     }
 }

@@ -398,7 +398,7 @@ class Scene(
             if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
                 radius = 0.0055f; color = if (win.minimized) floatArrayOf(0.6f, 0.65f, 0.72f, 0.65f) else floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
             })
-            label(dock, app.label, px, -.092f, .026f, 550, 5.8f).z=.009f
+            label(dock,app.label,px,-.092f,.028f,600,SpatialTypography.maxEm(SpatialStyle.DOCK_TILE_W-.012f,.028f)).z=.009f
         }
         dockTile(total-3,Glyph.IMMERSE,if(focusMode) "Voltar" else "Foco",focusMode) { toggleFocusMode() }
         dockTile(total-2,Glyph.ARRANGE,"Janelas") { showMonitorManager() }
@@ -495,7 +495,7 @@ class Scene(
             color = if (active) SpatialStyle.selected() else SpatialStyle.control()
             onClick = action
         })
-        label(home, textValue, x, y, 0.034f, 600, 10f).z = 0.012f
+        label(home,textValue,x,y,.035f,600,SpatialTypography.maxEm(width-.032f,.035f)).z = 0.012f
     }
 
     private fun buildApps() {
@@ -551,8 +551,8 @@ class Scene(
                 home.add(Element(gx,gy+.045f,.106f,.106f,Shaders.IMAGE).apply {
                     radius=.026f; tex=app.backTex; front=app.frontTex; z=.008f
                 })
-                label(home,app.label,gx,gy-.038f,.032f,600,9f).z=.01f
-                if(state.isNotEmpty()) label(home,state,gx,gy-.087f,.023f,550,12f,alpha=.85f).z=.01f
+                label(home,app.label,gx,gy-.034f,SpatialTypography.APP_NAME,600,SpatialTypography.maxEm(.344f,SpatialTypography.APP_NAME)).z=.01f
+                if(state.isNotEmpty()) label(home,state,gx,gy-.088f,SpatialTypography.APP_STATE,550,SpatialTypography.maxEm(.344f,SpatialTypography.APP_STATE),alpha=.95f).z=.01f
             }
         }
         if (pageCount > 1) {
@@ -763,7 +763,7 @@ class Scene(
                 radius=.006f; color=SpatialStyle.accent()
             })
             label(options,"MINERVA",-.485f,.402f,.024f,650,20f,align=-1f,alpha=.76f).z=.008f
-            label(options,optionsTitle.removePrefix("MINERVA · "),-.485f,.335f,.043f,650,21f,align=-1f).z=.008f
+            label(options,optionsTitle.removePrefix("MINERVA · "),-.485f,.335f,SpatialTypography.MENU_TITLE,650,SpatialTypography.maxEm(.87f,SpatialTypography.MENU_TITLE),align=-1f).z=.008f
             button(options,Glyph.CLOSE,.48f,.355f,.105f) { dismissOptions() }
             indices.forEachIndexed { i,index ->
                 val row=optionsRows[index]
@@ -783,7 +783,7 @@ class Scene(
                     else -> null
                 }
                 if(glyph!=null) options.add(Element(-.455f,y,.052f,.052f,Shaders.IMAGE).apply { tex=text.glyph(glyph).id; z=.009f; color=floatArrayOf(.72f,.86f,.94f,1f) })
-                label(options,row.first,if(glyph!=null) -.400f else -.475f,y,.037f,550,22f,align=-1f).z=.01f
+                label(options,row.first,if(glyph!=null) -.400f else -.475f,y,SpatialTypography.MENU_BODY,600,SpatialTypography.maxEm(if(glyph!=null) .83f else .905f,SpatialTypography.MENU_BODY),align=-1f).z=.01f
                 label(options,"›",.475f,y,.040f,500,2f,alpha=.65f).z=.01f
             }
             if(count>1) {
@@ -794,7 +794,7 @@ class Scene(
                 button(options,Glyph.NEXT,.39f,-.392f,.095f) {
                     optionsPage=(optionsPage+1).coerceAtMost(count-1); optionsSelected=-1; renderOptions()
                 }
-            } else if(optionsBack==null) label(options,"Esc ou clique fora",0f,-.392f,.027f,500,28f,alpha=.70f)
+            } else if(optionsBack==null) label(options,"Esc ou clique fora",0f,-.392f,SpatialTypography.MENU_CAPTION,550,28f,alpha=.85f)
             if(optionsBack!=null && count==1) {
                 button(options,Glyph.BACK,-.39f,-.392f,.095f) { optionsBack?.invoke() }
                 label(options,"Voltar",-.28f,-.392f,.03f,550,12f,align=-1f)
@@ -1548,7 +1548,7 @@ class Scene(
         p.add(Element(-toolbarW/2+.036f,top,.015f,.062f,Shaders.SOLID).apply {
             radius=.0075f; color=SpatialStyle.muted(); chromeIndicator=true; z=.008f
         })
-        label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + .065f, top, .034f, 650, maxOf(3f, (toolbarW - .36f) / .034f), align = -1f).z = .009f
+        label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + .065f, top, SpatialTypography.WINDOW_TITLE, 650, SpatialTypography.maxEm(toolbarW-.33f,SpatialTypography.WINDOW_TITLE), align = -1f).z = .009f
         button(p, Glyph.MINUS, toolbarW / 2 - .19f, top, WindowChrome.TITLE_BUTTON, glass = true) { minimizeWindow(win) }
         button(p, Glyph.CLOSE, toolbarW / 2 - .065f, top, WindowChrome.TITLE_BUTTON, glass = true) { close(win) }
         val chromeStart=p.elements.size
@@ -2298,8 +2298,8 @@ class Scene(
                     radius=.022f; color=if(index==paletteIndex) SpatialStyle.selected() else SpatialStyle.control()
                     onClick={ runPalette(index) }
                 })
-                label(options,entry.item.title,-.49f,y+.012f,.035f,600,27f,align=-1f).z=.01f
-                label(options,entry.item.category,-.49f,y-.024f,.023f,500,19f,align=-1f,alpha=.7f).z=.01f
+                label(options,entry.item.title,-.49f,y+.016f,.038f,600,SpatialTypography.maxEm(.98f,.038f),align=-1f).z=.01f
+                label(options,entry.item.category,-.49f,y-.026f,.026f,550,SpatialTypography.maxEm(.98f,.026f),align=-1f,alpha=.88f).z=.01f
             }
             if(paletteMatches.isEmpty()) label(options,"Nenhum comando encontrado",0f,-.04f,.039f,550)
             button(options,Glyph.BACK,-.49f,-.39f,.081f) { shiftPalette(-CommandSearch.PAGE) }
@@ -2356,7 +2356,7 @@ class Scene(
                 options.add(Element(x,y,width,height,Shaders.SOLID).apply {
                     radius=.026f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick=run
                 })
-                label(options,name,x,y,.033f,600,if(width<.4f) 10f else 15f).z=.01f
+                label(options,name,x,y,SpatialTypography.CENTER_BODY,600,SpatialTypography.maxEm(width-.036f,SpatialTypography.CENTER_BODY)).z=.01f
             }
             action(-.30f,.285f,"Ajustes rápidos",!diagnostics,height=.073f) { buildControlCenter(false) }
             action(.30f,.285f,"Estado do aparelho",diagnostics,height=.073f) { buildControlCenter(true) }
