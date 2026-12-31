@@ -97,6 +97,7 @@ class Scene(
     private var palmSince = 0L
     /** Window in cinema mode and its previous placement (position, yaw, pitch, scale, distance, moved by user). */
     private var cinema: AppWindow? = null
+    private var focusMode=false
     private var cinemaBack = FloatArray(8)
     /** Share of the real world turned into the virtual environment (percent). */
     private var immersion = 0
@@ -326,7 +327,7 @@ class Scene(
         val items = LauncherModel.dock(apps.map { it.component } + windows.filter { it.desktop }.map { it.app.component }, pins, running)
             .mapNotNull { component -> apps.firstOrNull { it.component == component } ?: windows.firstOrNull { it.app.component == component }?.app }
         val step = 0.19f
-        val total = items.size + 3
+        val total = items.size + 4
         val w = total * step + 0.08f
         dock.add(Element(0f, 0f, w, 0.24f, Shaders.SOLID).apply {
             radius = 0.058f; color = SpatialStyle.surface(); blocks=true
@@ -359,6 +360,8 @@ class Scene(
             })
             label(dock, app.label, px, -.096f, .024f, 550, 6f).z=.009f
         }
+        button(dock, Glyph.IMMERSE, x(total - 3), 0.025f, 0.14f, selected=focusMode, glass=true) { toggleFocusMode() }
+        label(dock, if(focusMode) "Voltar" else "Foco",x(total-3),-.075f,.032f,600).z=.008f
         button(dock, Glyph.ARRANGE, x(total - 2), 0.025f, 0.14f, glass = true) { showMonitorManager() }
         label(dock, "Janelas", x(total - 2), -0.075f, 0.032f, 600).z = 0.008f
         button(dock, Glyph.SETTINGS, x(total - 1), 0.025f, 0.14f, selected = dockQuick) { dockQuick = !dockQuick; dockDirty = true }
@@ -585,6 +588,7 @@ class Scene(
         }
         if(shell.service==null) { toast("Conecte o Shizuku primeiro"); return }
         cancelPress(); dismissOptions(); exitCinema(true)
+        leaveFocusMode()
         arcMode=false
         val anchor=home.yaw
         val slots=WorkspaceSlots.assign(snapshot,windows.associate { it.app.component to it.monitorSlot })
@@ -658,6 +662,7 @@ class Scene(
 
     private fun bringHere(w:AppWindow) {
         if (w.closed || w !in windows) { dismissOptions(); return }
+        leaveFocusMode()
         dismissOptions(); exitCinema(true); arcMode=false
         w.minimized=false; focus(w); w.movedByUser=true
         place(w,optionYaw,optionPitch,optionDistance)
@@ -725,7 +730,9 @@ class Scene(
         optionRows("MINERVA · Opções",listOf(
             "Trazer janela para cá" to { buildBringOptions() },
             "Gerenciar monitores" to { buildMonitorManager() },
+            (if(focusMode) "Mostrar todas as telas" else "Concentrar no monitor") to { toggleFocusMode() },
             (if (arcMode) "Desagrupar telas" else "Unir e mover em grupo") to {
+                leaveFocusMode()
                 dismissOptions(); exitCinema(true)
                 if (windows.none { !it.closed && !it.minimized }) toast("Abra pelo menos uma janela")
                 else if(!arcMode && room.active) toast("Grupo disponível nos ambientes sem mapeamento")
@@ -1316,6 +1323,7 @@ class Scene(
 
     /** Cinema: the window becomes a giant screen ahead, the surroundings dim, other windows hide. */
     private fun toggleCinema(win: AppWindow) {
+        leaveFocusMode()
         if (cinema === win) {
             exitCinema(true)
             buildWindow(win)
@@ -1356,6 +1364,7 @@ class Scene(
 
     /** Lines up all windows on an arc in front of the gaze direction. */
     private fun gather() {
+        leaveFocusMode()
         arcMode = false
         exitCinema(true)
         if (windows.isEmpty()) return
@@ -1492,6 +1501,7 @@ class Scene(
         win.minimized = true
         if (arcMode) layoutArc()
         if (focused === win) focused = windows.lastOrNull { !it.minimized }
+        if(windows.none { !it.minimized && !it.closed }) leaveFocusMode()
         dockDirty = true
         statusText = ""
         // With dock disabled, return to launcher; otherwise keep dock accessible.
@@ -1519,6 +1529,7 @@ class Scene(
         if (contextWindow === win) { win.endContextMouse(); contextWindow = null }
         if (optionTarget === win) optionTarget = null
         windows.remove(win)
+        if(windows.none { !it.minimized && !it.closed }) leaveFocusMode()
         if (win.desktop) { Gl.delete(win.app.backTex); Gl.delete(win.app.frontTex); win.app.back.recycle(); win.app.front.recycle() }
         if (cinema === win) exitCinema(false)
         if (pressed?.element?.window === win) pressed = null
@@ -1572,6 +1583,7 @@ class Scene(
     fun onBack() {
         if (options.visible) { dismissOptions(); return }
         if (scanning) return finishScan("Scan skipped")
+        if(focusMode && !homeVisible) { leaveFocusMode(); return }
         val win = focused
         if (!homeVisible && win != null) back(win) else host.exit()
     }
@@ -1579,6 +1591,7 @@ class Scene(
     fun onHome() {
         if (options.visible) { dismissOptions(); return }
         if (scanning) return
+        if(focusMode && !homeVisible) { leaveFocusMode(); return }
         if (windows.isNotEmpty()) setHome(!homeVisible)
     }
 
@@ -1607,6 +1620,7 @@ class Scene(
                     selectMonitor(code-KeyEvent.KEYCODE_1+1); true
                 }
                 KeyEvent.KEYCODE_M -> { showMonitorManager(); true }
+                KeyEvent.KEYCODE_D -> { toggleFocusMode(); true }
                 KeyEvent.KEYCODE_A -> { toggleArcFromHead(); true }
                 KeyEvent.KEYCODE_G -> { gather(); true }
                 KeyEvent.KEYCODE_H -> { setHome(!homeVisible); true }
@@ -1621,6 +1635,32 @@ class Scene(
         return true
     }
 
+    private fun leaveFocusMode() {
+        if(!focusMode) return
+        focusMode=false
+        dockDirty=true
+        environment.dim=0f
+    }
+
+    private fun toggleFocusMode() {
+        if(scanning) return
+        cancelPress(); dismissOptions()
+        if(focusMode) {
+            leaveFocusMode()
+            setHome(false)
+            return
+        }
+        val w=focused?.takeIf { !it.closed && !it.minimized }
+            ?:windows.firstOrNull { !it.closed && !it.minimized }
+        if(w==null) { toast("Abra uma janela primeiro"); return }
+        exitCinema(true)
+        focus(w)
+        focusMode=true
+        dockDirty=true
+        setHome(false)
+        toast("Foco · Ctrl+Alt+D para voltar")
+    }
+
     private fun selectMonitor(slot:Int) {
         val w=windows.firstOrNull { it.monitorSlot==slot && !it.closed }
         if(w==null) { toast("Monitor "+slot+" livre"); return }
@@ -1628,6 +1668,7 @@ class Scene(
     }
 
     private fun toggleArcFromHead() {
+        leaveFocusMode()
         dismissOptions(); exitCinema(true)
         if(windows.none { !it.minimized && !it.closed }) { toast("Abra uma janela primeiro"); return }
         if(!arcMode && room.active) { toast("Grupo disponível nos ambientes sem mapeamento"); return }
@@ -1658,6 +1699,7 @@ class Scene(
         }
         rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
         if(arcMode) rows.add("Grupo · arraste qualquer barra" to { dismissOptions(); toast("Arraste uma barra superior para mover o grupo") })
+        rows.add((if(focusMode) "Sair do foco" else "Modo concentração") to { toggleFocusMode() })
         rows.add("ChatGPT · abrir" to { buildChatOptions() })
         rows.add((if(prefs.magneticWindows) "Encaixe magnético: ligado" else "Encaixe magnético: desligado") to { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildMonitorManager() })
         rows.add("Espaços salvos" to { dismissOptions(); setHome(true); show(Tab.WORKSPACE) })
@@ -2339,6 +2381,8 @@ class Scene(
     fun update(dt: Float) {
         val now = SystemClock.uptimeMillis()
         val ease = 1f - exp(-dt * 9f)
+        if(!FocusPolicy.keepFocus(focusMode,windows.count { !it.closed && !it.minimized })) leaveFocusMode()
+        environment.dim=FocusPolicy.dim(cinema!=null,focusMode,!environment.isCamera,homeVisible,scanning)
         environment.brightness = prefs.ambientLevel / 100f
         environment.update(dt)
         if (now - lastStatusAt >= 500L) { lastStatusAt = now; refreshStatus() }
@@ -2348,7 +2392,7 @@ class Scene(
         home.visible = homeVisible && !scanning
         tabs.visible = home.visible
         status.visible = home.visible || voiceStatus.isNotEmpty()
-        dock.visible = prefs.desktopDock && !homeVisible && !scanning && cinema == null && windows.isNotEmpty()
+        dock.visible = (prefs.desktopDock || focusMode) && !homeVisible && !scanning && cinema == null && windows.isNotEmpty()
         dock.targetYaw = home.targetYaw
         if (dock.visible && dockDirty) { buildDock(); dockDirty = false }
         val grabbing = isDown && pressed?.element?.grab == true
@@ -2360,7 +2404,7 @@ class Scene(
         }
         for (p in listOf(home, tabs, status, toast, scan, wrist, dock)) p.update(ease, eye)
         for (w in windows) {
-            w.panel.visible = !w.minimized && !homeVisible && !scanning && (cinema == null || cinema === w)
+            w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
             w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.SOLID && it.h>.10f }?.color?.let { c ->
                 val active=w===focused && !homeVisible && !w.minimized

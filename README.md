@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Focus Mode RC19
+
+Dock > Foco, menu contextual > Concentrar no monitor ou Ctrl+Alt+D isola a tela selecionada sem alterar sua posição, tamanho, grupo ou minimizar as outras. O dock permanece acessível mesmo se desativado nas preferências; selecione outro monitor pelo dock ou Ctrl+Alt+1/2/3. Voltar no dock, o mesmo atalho ou Back/Home físico retorna à visão completa. O ambiente virtual escurece suavemente; câmera real não escurece por causa do foco. O modo cinema continua independente. Telas ocultas seguem a política adaptativa RC13 e continuam conectadas. O HUD térmico permanece. Ações explícitas de organização (reunir, trazer, arco, restaurar layout ou cinema) encerram o foco. Não altera notificações Android nem garante que apps continuem tarefas em segundo plano. Foco é temporário, não gravado no workspace.
+
 ## Grupo de monitores RC18
 
 Menu contextual ou gerenciador > Unir e mover em grupo (Ctrl+Alt+A) cria o arco. Arraste a barra de qualquer tela para mover todas as visíveis juntas: rotação horizontal comum ao redor do ponto de visão inicial e deslocamento vertical comum, conservando distâncias entre monitores, tamanhos e escala. Soltar mantém o arco. Cancelar restaura as posições iniciais. Desagrupar conserva posições. O encaixe magnético individual não atua durante o arraste do grupo. Redimensionar uma tela continua reorganizando o arco; distância individual exige desagrupar. O grupo é salvo com o workspace RC15. Modo cinema e mapeamento de sala ficam fora da movimentação em grupo; janelas minimizadas reentram no arco ao restaurar. A movimentação vertical é limitada a ±30° do centro do arco. Abrir, fechar ou redimensionar uma tela pode recalcular o arco. Este comportamento substitui a separação automática ao arrastar da RC17.
