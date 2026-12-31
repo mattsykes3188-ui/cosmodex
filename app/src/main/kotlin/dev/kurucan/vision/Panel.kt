@@ -20,6 +20,7 @@ class Element(var x: Float, var y: Float, var w: Float, var h: Float, val mode: 
     var corner = false
     /** Secondary controls are available on the focused monitor only. */
     var secondaryChrome = false
+    var chromeIndicator = false
     var page = -1
     var onClick: (() -> Unit)? = null
     var onLong: (() -> Unit)? = null

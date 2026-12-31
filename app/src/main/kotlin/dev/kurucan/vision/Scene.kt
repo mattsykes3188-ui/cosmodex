@@ -1458,7 +1458,7 @@ class Scene(
         val pitch=deg(asin((y/d).coerceIn(-1f,1f)))
         // Reserve space for titlebar, lower controls and corner handle as well as content.
         return SpatialAlignment.Footprint(w.monitorSlot,yaw,pitch,d,
-            SpatialAlignment.halfAngle(maxOf(w.width+.26f,.90f),w.panel.targetScale,d),
+            SpatialAlignment.halfAngle(maxOf(w.width+.37f,WindowChrome.TOOLBAR_W),w.panel.targetScale,d),
             SpatialAlignment.halfAngle(w.height+.43f,w.panel.targetScale,d))
     }
 
@@ -1468,7 +1468,7 @@ class Scene(
         if(arcMode || room.active) { arrange(); return }
         val d=2f
         val seed=SpatialAlignment.Footprint(w.monitorSlot,home.yaw,0f,d,
-            SpatialAlignment.halfAngle(maxOf(w.width+.26f,.90f),1f,d),
+            SpatialAlignment.halfAngle(maxOf(w.width+.37f,WindowChrome.TOOLBAR_W),1f,d),
             SpatialAlignment.halfAngle(w.height+.43f,1f,d))
         val location=SpatialAlignment.findSpace(home.yaw,seed,otherFootprints(w),prefs.workspaceLayout==1)
         place(w,location.yaw,location.pitch,d)
@@ -1534,15 +1534,18 @@ class Scene(
         p.add(Element(0f, 0f, w, h, Shaders.IMAGE).apply { radius = 0.055f; tex = win.tex; window = win; alpha = if (win.hasFrame && win.hadContent) 1f else 0f; z = 0.001f })
 
         // Compact titlebar + separate controls: works on both portrait and landscape windows.
-        val top = h / 2 + 0.078f
-        val toolbarW = maxOf(w, 0.56f)
-        p.add(Element(0f, top, toolbarW, 0.135f, Shaders.SOLID).apply {
+        val top = WindowChrome.titleY(h)
+        val toolbarW = WindowChrome.titleWidth(w)
+        p.add(Element(0f, top, toolbarW, WindowChrome.TITLE_H, Shaders.SOLID).apply {
             radius = 0.032f; color = SpatialStyle.surface()
             grab = true
         })
-        label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
-        button(p, Glyph.MINUS, toolbarW / 2 - 0.19f, top, 0.10f, glass = true) { minimizeWindow(win) }
-        button(p, Glyph.CLOSE, toolbarW / 2 - 0.065f, top, 0.10f, glass = true) { close(win) }
+        p.add(Element(-toolbarW/2+.036f,top,.015f,.062f,Shaders.SOLID).apply {
+            radius=.0075f; color=SpatialStyle.muted(); chromeIndicator=true; z=.008f
+        })
+        label(p, "${win.monitorSlot} · ${win.app.label}", -toolbarW / 2 + .065f, top, .034f, 650, maxOf(3f, (toolbarW - .36f) / .034f), align = -1f).z = .009f
+        button(p, Glyph.MINUS, toolbarW / 2 - .19f, top, WindowChrome.TITLE_BUTTON, glass = true) { minimizeWindow(win) }
+        button(p, Glyph.CLOSE, toolbarW / 2 - .065f, top, WindowChrome.TITLE_BUTTON, glass = true) { close(win) }
         val chromeStart=p.elements.size
         val y = -h / 2 - 0.10f
         val controls = listOf(
@@ -1554,24 +1557,26 @@ class Scene(
             Triple(Glyph.NEAR, false) { push(win, 1 / 1.4f) },
             Triple(Glyph.FAR, false) { push(win, 1.4f) }
         )
-        val step = 0.115f
-        p.add(Element(0f, y, controls.size * step + 0.07f, 0.14f, Shaders.SOLID).apply {
-            radius = 0.036f; color = SpatialStyle.surface(); blocks=true
+        p.add(Element(0f,y,WindowChrome.TOOLBAR_W,.14f,Shaders.SOLID).apply {
+            radius=.044f; color=SpatialStyle.surface(); blocks=true
         })
-        controls.forEachIndexed { i, item ->
-            button(p, item.first, (i - 3) * step, y, 0.105f, selected = item.second) { item.third() }
+        for(x in listOf(-.075f,.185f)) p.add(Element(x,y,.005f,.079f,Shaders.SOLID).apply {
+            radius=.0025f; color=SpatialStyle.separator(); z=.004f
+        })
+        controls.forEachIndexed { i,item ->
+            button(p,item.first,WindowChrome.controlX(i),y,.105f,selected=item.second) { item.third() }
         }
-        p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = floatArrayOf(1f, 1f, 1f, 0.75f); grab = true; hitPad = 0.035f })
+        p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = SpatialStyle.muted(); grab = true; hitPad = 0.035f })
         // A large dedicated drag handle, outside the content and above the toolbar.
-        val cx = w / 2 + 0.066f
+        val cx = WindowChrome.cornerX(w)
         val cy = -h / 2 + 0.022f
-        p.add(Element(cx, cy, 0.148f, 0.148f, Shaders.SOLID).apply {
+        p.add(Element(cx, cy, WindowChrome.CORNER_SIZE, WindowChrome.CORNER_SIZE, Shaders.SOLID).apply {
             radius = 0.038f
             color = floatArrayOf(0.10f, 0.34f, 0.49f, 0.98f)
-            corner = true; hitPad = 0.026f; z = 0.015f
+            corner = true; hitPad = WindowChrome.CORNER_PAD; z = 0.015f
             hover = if (pressed?.panel === p && pressed?.element?.corner == true) 1f else 0f
         })
-        p.add(Element(cx, cy, 0.101f, 0.101f, Shaders.IMAGE).apply {
+        p.add(Element(cx, cy, .079f, .079f, Shaders.IMAGE).apply {
             tex = text.glyph(Glyph.CORNER).id
             z = 0.024f
         })
@@ -3258,14 +3263,13 @@ class Scene(
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
-            w.panel.elements.firstOrNull { it.grab && it.mode==Shaders.SOLID && it.h>.10f }?.color?.let { c ->
-                val active=w===focused && !homeVisible && !w.minimized
-                val aligned=snapWindow===w || pendingSnap?.neighbor==w.monitorSlot
-                val grouped=arcMode && cinema==null && !w.minimized
-                val moving=groupStart.any { it.window===w } && gestureMoved
-                c[0]=if(aligned) .07f else if(active) .105f else .055f
-                c[1]=if(aligned) .35f else if(moving) .34f else if(active) .225f else if(grouped) .13f else .070f
-                c[2]=if(aligned) .25f else if(moving) .50f else if(active) .31f else if(grouped) .19f else .088f
+            val chromeState=WindowChrome.state(w===focused && !homeVisible && !w.minimized,
+                arcMode && cinema==null && !w.minimized,
+                gestureMoved && groupStart.any { it.window===w },
+                snapWindow===w || pendingSnap?.neighbor==w.monitorSlot)
+            for(e in w.panel.elements) {
+                if(e.chromeIndicator) WindowChrome.indicatorColor(chromeState,e.color)
+                else if(e.grab && e.mode==Shaders.SOLID && e.h>.10f) WindowChrome.titleColor(chromeState,e.color)
             }
             val showChrome=SpatialStyle.chromeVisible(w===focused || w===cinema, isDown && pressed?.panel===w.panel)
             for(e in w.panel.elements) if(e.secondaryChrome) e.alpha+=((if(showChrome) 1f else 0f)-e.alpha)*ease
@@ -3351,7 +3355,7 @@ class Scene(
         glUniform1f(program["uAlpha"], alpha)
         val stableFeedback=e.mode==Shaders.SOLID && e.onClick!=null && !e.corner
         glUniform1f(program["uHover"], if(stableFeedback) 0f else e.hover)
-        if (e.corner) glUniform4f(program["uColor"], 0.10f + e.hover*0.12f, 0.34f+e.hover*0.24f, 0.49f+e.hover*0.28f, 0.98f)
+        if (e.corner) glUniform4f(program["uColor"], .08f+e.hover*.12f, .19f+e.hover*.25f, .26f+e.hover*.32f, .98f)
         else if(stableFeedback) {
             val f=SpatialStyle.feedback(e.hover,e.press)
             glUniform4f(program["uColor"],SpatialStyle.shade(e.color[0],f),SpatialStyle.shade(e.color[1],f),SpatialStyle.shade(e.color[2],f),e.color[3])

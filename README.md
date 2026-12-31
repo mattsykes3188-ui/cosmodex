@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Window Finish RC36
+
+Barras superiores neutras com indicador estreito de estado (inativo, grupo, ativo, movimento e encaixe); área de arraste e ações de minimizar/fechar mantidas. Barra inferior agrupa navegação, tamanho e distância com separadores, só na tela ativa. Alça de redimensionamento fora do conteúdo, inclusive sua margem de hit-test, com contraste ao apontar. As dimensões e coordenadas dos apps não mudam. Reserva conservadora de espaço para o chrome no alinhamento e posicionamento. Sem novas funções ou permissões. Testar legibilidade e seleção no headset.
+
 ## Refined Launcher RC35
 
 Launcher em grade fixa de 4 colunas e 3 linhas; cada cartão inteiro (ícone, nome e estado) recebe o clique. Favoritos e janelas abertas/minimizadas têm rótulos explícitos. Só a página atual é construída, sem deslizamento de alvos; navegação por páginas e filtros mantém a geometria. Busca abre a paleta existente, ChatGPT e Desktop continuam no cabeçalho. Desktop experimental aberto aparece no filtro Abertos. Nenhum app novo, nenhuma mudança na resolução ou ciclo de vida dos displays. A validação física continua necessária.
