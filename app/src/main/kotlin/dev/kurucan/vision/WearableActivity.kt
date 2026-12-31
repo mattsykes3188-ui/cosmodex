@@ -33,6 +33,7 @@ class WearableActivity : ComponentActivity() {
     private lateinit var erase: Button
     private lateinit var profile: TextView
     private var training: WakeCapture? = null
+    private var profileReady = false
     private val samples = mutableListOf<Array<FloatArray>>()
     private val tick = object : Runnable {
         override fun run() { renderState(); main.postDelayed(this, 350) }
@@ -48,6 +49,7 @@ class WearableActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        profileReady = WakeProfile.load(this).size == 3
         fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -76,7 +78,7 @@ class WearableActivity : ComponentActivity() {
         wake = android.widget.CheckBox(this).apply { text = "Aguardar Ei, Link antes do primeiro comando"; setTextColor(Color.WHITE) }
         profile = label("Perfil de voz: não configurado", 14f)
         enroll = Button(this).apply { text = "Cadastrar exemplo de Ei, Link"; setOnClickListener { recordExample() } }
-        erase = Button(this).apply { text = "Apagar perfil acústico"; setOnClickListener { training?.cancel(); training = null; samples.clear(); WakeProfile.clear(this@WearableActivity); renderState() } }
+        erase = Button(this).apply { text = "Apagar perfil acústico"; setOnClickListener { training?.cancel(); training = null; samples.clear(); WakeProfile.clear(this@WearableActivity); profileReady = false; profile.text = "Perfil de voz: não configurado"; renderState() } }
         layout.addView(wake)
         layout.addView(profile)
         layout.addView(enroll)
@@ -121,6 +123,7 @@ class WearableActivity : ComponentActivity() {
             samples.add(feature)
             if (samples.size == 3) {
                 val saved = WakeProfile.save(this, samples)
+                if (saved) profileReady = true
                 samples.clear()
                 profile.text = if (saved) "Perfil cadastrado" else "Exemplos inconsistentes. Cadastre novamente."
             } else profile.text = "Exemplo ${samples.size}/3 cadastrado"
@@ -128,7 +131,7 @@ class WearableActivity : ComponentActivity() {
     }
     private fun launchSession() {
                 if (WearableSession.active || training != null) return
-                if (wake.isChecked && WakeProfile.load(this).size != 3) { profile.text = "Cadastre três exemplos antes de iniciar"; return }
+                if (wake.isChecked && !profileReady) { profile.text = "Cadastre três exemplos antes de iniciar"; return }
                 if (!allowed()) {
                     permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
                 } else if (hasWindowFocus()) {
@@ -160,7 +163,7 @@ class WearableActivity : ComponentActivity() {
         enroll.isEnabled = idle
         erase.isEnabled = idle
         if (training == null) {
-            val saved = WakeProfile.load(this).size == 3
+            val saved = profileReady
             enroll.text = "Cadastrar exemplo ${samples.size + 1}/3"
             if (saved && samples.isEmpty() && profile.text == "Perfil de voz: não configurado") profile.text = "Perfil de voz cadastrado"
             if (!saved && samples.isEmpty() && profile.text == "Perfil de voz cadastrado") profile.text = "Perfil de voz: não configurado"
@@ -172,5 +175,9 @@ class WearableActivity : ComponentActivity() {
         route.text = if (WearableSession.active) WearableSession.route else "Rota: " + if (bluetooth.isChecked) "Bluetooth solicitado ao iniciar" else "automática do Android"
     }
     override fun onStart() { super.onStart(); main.post(tick) }
-    override fun onStop() { main.removeCallbacks(tick); training?.cancel(); training = null; super.onStop() }
+    override fun onPause() {
+        if (training != null) { training?.cancel(); training = null; profile.text = "Cadastro interrompido. Toque para tentar novamente." }
+        super.onPause()
+    }
+    override fun onStop() { main.removeCallbacks(tick); super.onStop() }
 }

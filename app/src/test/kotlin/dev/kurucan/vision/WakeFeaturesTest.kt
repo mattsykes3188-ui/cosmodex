@@ -5,7 +5,7 @@ import org.junit.Test
 import kotlin.math.*
 
 class WakeFeaturesTest {
-    private fun pattern(sign: Double) = Array(30) { i -> FloatArray(WakeFeatures.DIM) { k -> (sign * sin(i * 0.35 + k * 0.6)).toFloat() } }
+    private fun pattern(sign: Double) = Array(30) { i -> FloatArray(WakeFeatures.DIM) { k -> (sign * (1.0 + 0.1 * sin(i * 0.35 + k * 0.6))).toFloat() } }
     @Test fun identicalTemplatesMatchAndDifferentDoNot() {
         val p = pattern(1.0)
         val samples = listOf(p, p, p)
