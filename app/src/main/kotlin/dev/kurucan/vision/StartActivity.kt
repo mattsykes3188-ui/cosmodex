@@ -131,6 +131,7 @@ class StartActivity : ComponentActivity() {
             addView(label(if (configured) "Conectado a um servidor configurado. Diga: pergunte à IA..." else "Desativado. Os comandos locais continuam disponíveis.", 15f, 400, 0.8f))
             addView(button("Configurar IA", false) { configureAssistant() }, params(top = 12))
             addView(toggle("Ler respostas em voz alta", prefs.speakAnswers) { prefs.speakAnswers = it })
+            addView(label("Ativação experimental: no VR, selecione o ícone de ondas ou botão L1. Diga apenas Ei, Link; depois diga o comando. A escuta local dura até 60 segundos e termina ao sair do VR.", 13f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(label("Velocidade da voz: ${prefs.speechRate}%", 15f, 500, 0.85f))
             addView(android.widget.SeekBar(this@StartActivity).apply {
                 max = 50; progress = prefs.speechRate - 75

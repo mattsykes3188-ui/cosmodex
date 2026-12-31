@@ -41,6 +41,7 @@ class Scene(
         fun volume(step: Int): String
         fun exit()
         fun requestVoice()
+        fun toggleWake()
         fun replayAssistant()
         fun silenceAssistant()
     }
@@ -82,6 +83,8 @@ class Scene(
     private var pageAnim = 0f
     private var pageCount = 1
     private var statusText = ""
+    private var voiceStatus = ""
+    private var wakeArmed = false
     private val thumbnails = IntArray(3)
 
     private val windows = ArrayList<AppWindow>()
@@ -169,13 +172,14 @@ class Scene(
     }
 
     private fun buildTabs(): Unit = tabs.rebuild {
-        tabs.add(Element(0f, 0f, 0.19f, 1.06f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
-        button(tabs, Glyph.APPS, 0f, 0.425f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
-        button(tabs, Glyph.ENVIRONMENT, 0f, 0.255f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
-        button(tabs, Glyph.SETTINGS, 0f, 0.085f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
-        button(tabs, Glyph.ASSISTANT, 0f, -0.085f, 0.15f, tab == Tab.ASSISTANT) { show(Tab.ASSISTANT) }
-        button(tabs, Glyph.MIC, 0f, -0.255f, 0.15f) { host.requestVoice() }
-        button(tabs, Glyph.EXIT, 0f, -0.425f, 0.15f) { host.exit() }
+        tabs.add(Element(0f, 0f, 0.19f, 1.23f, Shaders.GLASS).apply { radius = 0.095f; color = floatArrayOf(0f, 0f, 0f, 0f) })
+        button(tabs, Glyph.APPS, 0f, 0.51f, 0.15f, tab == Tab.APPS) { show(Tab.APPS) }
+        button(tabs, Glyph.ENVIRONMENT, 0f, 0.34f, 0.15f, tab == Tab.ENVIRONMENTS) { show(Tab.ENVIRONMENTS) }
+        button(tabs, Glyph.SETTINGS, 0f, 0.17f, 0.15f, tab == Tab.SETTINGS) { show(Tab.SETTINGS) }
+        button(tabs, Glyph.ASSISTANT, 0f, 0f, 0.15f, tab == Tab.ASSISTANT) { show(Tab.ASSISTANT) }
+        button(tabs, Glyph.MIC, 0f, -0.17f, 0.15f) { host.requestVoice() }
+        button(tabs, Glyph.WAKE, 0f, -0.34f, 0.15f, wakeArmed) { host.toggleWake() }
+        button(tabs, Glyph.EXIT, 0f, -0.51f, 0.15f) { host.exit() }
     }
 
     private fun show(next: Tab) {
@@ -480,17 +484,33 @@ class Scene(
         }
     }
 
+    fun voiceIndicator(message: String, armed: Boolean) {
+        voiceStatus = message
+        if (wakeArmed != armed) { wakeArmed = armed; buildTabs() }
+        statusText = ""
+        refreshStatus()
+    }
+
     private fun refreshStatus() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
         val hand = if (room.active && !room.tracked) "   ·   Localizando" else if (!prefs.hands) "" else if (handSeen) "   ·   Mão visível" else "   ·   Buscando mão"
         val value = "$time   ·   ${thermal.batteryPercent}%   ·   ${thermal.batteryTemp.toInt()}°C" + hand +
+            "|v" + voiceStatus +
             if (windows.isNotEmpty()) "|w" else ""
         if (value == statusText) return
         statusText = value
         status.rebuild {
             val hasWindows = windows.isNotEmpty()
             status.add(Element(0f, if (hasWindows) 0.06f else 0f, if (prefs.hands || room.active) 1.15f else 0.74f, 0.09f, Shaders.GLASS).apply { radius = 0.045f; color = floatArrayOf(0f, 0f, 0f, 0f); blocks = false })
-            label(status, value.removeSuffix("|w"), 0f, if (hasWindows) 0.06f else 0f, 0.042f, 600).z = 0.005f
+            label(status, value.substringBefore("|v"), 0f, if (hasWindows) 0.06f else 0f, 0.042f, 600).z = 0.005f
+            if (voiceStatus.isNotEmpty()) {
+                val y = if (hasWindows) -0.175f else -0.115f
+                status.add(Element(0f, y, 0.97f, 0.10f, Shaders.SOLID).apply {
+                    radius = 0.05f; color = floatArrayOf(0.04f, 0.30f, 0.39f, 0.95f)
+                    onClick = { if (wakeArmed) host.toggleWake() else host.requestVoice() }
+                })
+                label(status, voiceStatus + " · parar", 0f, y, 0.036f, 650, 27f).z = 0.008f
+            }
             if (hasWindows) {
                 status.add(Element(-0.15f, -0.055f, 0.52f, 0.095f, Shaders.GLASS).apply {
                     radius = 0.0475f
@@ -1153,7 +1173,7 @@ class Scene(
         scan.visible = scanning
         home.visible = homeVisible && !scanning
         tabs.visible = home.visible
-        status.visible = home.visible
+        status.visible = home.visible || voiceStatus.isNotEmpty()
         val grabbing = isDown && pressed?.element?.grab == true
         wallAlpha += ((if (scanning) 1f else if (grabbing) 0.8f else 0f) - wallAlpha) * ease
         pageAnim += (page - pageAnim) * ease
