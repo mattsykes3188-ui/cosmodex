@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Spatial Desktop RC28 — candidata ao uso diário
+
+Menu rápido de cinco ações: ChatGPT, Trazer janela para cá, Janelas e tarefas, Buscar comandos e Sistema e aplicativos. Janelas mostra os três slots, recentes e organização; organização agrupa foco, presets, recuperação e layout/espacos. Sistema reúne Central, apps, ajustes, lentes e desempenho. Submenus curtos têm retorno dedicado; menus longos conservam paginação. Dock e atalhos anteriores permanecem. Agrupar pelo menu usa a direção da cabeça, não mais o ponto original de clique; Trazer janela para cá conserva o ponto clicado. Não há mudanças em permissões, aplicativos, displays, renderização ou limites térmicos. RC28 é candidata, não uma declaração de estabilidade física.
+
 ## Estabilidade espacial RC27
 
 Fila de mouse/teclado mantém o último estado físico dos botões mesmo quando a sobrecarga vem do teclado; após cancelamento, ignora movimentos com botão pressionado até soltura. Menus modais não permitem hit-test ou hover DeX por trás; dock não reconstrói botões durante clique. Cancelamento limpa gesto e hover, e atalhos consumidos mantêm a identidade até key-up, com reset em perda de foco. Cache de textos só descarta texturas não referenciadas por painéis vivos, inclusive ocultos. O limite de 400 é suave: texturas ainda usadas não são apagadas. Economia de aquisição em pressão térmica alta ou memória baixa continua ativa para monitores sem prioridade mesmo se economia normal estiver desligada. Não suspende apps ou altera resolução dos displays. Ganhos reais e estabilidade física ainda precisam de teste.

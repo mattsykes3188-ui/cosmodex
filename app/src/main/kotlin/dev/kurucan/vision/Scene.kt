@@ -73,6 +73,7 @@ class Scene(
     private var centerRefreshAt=-1L
     private data class CenterReading(val element:Element,val em:Float,val value:()->String,var previous:String="")
     private val centerReadings=mutableListOf<CenterReading>()
+    private var optionsBack:(()->Unit)?=null
     private var optionsPage=0
     private var optionsTitle=""
     private var optionsRows:List<Pair<String,()->Unit>> = emptyList()
@@ -665,7 +666,7 @@ class Scene(
     private fun dismissOptions() {
         options.visible = false; options.alpha = 0f
         clearPalette()
-        optionsRows=emptyList(); optionsPage=0
+        optionsRows=emptyList(); optionsPage=0; optionsBack=null
         centerOpen=false; centerReadings.clear()
     }
 
@@ -725,10 +726,10 @@ class Scene(
         options.update(1f,eye)
     }
 
-    private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>) {
+    private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>, back:(()->Unit)?=null) {
         clearPalette()
         centerOpen=false; centerReadings.clear()
-        optionsTitle=title; optionsRows=rows; optionsPage=0
+        optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back
         renderOptions()
     }
 
@@ -764,41 +765,69 @@ class Scene(
                 button(options,Glyph.NEXT,.39f,-.34f,.095f) {
                     optionsPage=(optionsPage+1).coerceAtMost(count-1); renderOptions()
                 }
-            } else label(options,"Clique fora para fechar",0f,-.34f,.025f,500,28f,alpha=.65f)
+            } else if(optionsBack==null) label(options,"Clique fora para fechar",0f,-.34f,.025f,500,28f,alpha=.65f)
+            if(optionsBack!=null && count==1) {
+                button(options,Glyph.BACK,-.39f,-.34f,.095f) { optionsBack?.invoke() }
+                label(options,"Voltar",-.28f,-.34f,.03f,550,12f,align=-1f)
+            }
+        }
+    }
+
+    private fun desktopRow(action:DesktopMenu.Action):Pair<String,()->Unit> {
+        val title=when(action) {
+            DesktopMenu.Action.GROUP -> if(arcMode) "Desagrupar telas" else "Agrupar e mover telas"
+            DesktopMenu.Action.FOCUS -> if(focusMode) "Mostrar todas as telas" else "Modo concentração"
+            DesktopMenu.Action.SNAP -> "Encaixe magnético · "+if(prefs.magneticWindows) "ON" else "OFF"
+            else -> action.title
+        }
+        return title to {
+            when(action) {
+                DesktopMenu.Action.CHAT -> buildChatOptions()
+                DesktopMenu.Action.BRING -> buildBringOptions()
+                DesktopMenu.Action.WINDOWS -> buildMonitorManager()
+                DesktopMenu.Action.SEARCH -> buildCommandPalette()
+                DesktopMenu.Action.SYSTEM -> buildSystemOptions()
+                DesktopMenu.Action.CENTER -> buildControlCenter()
+                DesktopMenu.Action.APPS -> { dismissOptions(); setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) }
+                DesktopMenu.Action.SETTINGS -> { dismissOptions(); setHome(true); show(Tab.SETTINGS) }
+                DesktopMenu.Action.LENSES -> { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) }
+                DesktopMenu.Action.PERFORMANCE -> buildPerformanceOptions()
+                DesktopMenu.Action.RECENT -> buildRecentOptions()
+                DesktopMenu.Action.ORGANIZE -> buildOrganizeOptions()
+                DesktopMenu.Action.GROUP -> toggleArcFromHead()
+                DesktopMenu.Action.FOCUS -> toggleFocusMode()
+                DesktopMenu.Action.PRESETS -> buildPresetOptions()
+                DesktopMenu.Action.LOCATE -> buildNavigationOptions()
+                DesktopMenu.Action.LAYOUT -> buildLayoutOptions()
+                DesktopMenu.Action.ERGONOMICS -> buildErgonomicsOptions()
+                DesktopMenu.Action.DEPTH -> buildDepthOptions()
+                DesktopMenu.Action.SNAP -> { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildLayoutOptions() }
+                DesktopMenu.Action.SAVED -> { dismissOptions(); setHome(true); show(Tab.WORKSPACE) }
+            }
         }
     }
 
     private fun buildOptions() {
-        optionRows("MINERVA · Opções",listOf(
-            "Buscar comandos" to { buildCommandPalette() },
-            "Central de controle" to { buildControlCenter() },
-            "Tarefas recentes" to { buildRecentOptions() },
-            "Presets de trabalho" to { buildPresetOptions() },
-            "Trazer janela para cá" to { buildBringOptions() },
-            "Gerenciar monitores" to { buildMonitorManager() },
-            "Localizar e trazer telas" to { buildNavigationOptions() },
-            (if(focusMode) "Mostrar todas as telas" else "Concentrar no monitor") to { toggleFocusMode() },
-            (if (arcMode) "Desagrupar telas" else "Unir e mover em grupo") to {
-                leaveFocusMode()
-                dismissOptions(); exitCinema(true)
-                if (windows.none { !it.closed && !it.minimized }) toast("Abra pelo menos uma janela")
-                else if(!arcMode && room.active) toast("Grupo disponível nos ambientes sem mapeamento")
-                else if (arcMode) { unlinkArc(); setHome(false) }
-                else { resetArcDepth(); arcBend=-1; arcMode=true; arcYaw=optionYaw; arcPitch=optionPitch.coerceIn(-30f,30f); arcTilt=arcPitch; layoutArc(); setHome(false) }
-            },
-            "ChatGPT · abrir" to { buildChatOptions() },
-            "Aplicativos" to { dismissOptions(); setHome(true); setLauncherFilter(LauncherModel.Filter.ALL) },
-            "Configurações" to { dismissOptions(); setHome(true); show(Tab.SETTINGS) },
-            "Leitura e lentes" to { dismissOptions(); setHome(true); readingCalibration=true; show(Tab.CALIBRATION) },
-            "Fechar menu" to { dismissOptions() }
-        ))
+        optionRows("MINERVA · Menu rápido",DesktopMenu.root.map(::desktopRow))
+    }
+
+    private fun buildSystemOptions() {
+        optionRows("SISTEMA",DesktopMenu.system.map(::desktopRow),::buildOptions)
+    }
+
+    private fun buildOrganizeOptions() {
+        optionRows("ORGANIZAR TELAS",DesktopMenu.organize.map(::desktopRow),::buildMonitorManager)
+    }
+
+    private fun buildLayoutOptions() {
+        optionRows("LAYOUT E ESPAÇOS",DesktopMenu.layout(arcMode).map(::desktopRow),::buildOrganizeOptions)
     }
 
     private fun buildBringOptions() {
         val rows=windows.filterNot { it.closed }.sortedBy { if(it===optionTarget) 0 else 1 }.map { w ->
             (w.app.label.take(22)+if(w.minimized) " · min." else "") to { bringHere(w) }
         }
-        optionRows("Qual janela trazer?",rows+("Voltar" to { buildOptions() }))
+        optionRows("Qual janela trazer?",rows,::buildOptions)
     }
 
     private fun buildChatOptions() {
@@ -1500,8 +1529,7 @@ class Scene(
     private fun buildPresetOptions() {
         val rows=SpatialPresets.Kind.entries.map { kind -> kind.title to { applyPreset(kind) } }.toMutableList()
         if(presetUndo!=null) rows.add("Desfazer último preset" to { undoPreset() })
-        rows.add("Voltar" to { buildMonitorManager() })
-        optionRows("PRESETS · Ctrl+Alt+P",rows)
+        optionRows("PRESETS · Ctrl+Alt+P",rows,::buildOrganizeOptions)
     }
 
     private fun applyPreset(kind:SpatialPresets.Kind) {
@@ -1609,7 +1637,7 @@ class Scene(
         rows.add("Inclinar + 5°" to { adjustGroupTilt(GroupErgonomics.TILT_STEP); buildErgonomicsOptions() })
         rows.add("Inclinar − 5°" to { adjustGroupTilt(-GroupErgonomics.TILT_STEP); buildErgonomicsOptions() })
         rows.add("Distância do grupo" to { buildDepthOptions() })
-        rows.add("Voltar" to { buildMonitorManager() })
+        rows.add("Voltar" to { buildLayoutOptions() })
         optionRows("ERGONOMIA · ${arcTilt.toInt()}°",rows)
     }
 
@@ -1630,7 +1658,7 @@ class Scene(
         optionRows(if(arcMode) String.format(Locale.US,"GRUPO · %.1f m",depth) else "DISTÂNCIA",listOf(
             "Aproximar grupo · 0,3 m" to { adjustGroupDepth(-GroupDepth.STEP); buildDepthOptions() },
             "Afastar grupo · 0,3 m" to { adjustGroupDepth(GroupDepth.STEP); buildDepthOptions() },
-            "Voltar" to { buildMonitorManager() }
+            "Voltar" to { buildLayoutOptions() }
         ))
     }
 
@@ -1799,7 +1827,7 @@ class Scene(
 
     /** Physical back key: back inside an app, exit on the home view. */
     fun onBack() {
-        if (options.visible) { dismissOptions(); return }
+        if (options.visible) { if(optionsBack!=null && !paletteOpen && !centerOpen && SpatialStyle.pages(optionsRows.size)==1) optionsBack?.invoke() else dismissOptions(); return }
         if (scanning) return finishScan("Scan skipped")
         if(focusMode && !homeVisible) { leaveFocusMode(); return }
         val win = focused
@@ -1937,13 +1965,15 @@ class Scene(
     private fun buildCommandPalette() {
         clearPalette()
         centerOpen=false; centerReadings.clear()
-        optionsRows=emptyList(); optionsPage=0
+        optionsRows=emptyList(); optionsPage=0; optionsBack=null
         paletteOpen=true
         paletteActions=buildList {
             fun addCommand(id:String,title:String,keywords:String="",category:String="Sistema",run:()->Unit) {
                 add(PaletteAction(CommandSearch.Item(id,title,keywords,category),run))
             }
             addCommand("center","Central de controle","ram bateria temperatura fps desempenho") { openOptions(); buildControlCenter() }
+            addCommand("performance","Desempenho e RAM","memória aquisição monitores") { openOptions(); buildPerformanceOptions() }
+            addCommand("organize","Organizar telas","layout janelas grupo presets") { openOptions(); buildOrganizeOptions() }
             addCommand("chat","ChatGPT · abrir sessão","ia chat produção navegador") { openOptions(true) }
             addCommand("focus",if(focusMode) "Sair do foco" else "Modo concentração","foco isolar monitor") { toggleFocusMode() }
             addCommand("group",if(arcMode) "Desagrupar monitores" else "Agrupar monitores","arco curvo unir mover telas") { toggleArcFromHead() }
@@ -2087,7 +2117,7 @@ class Scene(
         clearPalette()
         centerOpen=true
         centerReadings.clear(); centerRefreshAt=-1L
-        optionsRows=emptyList(); optionsPage=0
+        optionsRows=emptyList(); optionsPage=0; optionsBack=null
         options.rebuild {
             options.add(Element(0f,0f,1.32f,1.02f,Shaders.SOLID).apply {
                 radius=.06f; color=SpatialStyle.surface(); blocks=true
@@ -2197,7 +2227,7 @@ class Scene(
             val direction=if(w.minimized) "Min." else directionOf(w).label.ifEmpty { "À frente" }
             ("Trazer "+w.monitorSlot+" · "+direction) to { recallMonitor(w) }
         }
-        optionRows("LOCALIZAR · Ctrl+Alt+L",rows+("Voltar" to { buildMonitorManager() }))
+        optionRows("LOCALIZAR · Ctrl+Alt+L",rows,::buildOrganizeOptions)
     }
 
     private fun updateNavigationHud(now:Long,ease:Float) {
@@ -2257,8 +2287,7 @@ class Scene(
         }.toMutableList()
         if(rows.isEmpty()) rows.add("Nenhuma tarefa aberta" to { dismissOptions(); setHome(true) })
         rows.add("Alternar anterior" to { switchPrevious() })
-        rows.add("Voltar" to { buildMonitorManager() })
-        optionRows("RECENTES · Ctrl+Alt+T",rows)
+        optionRows("RECENTES · Ctrl+Alt+T",rows,::buildMonitorManager)
     }
 
     private fun showMonitorManager() {
@@ -2276,22 +2305,8 @@ class Scene(
                 rows.add(("$slot  "+w.app.label.take(17)+state) to { selectMonitor(slot) })
             } else rows.add(("$slot  · livre") to { dismissOptions(); setHome(true) })
         }
-        rows.add("Tarefas recentes" to { buildRecentOptions() })
-        rows.add("Presets de trabalho" to { buildPresetOptions() })
-        rows.add((if(arcMode) "Desagrupar telas" else "Unir e mover em grupo") to { toggleArcFromHead() })
-        if(arcMode) {
-            rows.add("Ergonomia do grupo" to { buildErgonomicsOptions() })
-            rows.add("Distância do grupo" to { buildDepthOptions() })
-            rows.add("Grupo · arraste qualquer barra" to { dismissOptions(); toast("Arraste uma barra superior para mover o grupo") })
-        }
-        rows.add("Localizar e trazer telas" to { buildNavigationOptions() })
-        rows.add((if(focusMode) "Sair do foco" else "Modo concentração") to { toggleFocusMode() })
-        rows.add("ChatGPT · abrir" to { buildChatOptions() })
-        rows.add((if(prefs.magneticWindows) "Encaixe magnético: ligado" else "Encaixe magnético: desligado") to { prefs.magneticWindows=!prefs.magneticWindows; clearSnap(); buildMonitorManager() })
-        rows.add("Espaços salvos" to { dismissOptions(); setHome(true); show(Tab.WORKSPACE) })
-        rows.add("Desempenho e RAM" to { buildPerformanceOptions() })
-        rows.add("Voltar" to { buildOptions() })
-        optionRows("MONITORES · Ctrl+Alt+1–3",rows)
+        rows.addAll(DesktopMenu.windowTail.map(::desktopRow))
+        optionRows("JANELAS · Ctrl+Alt+1–3",rows,::buildOptions)
     }
 
     private fun buildPerformanceOptions() {
