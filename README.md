@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Living Minerva RC45
+
+Rotina opcional, ligada por padrão: depois de 18 segundos de repouso elegível, alterna caminhada, sentar no chão, alongamento e bocejo conforme as bibliotecas importadas. Entre ações, espera 24–36 segundos de repouso elegível. A pose sentada automática permanece por 12 segundos extras. Não inicia ações durante menus, launcher, arraste, foco/cinema ou nos quatro segundos após tecla/clique; animações em andamento pausam durante menus/gestos. Caminhada automática usa os dois pontos fixos do mundo e é evitada se a trajetória estimada cruzar o volume de um monitor; não é navegação por terreno nem colisão por pixel. Ctrl+Alt+I alterna a rotina ou escolhe poses manualmente; selecionar manualmente mantém repouso até reativar automático. Sem novas imagens ou permissões. Compatível com as duas pranchas RC43/RC44.
+
 ## Spatial Companion RC44
 
 Minerva is a world-space upright sprite with independent XYZ position, a session-local estimated ground plane (1.60 m below initial eye), floor shadow and movement between two world positions. She does not follow head translation/rotation; recall explicitly relocates the anchor. Window/sprite painter ordering uses center distance; this native renderer has no per-pixel depth buffer, so crossing/intersecting planes are approximate. Virtual panorama is not a physical terrain mesh; mascot disabled in passthrough/focus/cinema. Import RC43 atlas and optional Minerva_RC44_Animacoes_Extras.png via separate picker. Five extra clips: walk, irritation, shyness, affection, floor sitting. Walk can mirror art, uses a fixed path with no navigation/collision solver. Menus pause animation but do not hide her. No voice/AI automation. Device validation pending.

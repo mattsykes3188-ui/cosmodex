@@ -28,11 +28,12 @@ class MascotWorld {
         x=start+(end-start)*t
     }
     fun setSide(left:Boolean) { x=if(left) -SIDE else SIDE;start=x;end=x }
-    fun position(out:FloatArray,height:Float=HEIGHT) {
+    fun position(out:FloatArray,height:Float=HEIGHT) = positionAt(x,out,height)
+    fun positionAt(localX:Float,out:FloatArray,height:Float=HEIGHT) {
         val a=Math.toRadians(yaw.toDouble())
         val c=cos(a).toFloat();val s=sin(a).toFloat()
-        out[0]=ox+x*c-DEPTH*s
+        out[0]=ox+localX*c-DEPTH*s
         out[1]=floor+height*(.5f-8f/576f)
-        out[2]=oz-x*s-DEPTH*c
+        out[2]=oz-localX*s-DEPTH*c
     }
 }

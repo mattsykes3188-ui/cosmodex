@@ -61,6 +61,11 @@ class Scene(
 
     private val mascot=Panel(dist=3.15f,free=true)
     private val mascotWorld=MascotWorld()
+    private val mascotRoutine=MascotRoutine()
+    private var mascotAutomaticClip=false
+    private var mascotLastInput=0L
+    private val mascotPathA=FloatArray(3)
+    private val mascotPathB=FloatArray(3)
     private val mascotShadow=Panel(pitch=-90f,dist=3.15f,free=true).apply {
         add(Element(0f,0f,.48f,.19f,Shaders.SHADOW).apply { radius=.09f;color=floatArrayOf(0f,0f,0f,.27f);blocks=false })
     }
@@ -2131,6 +2136,7 @@ class Scene(
 
     /** Keep app typing isolated from the shell shortcuts and route up to the original display. */
     fun onKey(action:Int,code:Int,meta:Int,device:Int=0,repeat:Int=0,unicode:Int=0):Boolean {
+        if(action==KeyEvent.ACTION_DOWN) mascotLastInput=SystemClock.uptimeMillis()
         val id=device to code
         if(action==KeyEvent.ACTION_UP) {
             if(consumedShortcuts.remove(id)) return true
@@ -2487,7 +2493,7 @@ class Scene(
     }
 
     private fun mascotReact(pose:Int,duration:Long=0L) {
-        playingClip=null
+        playingClip=null; mascotAutomaticClip=false; mascotUntil=0L
         if(mascotTextures.isEmpty()) {
             if(animationTextures.isNotEmpty()) showAnimationFrame(0)
             return
@@ -2507,7 +2513,7 @@ class Scene(
         if(element!=null) { element.tex=tex; element.w=w; element.h=MascotWorld.HEIGHT }
         else mascot.add(Element(0f,0f,w,MascotWorld.HEIGHT,Shaders.IMAGE).apply { this.tex=tex;blocks=false })
     }
-    private fun playMascot(clip:MascotMotion.Clip) {
+    private fun playMascot(clip:MascotMotion.Clip,automatic:Boolean=false) {
         if(!MascotAnimationAtlas.supports(mascotContext,clip)) { toast("Importe a biblioteca correspondente");return }
         if(loadedClip!=clip || animationTextures.isEmpty()) {
             val next=MascotAnimationAtlas.textures(mascotContext,clip)
@@ -2515,12 +2521,32 @@ class Scene(
             animationTextures.forEach(Gl::delete)
             animationTextures=next; loadedClip=clip
         }
-        mascotManual=true; mascotUntil=0L; animationElapsed=0f
+        mascotAutomaticClip=automatic; mascotManual=!automatic; mascotUntil=0L; animationElapsed=0f
+        if(!automatic) mascotRoutine.defer()
         playingClip=clip; showAnimationFrame(0)
         if(clip==MascotMotion.Clip.WALK) {
             if(!mascotWorld.initialized) mascotWorld.anchor(eye,home.targetYaw,prefs.mascotLeft)
             prefs.mascotLeft=mascotWorld.x>0f
             mascotWorld.beginWalk(prefs.mascotLeft)
+        }
+    }
+    /** Conservative clearance check against the current virtual screen extents. */
+    private fun mascotPathClear():Boolean {
+        if(!mascotWorld.initialized) return false
+        mascotWorld.positionAt(mascotWorld.x,mascotPathA)
+        mascotWorld.positionAt(if(mascotWorld.x>0f) -MascotWorld.SIDE else MascotWorld.SIDE,mascotPathB)
+        val ax=mascotPathA[0];val az=mascotPathA[2]
+        val dx=mascotPathB[0]-ax;val dz=mascotPathB[2]-az
+        val len=dx*dx+dz*dz
+        return windows.none { win ->
+            val p=win.panel
+            if(win.closed || win.minimized || !p.visible) false else {
+                val halfH=win.height*p.scale*.5f+.18f
+                val vertical=p.pos[1]+halfH>mascotWorld.floor && p.pos[1]-halfH<mascotWorld.floor+MascotWorld.HEIGHT
+                val t=if(len<.0001f) 0f else (((p.pos[0]-ax)*dx+(p.pos[2]-az)*dz)/len).coerceIn(0f,1f)
+                val distance=hypot(p.pos[0]-ax-t*dx,p.pos[2]-az-t*dz)
+                vertical && distance<win.width*p.scale*.5f+.36f
+            }
         }
     }
     private fun buildAnimationOptions() {
@@ -2539,7 +2565,10 @@ class Scene(
         }
         optionRows("MINERVA · Mascote",listOf(
             (if(prefs.mascotVisible) "Ocultar mascote" else "Mostrar mascote") to { prefs.mascotVisible=!prefs.mascotVisible; dismissOptions() },
-            "Repouso / automático" to { mascotManual=false; mascotReact(0); dismissOptions() },
+            (if(prefs.mascotRoutine) "Rotina espontânea · ON" else "Rotina espontânea · OFF") to {
+                prefs.mascotRoutine=!prefs.mascotRoutine; mascotManual=false; mascotReact(0); mascotRoutine.reset(); buildMascotOptions()
+            },
+            "Repouso / automático" to { mascotManual=false; mascotReact(0); mascotRoutine.reset(); dismissOptions() },
             "Animações disponíveis" to { buildAnimationOptions() },
             "Reflexão" to { mascotManual=true; mascotReact(1); dismissOptions() },
             "Sorriso" to { mascotManual=true; mascotReact(2); dismissOptions() },
@@ -3439,14 +3468,21 @@ class Scene(
             mascotWelcomed=true
             if(!mascotManual) {
                 val first=if(MascotAnimationAtlas.supports(mascotContext,MascotMotion.Clip.GREET)) MascotMotion.Clip.GREET else MascotMotion.Clip.WALK
-                if(animationAvailable) playMascot(first) else mascotReact(3,2200L)
+                if(animationAvailable) playMascot(first,automatic=true) else mascotReact(3,2200L)
             }
         }
         if(mascot.visible && mascot.elements.isEmpty() && animationAvailable) {
             val first=MascotMotion.Clip.entries.firstOrNull { MascotAnimationAtlas.supports(mascotContext,it) }
-            if(first!=null) { playMascot(first);playingClip=null;showAnimationFrame(0) }
+            if(first!=null) { playMascot(first,automatic=true);playingClip=null;showAnimationFrame(0) }
         }
-        if(mascot.visible && !options.visible) playingClip?.let { clip ->
+        if(isDown) mascotLastInput=now
+        val mascotQuiet=mascot.visible && !homeVisible && !options.visible && !isDown && now-mascotLastInput>=MascotRoutine.QUIET_MS
+        if(prefs.mascotRoutine && !mascotManual && playingClip==null && mascotUntil==0L) {
+            mascotRoutine.tick((dt*1000).toLong(),mascotQuiet) { clip ->
+                MascotAnimationAtlas.supports(mascotContext,clip) && (clip!=MascotMotion.Clip.WALK || mascotPathClear())
+            }?.let { playMascot(it,automatic=true) }
+        }
+        if(mascot.visible && !options.visible && !isDown) playingClip?.let { clip ->
             animationElapsed+=dt.coerceIn(0f,.1f)*1000f
             val t=animationElapsed.toLong()
             if(clip==MascotMotion.Clip.WALK) {
@@ -3454,8 +3490,8 @@ class Scene(
                 showAnimationFrame(((t/clip.stepMs)%MascotMotion.FRAMES).toInt())
                 if(t>=MascotWorld.WALK_MS) { playingClip=null; mascotReact(0) }
             } else {
-                showAnimationFrame(MascotMotion.frame(clip,t))
-                if(t>=MascotMotion.duration(clip)) { playingClip=null;mascotReact(0) }
+                showAnimationFrame(MascotRoutine.frame(clip,t,mascotAutomaticClip))
+                if(t>=MascotRoutine.duration(clip,mascotAutomaticClip)) { playingClip=null;mascotReact(0) }
             }
         }
         if(mascotUntil>0L && now>=mascotUntil) mascotReact(0)

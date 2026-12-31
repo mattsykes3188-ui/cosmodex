@@ -152,6 +152,7 @@ class StartActivity : ComponentActivity() {
             addView(button(if(MascotAnimationAtlas.available(this@StartActivity)) "Trocar biblioteca de animações" else "Importar 5 animações RC43",false) { animationPicker.launch("image/png") },params(top=8))
             addView(button(if(MascotAnimationAtlas.available(this@StartActivity,true)) "Trocar sprites extras RC44" else "Importar sprites extras RC44",false) { extraAnimationPicker.launch("image/png") },params(top=8))
             addView(toggle("Mostrar mascote",prefs.mascotVisible) { prefs.mascotVisible=it })
+            addView(toggle("Rotina espontânea",prefs.mascotRoutine) { prefs.mascotRoutine=it })
         }
 
         card {
