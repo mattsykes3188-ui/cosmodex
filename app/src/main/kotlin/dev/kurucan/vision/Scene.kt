@@ -1957,6 +1957,9 @@ class Scene(
 
     private fun minimizeWindow(win: AppWindow) {
         if (win.closed || win.minimized) return
+        if(pressed?.panel===win.panel || groupStart.any { it.window===win }) cancelPress()
+        if(hoverWindow===win) { win.mouseHoverExit(); hoverWindow=null }
+        if(contextWindow===win) { win.endContextMouse(); contextWindow=null }
         releaseKeyboard(win)
         if (cinema === win) exitCinema(true)
         win.minimized = true
@@ -2967,7 +2970,7 @@ class Scene(
         p.targetPos[0]=pose.pos.x; p.targetPos[1]=pose.pos.y; p.targetPos[2]=pose.pos.z
         p.targetYaw=pose.yaw; p.targetPitch=pose.pitch; p.targetScale=pose.scale
         w.distance=hypot(hypot(p.targetPos[0]-eye[0],p.targetPos[1]-eye[1]),p.targetPos[2]-eye[2])
-        if(settle) { p.settle(); p.update(1f,eye) }
+        if(settle) { p.settle(); p.update(1f,eye,opacityEase=0f) }
     }
 
     private fun moveGroup(yawDelta:Float,pitchDelta:Float) {
@@ -3114,7 +3117,7 @@ class Scene(
         if (home.alpha > 0.01f) add(home)
         if (scan.alpha > 0.01f) add(scan)
         // Nearer windows cover farther ones.
-        windows.sortedBy { w -> hypot(hypot(w.panel.pos[0] - eye[0], w.panel.pos[1] - eye[1]), w.panel.pos[2] - eye[2]) - if (w === focused) 0.3f else 0f }
+        windows.filter { it.panel.alpha>.01f || it.panel.visible }.sortedBy { w -> hypot(hypot(w.panel.pos[0] - eye[0], w.panel.pos[1] - eye[1]), w.panel.pos[2] - eye[2]) - if (w === focused) 0.3f else 0f }
             .forEach { add(it.panel) }
     }
 
@@ -3267,7 +3270,10 @@ class Scene(
         for (p in listOf(home, tabs, status, toast, scan, wrist, dock)) p.update(ease, eye)
         for (w in windows) {
             w.panel.visible = FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)
-            w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
+            val captured=isDown && pressed?.panel===w.panel
+            val hold=MotionPolicy.holdPose(mouse.active,captured,pressed?.element?.grab==true,pressed?.element?.corner==true)
+            val geometryEase=if(hold) 0f else if(captured) MotionPolicy.ease(dt,16f) else ease
+            w.panel.update(geometryEase,eye,MotionPolicy.windowEase(dt,w.panel.visible))
             val chromeState=WindowChrome.state(w===focused && !homeVisible && !w.minimized,
                 arcMode && cinema==null && !w.minimized,
                 gestureMoved && groupStart.any { it.window===w },
@@ -3277,12 +3283,13 @@ class Scene(
                 else if(e.grab && e.mode==Shaders.SOLID && e.h>.10f) WindowChrome.titleColor(chromeState,e.color)
             }
             val showChrome=SpatialStyle.chromeVisible(w===focused || w===cinema, isDown && pressed?.panel===w.panel)
-            for(e in w.panel.elements) if(e.secondaryChrome) e.alpha+=((if(showChrome) 1f else 0f)-e.alpha)*ease
+            val chromeEase=MotionPolicy.ease(dt,MotionPolicy.CHROME_RATE)
+            for(e in w.panel.elements) if(e.secondaryChrome) e.alpha=MotionPolicy.opacity(e.alpha,showChrome,chromeEase)
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
             val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
             w.updateTexture(now,interval)
             w.panel.elements.firstOrNull { it.window != null }?.let {
-                it.alpha += ((if (w.hasFrame && w.hadContent) 1f else 0f) - it.alpha) * ease
+                it.alpha=MotionPolicy.opacity(it.alpha,w.hasFrame && w.hadContent,MotionPolicy.ease(dt,MotionPolicy.CONTENT_RATE))
             }
         }
         if(text.needsTrim && (lastTextTrimAt<0L || now-lastTextTrimAt>=1000L)) {

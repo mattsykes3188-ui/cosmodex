@@ -15,6 +15,10 @@ Canal experimental de distribuição contínua. O GitHub publica o APK após com
 
 O APK de teste usa assinatura de depuração. Sem uma chave persistente, o Android pode rejeitar uma atualização sobre a versão anterior. Desinstalar apaga as preferências e layouts locais; faça backup dos dados que precisar antes. A validação física no Galaxy S24 FE ainda está pendente.
 
+## Fluid Experience RC38
+
+Abertura, minimização, restauração e foco usam opacidade independente da geometria (resposta exponencial baseada em tempo, com encerramento perto de zero/um). A entrada não desloca a janela em profundidade. Enquanto um clique de mouse comum está capturado, a interpolação da pose da janela fica suspensa; arraste e redimensionamento mantêm sua movimentação. Controles secundários e chegada da primeira imagem têm transições próprias. Minimização encerra entrada/hover pendentes; painéis totalmente ocultos saem da lista de desenho. Fechar continua liberando recursos imediatamente, sem animação que mantenha texturas destruídas. Reorganização do arco e restauração de espaços continuam com regras existentes. Validação física pendente.
+
 ## Visual Harmony RC37
 
 Tratamento tonal leve do panorama virtual: Praia com saturação e realces suavizados; Cinema preserva tons escuros. Câmera real, conteúdo dos aplicativos e resolução não recebem esse tratamento. Vidro do shell com reflexos menos intensos e sombras de janelas discretas. Seletor de mundos em cartões inteiramente clicáveis com estado explícito. Luz ambiente existente permanece ajustável. Sem novos passes de renderização, texturas ou permissões; custo e conforto físico não medidos. A composição câmera + imersão mantém o shader anterior.

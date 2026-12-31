@@ -65,13 +65,12 @@ class Panel(var yaw: Float = 0f, var pitch: Float = 0f, var dist: Float, val fre
         targetPos.copyInto(pos)
     }
 
-    fun update(ease: Float, anchor: FloatArray) {
+    fun update(ease: Float, anchor: FloatArray, opacityEase:Float=ease) {
         // Rotate along the shortest path.
         yaw += (((targetYaw - yaw + 540f) % 360f + 360f) % 360f - 180f) * ease
         pitch += (targetPitch - pitch) * ease
         scale += (targetScale - scale) * ease
-        alpha += ((if (visible) 1f else 0f) - alpha) * ease
-        if (visible && alpha > 0.995f) alpha = 1f
+        alpha=MotionPolicy.opacity(alpha,visible,opacityEase)
         if (free) for (i in 0..2) pos[i] += (targetPos[i] - pos[i]) * ease
         else {
             direction(yaw, pitch, pos)
@@ -81,16 +80,14 @@ class Panel(var yaw: Float = 0f, var pitch: Float = 0f, var dist: Float, val fre
         Matrix.translateM(matrix, 0, pos[0], pos[1], pos[2])
         Matrix.rotateM(matrix, 0, yaw, 0f, 1f, 0f)
         Matrix.rotateM(matrix, 0, pitch, 1f, 0f, 0f)
-        // Slides forward slightly while appearing.
-        // Shell panels fade in place; only free app windows retain the entrance depth effect.
-        if(free) Matrix.translateM(matrix, 0, 0f, 0f, -(1f - alpha) * 0.25f)
+        // Opacity never changes the spatial plane or cursor intersection.
         Matrix.scaleM(matrix, 0, scale, scale, scale)
     }
 
     /** Where the ray hits the panel plane (x, y within the panel and distance along the ray); false if behind. */
     fun intersect(origin: FloatArray, dir: FloatArray, out: FloatArray): Boolean {
         val s = scale * scale // columns are scaled: transpose / s = inverse
-        // Intersect the rendered plane, including its entrance animation translation.
+        // Intersect the rendered plane; opacity does not affect geometry.
         val x = origin[0] - matrix[12]
         val y = origin[1] - matrix[13]
         val z = origin[2] - matrix[14]
