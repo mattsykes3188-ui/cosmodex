@@ -1,9 +1,9 @@
-name: Cosmodex - APK experimental
+name: Minerva VR - APK experimental
 
 on:
   workflow_dispatch:
   push:
-    branches: [cosmodex-dev]
+    branches: [minerva-vr]
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: cosmodex-debug-apk
+          name: minerva-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

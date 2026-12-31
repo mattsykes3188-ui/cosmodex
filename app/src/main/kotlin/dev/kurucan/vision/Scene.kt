@@ -267,10 +267,10 @@ class Scene(
             }
             dock.add(Element(px, 0.027f, 0.152f, 0.152f, Shaders.SOLID).apply {
                 radius = 0.042f
-                color = if (win != null && win === focused) floatArrayOf(0.28f, 0.79f, 1f, 0.7f)
+                color = if (win != null && win === focused && !win.minimized) floatArrayOf(0.28f, 0.79f, 1f, 0.7f)
                 else floatArrayOf(1f, 1f, 1f, 0.08f)
                 onClick = {
-                    if (win != null && !win.closed) { focus(win); toast("Foco: " + app.label) }
+                    if (win != null && !win.closed) { restoreWindow(win); toast("Foco: " + app.label) }
                     else open(app)
                 }
             })
@@ -278,7 +278,7 @@ class Scene(
                 radius = 0.033f; tex = app.backTex; front = app.frontTex; z = 0.006f
             })
             if (win != null) dock.add(Element(px, -0.067f, if (win === focused) 0.048f else 0.024f, 0.011f, Shaders.SOLID).apply {
-                radius = 0.0055f; color = floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
+                radius = 0.0055f; color = if (win.minimized) floatArrayOf(0.6f, 0.65f, 0.72f, 0.65f) else floatArrayOf(0.47f, 0.88f, 1f, 1f); z = 0.008f
             })
             else label(dock, app.label, px, -0.078f, 0.029f, 500, 5f).z = 0.008f
         }
@@ -292,14 +292,14 @@ class Scene(
                 Triple(Glyph.RECENTER, "Centro") { host.recenter() },
                 Triple(Glyph.MINUS, "Vol -") { toast("Volume: " + host.volume(-1)) },
                 Triple(Glyph.PLUS, "Vol +") { toast("Volume: " + host.volume(1)) },
-                Triple(Glyph.WAKE, "Ei Link") { host.toggleWake() }
+                Triple(Glyph.CINEMA, if (prefs.workspaceLayout == 0) "Panorama" else "Compacto") { prefs.workspaceLayout = 1 - prefs.workspaceLayout; gather(); dockDirty = true }
             )
             dock.add(Element(0f, -0.25f, 1.02f, 0.23f, Shaders.GLASS).apply {
                 radius = 0.07f; color = floatArrayOf(0.015f, 0.05f, 0.08f, 0.42f)
             })
             actions.forEachIndexed { i, item ->
                 val px = (i - 2) * 0.19f
-                button(dock, item.first, px, -0.225f, 0.13f, selected = item.first == Glyph.WAKE && wakeArmed) { item.third() }
+                button(dock, item.first, px, -0.225f, 0.13f, selected = item.first == Glyph.CINEMA && prefs.workspaceLayout == 1) { item.third() }
                 label(dock, item.second, px, -0.32f, 0.028f, 600).z = 0.008f
             }
         }
@@ -314,7 +314,7 @@ class Scene(
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
         if (tab != Tab.SETTINGS) {
-            label(home, "COSMODEX  /  " + title, 0f, 0.57f, 0.046f, 650, 25f, alpha = 0.92f)
+            label(home, "MINERVA  /  " + title, 0f, 0.57f, 0.046f, 650, 25f, alpha = 0.92f)
         }
         when (tab) {
             Tab.APPS -> buildApps()
@@ -612,11 +612,7 @@ class Scene(
 
     private fun open(app: AppEntry) {
         windows.firstOrNull { it.app.component == app.component }?.let {
-            windows.remove(it)
-            windows.add(it)
-            it.movedByUser = false
-            arrange()
-            setHome(false)
+            restoreWindow(it)
             return
         }
         if (shell.service == null) {
@@ -638,6 +634,7 @@ class Scene(
         }
         val window = AppWindow(app, app.landscape, shell)
         windows.add(window)
+        focused = window
         buildWindow(window)
         arrange()
         window.panel.settle()
@@ -656,15 +653,17 @@ class Scene(
     private fun arrange() {
         val center = home.yaw
         fun yawOf(w: AppWindow) = deg(atan2(-(w.panel.targetPos[0] - eye[0]), -(w.panel.targetPos[2] - eye[2])))
-        val taken = windows.filter { it.movedByUser }.map(::yawOf).toMutableList()
-        for (w in windows.asReversed()) {
+        val visible = windows.filterNot { it.minimized }
+        val taken = visible.filter { it.movedByUser }.map(::yawOf).toMutableList()
+        val offsets = WorkspaceLayout.offsets(prefs.workspaceLayout)
+        for (w in visible.asReversed()) {
             if (w.movedByUser) continue
-            // Don't open on top of a manually placed window; use the nearest free direction.
-            val yaw = center + (floatArrayOf(0f, 45f, -45f, 90f, -90f).firstOrNull { o -> taken.none { abs(angle(it - center - o)) < 38f } } ?: 0f)
+            // Prefer unoccupied directions; keep manually placed windows anchored.
+            val yaw = center + (offsets.firstOrNull { o -> taken.none { abs(angle(it - center - o)) < WorkspaceLayout.clearance(prefs.workspaceLayout) } } ?: 0f)
             taken += yaw
             place(w, yaw, 0f, 2f)
         }
-        focused = windows.lastOrNull()
+        if (focused !in visible) focused = visible.lastOrNull()
         dockDirty = true
     }
 
@@ -678,17 +677,34 @@ class Scene(
         label(p, win.app.label, 0f, -0.14f, 0.045f, 600, 12f)
         p.add(Element(0f, 0f, w, h, Shaders.IMAGE).apply { radius = 0.055f; tex = win.tex; window = win; alpha = 0f; z = 0.001f })
 
-        val y = -h / 2 - 0.15f
-        button(p, Glyph.NEAR, 0.475f, y, 0.115f, glass = true) { push(win, 1 / 1.4f) }
-        button(p, Glyph.FAR, 0.61f, y, 0.115f, glass = true) { push(win, 1.4f) }
-        button(p, Glyph.CLOSE, -0.745f, y, 0.115f, glass = true) { close(win) }
-        button(p, Glyph.BACK, -0.61f, y, 0.115f, glass = true) { back(win) }
-        button(p, Glyph.APPS, -0.475f, y, 0.115f, glass = true) { setHome(true) }
-        button(p, Glyph.CINEMA, -0.34f, y, 0.115f, selected = cinema === win, glass = cinema !== win) { toggleCinema(win) }
-        p.add(Element(0f, y, 0.23f, 0.026f, Shaders.SOLID).apply { radius = 0.013f; color = floatArrayOf(1f, 1f, 1f, 0.75f); grab = true; hitPad = 0.04f })
-        button(p, Glyph.ROTATE, -0.205f, y, 0.115f, glass = true) { if (win.flip(true)) buildWindow(win) }
-        button(p, Glyph.MINUS, 0.205f, y, 0.115f, glass = true) { resize(win, -0.12f) }
-        button(p, Glyph.PLUS, 0.34f, y, 0.115f, glass = true) { resize(win, 0.12f) }
+        // Compact titlebar + separate controls: works on both portrait and landscape windows.
+        val top = h / 2 + 0.078f
+        val toolbarW = maxOf(w, 0.56f)
+        p.add(Element(0f, top, toolbarW, 0.135f, Shaders.GLASS).apply {
+            radius = 0.046f; color = floatArrayOf(0.035f, 0.075f, 0.12f, 0.70f)
+            grab = true
+        })
+        label(p, win.app.label, -toolbarW / 2 + 0.055f, top, 0.035f, 650, maxOf(3f, (toolbarW - 0.37f) / 0.035f), align = -1f).z = 0.009f
+        button(p, Glyph.MINUS, toolbarW / 2 - 0.19f, top, 0.10f, glass = true) { minimizeWindow(win) }
+        button(p, Glyph.CLOSE, toolbarW / 2 - 0.065f, top, 0.10f, glass = true) { close(win) }
+        val y = -h / 2 - 0.10f
+        val controls = listOf(
+            Triple(Glyph.BACK, false) { back(win) },
+            Triple(Glyph.ROTATE, false) { if (win.flip(true)) buildWindow(win) },
+            Triple(Glyph.CINEMA, cinema === win) { toggleCinema(win) },
+            Triple(Glyph.MINUS, false) { resize(win, -0.12f) },
+            Triple(Glyph.PLUS, false) { resize(win, 0.12f) },
+            Triple(Glyph.NEAR, false) { push(win, 1 / 1.4f) },
+            Triple(Glyph.FAR, false) { push(win, 1.4f) }
+        )
+        val step = 0.115f
+        p.add(Element(0f, y, controls.size * step + 0.07f, 0.14f, Shaders.GLASS).apply {
+            radius = 0.06f; color = floatArrayOf(0.025f, 0.065f, 0.10f, 0.54f)
+        })
+        controls.forEachIndexed { i, item ->
+            button(p, item.first, (i - 3) * step, y, 0.105f, selected = item.second) { item.third() }
+        }
+        p.add(Element(0f, y - 0.10f, 0.23f, 0.022f, Shaders.SOLID).apply { radius = 0.011f; color = floatArrayOf(1f, 1f, 1f, 0.75f); grab = true; hitPad = 0.035f })
         // Bottom-right corner: grab and drag to change width and height independently.
         p.add(Element(w / 2 + 0.026f, -h / 2 - 0.027f, 0.1f, 0.1f, Shaders.IMAGE).apply {
             tex = text.glyph(Glyph.CORNER).id
@@ -769,10 +785,10 @@ class Scene(
         val yaw = deg(atan2(headNow[8], headNow[10]))
         for (p in listOf(home, status)) { p.yaw = yaw; p.targetYaw = yaw }
         tabs.yaw = yaw + 29f; tabs.targetYaw = tabs.yaw
-        windows.forEach { it.movedByUser = false }
+        windows.filterNot { it.minimized }.forEach { it.movedByUser = false }
         arrange()
         setHome(false)
-        toast("Janelas reunidas à frente")
+        toast(if (prefs.workspaceLayout == 0) "Workspace panorâmico" else "Workspace compacto")
     }
 
     private fun openWrist() {
@@ -889,6 +905,29 @@ class Scene(
         buildWindow(win)
     }
 
+    private fun minimizeWindow(win: AppWindow) {
+        if (win.closed || win.minimized) return
+        if (cinema === win) exitCinema(true)
+        win.minimized = true
+        if (focused === win) focused = windows.lastOrNull { !it.minimized }
+        dockDirty = true
+        statusText = ""
+        // With dock disabled, return to launcher; otherwise keep dock accessible.
+        if (windows.all { it.minimized } && !prefs.desktopDock) setHome(true)
+        toast("Janela minimizada. Abra pelo dock ou menu.")
+    }
+
+    private fun restoreWindow(win: AppWindow) {
+        if (win.closed) return
+        val wasMinimized = win.minimized
+        win.minimized = false
+        if (cinema != null && cinema !== win) exitCinema(true)
+        focus(win)
+        if (wasMinimized && !win.movedByUser) arrange()
+        dockDirty = true
+        setHome(false)
+    }
+
     fun close(win: AppWindow) {
         if (!windows.remove(win)) return
         if (cinema === win) exitCinema(false)
@@ -898,7 +937,7 @@ class Scene(
         host.closeWindow(win)
         win.releaseTexture()
         arrange()
-        if (windows.isEmpty()) setHome(true)
+        if (windows.isEmpty() || (windows.all { it.minimized } && !prefs.desktopDock)) setHome(true)
     }
 
     fun closeAll() {
@@ -948,7 +987,7 @@ class Scene(
     /** Bluetooth keyboard keys go to the focused app. */
     fun onKey(action: Int, code: Int, meta: Int): Boolean {
         val win = focused ?: return false
-        if (homeVisible) return false
+        if (homeVisible || win.minimized) return false
         shell.call { it.key(win.displayId, action, code, meta) }
         return true
     }
@@ -1260,7 +1299,7 @@ class Scene(
         }
         for (p in listOf(home, tabs, status, toast, scan, wrist, dock)) p.update(ease, eye)
         for (w in windows) {
-            w.panel.visible = !homeVisible && !scanning && (cinema == null || cinema === w)
+            w.panel.visible = !w.minimized && !homeVisible && !scanning && (cinema == null || cinema === w)
             w.panel.update(if (isDown && pressed?.panel === w.panel) 1f - exp(-dt * 16f) else ease, eye)
             w.updateTexture()
             w.panel.elements.firstOrNull { it.window != null }?.let {

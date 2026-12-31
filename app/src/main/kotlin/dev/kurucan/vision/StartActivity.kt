@@ -81,9 +81,9 @@ class StartActivity : ComponentActivity() {
 
     private fun render() {
         list.removeAllViews()
-        list.addView(label("COSMONEX  /  SPATIAL", 12f, 650, 0.68f))
-        list.addView(label("Cosmodex", 38f, 700))
-        list.addView(label("Seu espaço de trabalho, além da tela.", 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
+        list.addView(label("COSMONEX  /  SPATIAL OS", 12f, 650, 0.68f))
+        list.addView(label("Minerva", 38f, 700))
+        list.addView(label("Seu desktop Android em realidade virtual.", 16f, 400, 0.75f).apply { setPadding(0, dp(6), 0, dp(24)) })
 
         card {
             val state = ShellClient.state(this@StartActivity)
@@ -91,7 +91,7 @@ class StartActivity : ComponentActivity() {
             val (message, action) = when (state) {
                 ShellClient.State.NOT_INSTALLED -> "Instale o Shizuku para abrir aplicativos em janelas virtuais. Não precisa de root." to "Instalar Shizuku"
                 ShellClient.State.NOT_RUNNING -> "Inicie o Shizuku pela depuração sem fio. Repita após reiniciar o celular." to "Abrir Shizuku"
-                ShellClient.State.NO_PERMISSION -> "Shizuku ativo. Autorize o Cosmodex para abrir aplicativos." to "Autorizar acesso"
+                ShellClient.State.NO_PERMISSION -> "Shizuku ativo. Autorize o Minerva para abrir aplicativos." to "Autorizar acesso"
                 ShellClient.State.READY -> "Pronto para usar. Seus aplicativos serão abertos em janelas virtuais." to null
             }
             addView(label(message, 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, 0) })
@@ -148,8 +148,8 @@ class StartActivity : ComponentActivity() {
             addView(label("Utiliza uma voz em português instalada no Android, sem enviar o texto a um serviço de voz online.", 13f, 400, 0.7f))
         }
 
-        list.addView(button("Entrar em VR", true) { enter(true) }, params(top = 10))
-        list.addView(button("Testar sem óculos", false) { enter(false) }, params(top = 10))
+        list.addView(button("Abrir Minerva VR", true) { enter(true) }, params(top = 10))
+        list.addView(button("Desktop sem óculos", false) { enter(false) }, params(top = 10))
         list.addView(label("Para sair, use o ícone de saída ou o gesto de voltar na tela inicial.", 13f, 400, 0.7f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)

@@ -42,7 +42,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             if (text.length > 160) return VoiceCommand(Kind.UNKNOWN)
             // Only strip explicit politeness and wake-name wrappers; no fuzzy matching of actions.
             repeat(3) {
-                text = text.removePrefix("cosmodex ").removePrefix("link ").removePrefix("por favor ")
+                text = text.removePrefix("minerva ").removePrefix("cosmodex ").removePrefix("link ").removePrefix("por favor ")
                     .removePrefix("voce pode ").removePrefix("pode ").removePrefix("eu quero ").removePrefix("quero ")
                     .removeSuffix(" por favor").trim()
             }
