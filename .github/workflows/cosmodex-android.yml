@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: cosmodex-${{ github.ref }}
-  cancel-in-progress: true
+  group: cosmodex-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   android:

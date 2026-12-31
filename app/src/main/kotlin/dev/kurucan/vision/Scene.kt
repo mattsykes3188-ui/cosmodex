@@ -181,28 +181,51 @@ class Scene(
     }
 
     fun voiceCommand(raw: String) {
+        if (scanning) { toast("Conclua o mapeamento primeiro"); return }
         val command = VoiceCommand.parse(raw)
+        fun withWindow(action: (AppWindow) -> Unit) {
+            val win = focused
+            if (win == null || win.closed) toast("Abra um aplicativo primeiro")
+            else { setHome(false); action(win) }
+        }
+        fun selectEnvironment(id: Int) {
+            prefs.environment = id
+            environment.select(id)
+            if (id != Environment.CAMERA) { immersion = 0; environment.immersion = 0f }
+            host.settingsChanged()
+            if (homeVisible) buildHome()
+            toast("Ambiente alterado")
+        }
         when (command.kind) {
             VoiceCommand.Kind.OPEN -> {
-                val aliases = mapOf("chat gpt" to "chatgpt", "navegador" to "chrome", "youtube" to "youtube")
-                val name = aliases[command.argument] ?: command.argument
+                val name = VoiceCommand.appName(command.argument)
                 val exact = apps.filter { VoiceCommand.normalize(it.label) == name }
                 val candidates = if (exact.isNotEmpty()) exact else apps.filter { VoiceCommand.normalize(it.label).startsWith(name) }
                 if (candidates.size == 1) open(candidates.first())
                 else toast(if (candidates.isEmpty()) "Aplicativo não encontrado: $name" else "Mais de um aplicativo. Diga o nome completo.")
             }
-            VoiceCommand.Kind.HOME -> { show(Tab.APPS); setHome(true) }
-            VoiceCommand.Kind.SETTINGS -> { show(Tab.SETTINGS); setHome(true) }
-            VoiceCommand.Kind.ENVIRONMENTS -> { show(Tab.ENVIRONMENTS); setHome(true) }
-            VoiceCommand.Kind.GATHER -> gather()
+            VoiceCommand.Kind.HOME -> { setHome(true); show(Tab.APPS) }
+            VoiceCommand.Kind.SETTINGS -> { setHome(true); show(Tab.SETTINGS) }
+            VoiceCommand.Kind.ENVIRONMENTS -> { setHome(true); show(Tab.ENVIRONMENTS) }
+            VoiceCommand.Kind.GATHER -> if (windows.isEmpty()) toast("Nenhuma janela aberta") else gather()
             VoiceCommand.Kind.RECENTER -> host.recenter()
-            VoiceCommand.Kind.BACK -> if (focused != null && !homeVisible) onBack() else { show(Tab.APPS); setHome(true) }
-            VoiceCommand.Kind.CINEMA -> focused?.let { toggleCinema(it) } ?: toast("Abra um aplicativo primeiro")
+            VoiceCommand.Kind.BACK -> if (focused != null && !homeVisible) onBack() else { setHome(true); show(Tab.APPS) }
+            VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
+            VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
+            VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
             VoiceCommand.Kind.VOLUME_UP -> toast("Volume: " + host.volume(1))
             VoiceCommand.Kind.VOLUME_DOWN -> toast("Volume: " + host.volume(-1))
             VoiceCommand.Kind.NEXT -> if (tab == Tab.APPS && homeVisible) goTo(page + 1) else toast("Abra o launcher primeiro")
             VoiceCommand.Kind.PREVIOUS -> if (tab == Tab.APPS && homeVisible) goTo(page - 1) else toast("Abra o launcher primeiro")
-            VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, início, ajustes, reunir ou centralizar")
+            VoiceCommand.Kind.BIGGER -> withWindow { exitCinema(true); resize(it, 0.12f); toast("Janela ampliada") }
+            VoiceCommand.Kind.SMALLER -> withWindow { exitCinema(true); resize(it, -0.12f); toast("Janela reduzida") }
+            VoiceCommand.Kind.NEARER -> withWindow { exitCinema(true); push(it, 1 / 1.4f) }
+            VoiceCommand.Kind.FARTHER -> withWindow { exitCinema(true); push(it, 1.4f) }
+            VoiceCommand.Kind.ENVIRONMENT -> {
+                val id = listOf("lago", "lua", "dunas", "mundo real").indexOf(command.argument)
+                if (id in 0..3) selectEnvironment(id) else toast("Ambiente não reconhecido")
+            }
+            VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, aumentar janela, reunir ou ajustes")
             VoiceCommand.Kind.UNKNOWN -> toast("Comando não reconhecido. Diga: ajuda")
         }
     }
