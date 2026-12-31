@@ -2535,17 +2535,18 @@ class Scene(
         if(!mascotWorld.initialized) return false
         mascotWorld.positionAt(mascotWorld.x,mascotPathA)
         mascotWorld.positionAt(if(mascotWorld.x>0f) -MascotWorld.SIDE else MascotWorld.SIDE,mascotPathB)
-        val ax=mascotPathA[0];val az=mascotPathA[2]
-        val dx=mascotPathB[0]-ax;val dz=mascotPathB[2]-az
-        val len=dx*dx+dz*dz
         return windows.none { win ->
             val p=win.panel
             if(win.closed || win.minimized || !p.visible) false else {
                 val halfH=win.height*p.scale*.5f+.18f
                 val vertical=p.pos[1]+halfH>mascotWorld.floor && p.pos[1]-halfH<mascotWorld.floor+MascotWorld.HEIGHT
-                val t=if(len<.0001f) 0f else (((p.pos[0]-ax)*dx+(p.pos[2]-az)*dz)/len).coerceIn(0f,1f)
-                val distance=hypot(p.pos[0]-ax-t*dx,p.pos[2]-az-t*dz)
-                vertical && distance<win.width*p.scale*.5f+.36f
+                val a=Math.toRadians(p.yaw.toDouble())
+                val c=cos(a).toFloat();val si=sin(a).toFloat()
+                val ax=mascotPathA[0]-p.pos[0];val az=mascotPathA[2]-p.pos[2]
+                val bx=mascotPathB[0]-p.pos[0];val bz=mascotPathB[2]-p.pos[2]
+                val tilt=kotlin.math.abs(sin(Math.toRadians(p.pitch.toDouble())).toFloat())
+                vertical && MascotRoutine.crosses(ax*c-az*si,ax*si+az*c,bx*c-bz*si,bx*si+bz*c,
+                    win.width*p.scale*.5f+.36f,.36f+halfH*tilt)
             }
         }
     }
@@ -3467,8 +3468,8 @@ class Scene(
         if(mascot.visible && !homeVisible && !mascotWelcomed) {
             mascotWelcomed=true
             if(!mascotManual) {
-                val first=if(MascotAnimationAtlas.supports(mascotContext,MascotMotion.Clip.GREET)) MascotMotion.Clip.GREET else MascotMotion.Clip.WALK
-                if(animationAvailable) playMascot(first,automatic=true) else mascotReact(3,2200L)
+                if(MascotAnimationAtlas.supports(mascotContext,MascotMotion.Clip.GREET)) playMascot(MascotMotion.Clip.GREET,automatic=true)
+                else if(mascotTextures.isNotEmpty()) mascotReact(3,2200L)
             }
         }
         if(mascot.visible && mascot.elements.isEmpty() && animationAvailable) {

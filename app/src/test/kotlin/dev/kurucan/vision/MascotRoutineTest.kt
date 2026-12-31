@@ -14,6 +14,11 @@ class MascotRoutineTest {
         repeat(179){r.tick(100,true){false}}
         assertEquals(MascotMotion.Clip.FLOOR_SIT,r.tick(100,true){it==MascotMotion.Clip.FLOOR_SIT})
     }
+    @Test fun pathClearanceDistinguishesParallelAndCrossing() {
+        assertFalse(MascotRoutine.crosses(-2f,.65f,2f,.65f,1.1f,.36f))
+        assertTrue(MascotRoutine.crosses(0f,-2f,0f,2f,1.1f,.36f))
+        assertFalse(MascotRoutine.crosses(2f,-2f,2f,2f,1.1f,.36f))
+    }
     @Test fun restHoldsFinalSeatedFrameThenReturns() {
         val c=MascotMotion.Clip.FLOOR_SIT
         val start=c.stepMs*8+c.holdMs

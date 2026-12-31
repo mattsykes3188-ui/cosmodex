@@ -6,6 +6,18 @@ class MascotRoutine {
         const val FIRST_WAIT=18000L
         const val QUIET_MS=4000L
         const val REST_HOLD=12000L
+        /** Segment vs expanded panel footprint, in panel-local horizontal coordinates. */
+        fun crosses(ax:Float,az:Float,bx:Float,bz:Float,halfW:Float,halfDepth:Float):Boolean {
+            var lo=0f;var hi=1f
+            fun clip(a:Float,b:Float,extent:Float):Boolean {
+                val d=b-a
+                if(kotlin.math.abs(d)<.00001f) return kotlin.math.abs(a)<=extent
+                val t1=(-extent-a)/d;val t2=(extent-a)/d
+                lo=maxOf(lo,minOf(t1,t2));hi=minOf(hi,maxOf(t1,t2))
+                return lo<=hi
+            }
+            return clip(ax,bx,halfW) && clip(az,bz,halfDepth)
+        }
         val activities=listOf(MascotMotion.Clip.WALK,MascotMotion.Clip.FLOOR_SIT,MascotMotion.Clip.STRETCH,MascotMotion.Clip.SLEEP)
         fun duration(clip:MascotMotion.Clip,automatic:Boolean):Long =
             MascotMotion.duration(clip)+if(automatic && clip==MascotMotion.Clip.FLOOR_SIT) REST_HOLD else 0L
