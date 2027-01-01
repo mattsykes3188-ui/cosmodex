@@ -77,7 +77,24 @@ class Scene(
     private val mascotDirect=V9DirectInteraction()
     private var directTouch=false
     fun beginDirectTouch(){directTouch=true}
-    fun endDirectTouch(){directTouch=false}
+    fun endDirectTouch(){directTouch=false;pinchOrigin=null}
+    private var pinchOrigin:V9Navigation.Point?=null
+    fun beginMascotPinch():Boolean{
+        if(!directTouch||!v9.available||pressed?.panel!==mascot)return false
+        mascotDirect.cancel();gestureMoved=true;pinchOrigin=living.point
+        return true
+    }
+    fun mascotPinch(ratio:Float){
+        val origin=pinchOrigin?:return
+        val viewer=livingWorld.local(eye[0],eye[2])
+        val distance=V9Navigation.distance(origin,viewer)
+        if(distance<.01f)return
+        val scale=V9TouchDepth.distance(distance,ratio)/distance
+        val next=V9Navigation.bounded(V9Navigation.Point(viewer.x+(origin.x-viewer.x)*scale,viewer.z+(origin.z-viewer.z)*scale))
+        if(V9Navigation.distance(next,viewer)>=.89f&&living.relocate(next,livingObstacles())){
+            mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel()
+        }
+    }
     private var mascotVisualKey=""
     private var mascotVisualMirror=false
     private val mascotSocial=V9Social()
@@ -3665,6 +3682,7 @@ class Scene(
 
     /** Tracking loss / Android cancellation is not a click or a resize commit. */
     fun cancelPress() {
+        pinchOrigin=null
         mascotDirect.cancel()
         finishGroupDrag(restore=true)
         clearSnap()
@@ -3836,6 +3854,7 @@ class Scene(
     private fun drag() {
         val p = pressed ?: return
         if(p.panel===mascot&&v9.available&&(mouse.active||directTouch)){
+            if(pinchOrigin!=null)return
             mascotDirect.cancel()
             val origin=mascotDragOrigin?:return
             val dx=angle(rayYaw()-pressYaw);val dy=rayPitch()-pressPitch

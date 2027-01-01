@@ -725,6 +725,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     // Single-screen mode: on the GL thread.
     private var touching = false
+    private var touchPinching=false
+    private var touchPinchSpan=0f
+    private var touchMultiConsumed=false
     private var looking = false
     private var touchX = 0f
     private var touchY = 0f
@@ -804,6 +807,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val action = e.actionMasked
         val x = e.x
         val y = e.y
+        val span=if(e.pointerCount>=2)hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1)) else 0f
         post { s ->
             if (stereo) {
                 // Cardboard button: touching anywhere on the screen means "click".
@@ -815,12 +819,22 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             when (action) {
                 MotionEvent.ACTION_DOWN -> {
                     touching = true
+                    touchPinching=false;touchMultiConsumed=false;touchPinchSpan=0f
                     s.beginDirectTouch()
                     touchX = x; touchY = y
                     aim(s)
                     looking = !s.press()
                 }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if(!touchMultiConsumed&&span>12f&&s.beginMascotPinch()){
+                        touchPinching=true;touchMultiConsumed=true;touchPinchSpan=span;looking=false
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if(touchPinching){touchPinching=false;s.cancelPress()}
+                }
                 MotionEvent.ACTION_MOVE -> {
+                    if(touchMultiConsumed){if(touchPinching&&span>0f)s.mascotPinch(span/touchPinchSpan);return@post}
                     if (looking) {
                         lookYaw += (x - touchX) * MONO_FOV / height
                         lookPitch = (lookPitch + (y - touchY) * MONO_FOV / height).coerceIn(-80f, 80f)
@@ -831,7 +845,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     touchX = x; touchY = y
                     aim(s)
-                    if (action == MotionEvent.ACTION_CANCEL) s.cancelPress() else s.release()
+                    if (action == MotionEvent.ACTION_CANCEL||touchMultiConsumed) s.cancelPress() else s.release()
+                    touchPinching=false;touchMultiConsumed=false
                     s.endDirectTouch()
                     touching = false
                     looking = false
