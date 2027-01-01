@@ -2901,10 +2901,32 @@ class Scene(
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
+            "Diagnóstico da música" to {buildMascotMusicStatus()},
             "Estado da Minerva" to {buildMascotDisposition()},
             (if(prefs.mascotFeedback)"Indicadores do mouse · ON" else "Indicadores do mouse · OFF") to {prefs.mascotFeedback=!prefs.mascotFeedback;buildLivingRoutine()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
+    }
+    private fun buildMascotMusicStatus(){
+        val budget=V9ThermalPolicy.budget(thermal.level.ordinal,deviceMemory.low)
+        val detected=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
+        val reason=when{
+            !prefs.mascotMusic->"Dança automática desligada"
+            !budget.dance->"Pausada por calor ou RAM"
+            !detected->"Sem áudio de mídia detectado"
+            living.manual->"Ação manual em andamento"
+            else->"Áudio detectado · feche o menu"
+        }
+        optionRows("MINERVA · Música",listOf(
+            (if(detected)"Áudio de mídia · detectado" else "Áudio de mídia · não detectado") to {buildMascotMusicStatus()},
+            reason to {buildMascotMusicStatus()},
+            "Temperatura · "+thermal.temperatureLabel to {buildMascotMusicStatus()},
+            "Testar dança manual" to {livingRequest("rc28_pop_groove")},
+            "Voltar à dança automática" to {
+                prefs.mascotMusic=true;mascotFollow=false;mascotRestOnArrival=false;mascotSummon=null
+                ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()
+            }
+        ),::buildLivingRoutine)
     }
     private fun buildMascotDisposition(){
         val state=living.disposition

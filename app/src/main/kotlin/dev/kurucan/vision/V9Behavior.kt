@@ -113,8 +113,8 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
-        if(!allowAutoDance&&automatic&&phase==Phase.ACTION&&key in dances){idle();return}
-        disposition.tick(dt,phase==Phase.WALK||key in dances,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music&&!cinema)
+        if((!allowAutoDance||!music)&&automatic&&phase==Phase.ACTION&&key in dances){idle();return}
+        disposition.tick(dt,phase==Phase.WALK||key in dances,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music)
         musicWait=(musicWait-dt).coerceAtLeast(0f)
         if(phase==Phase.IDLE&&manual){
             manualGrace=(manualGrace-dt).coerceAtLeast(0f)
@@ -124,10 +124,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             watching=false
             if(!manual&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN))play("idle",true,obstacles)
         }
-        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE&&stay){
+        if(cinema&&!music&&routine&&quiet&&!manual&&phase==Phase.IDLE&&stay){
             if(V9Navigation.clear(point,point,obstacles))watching=play("sit_floor",true,obstacles)
         }
-        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE&&!stay){
+        if(cinema&&!music&&routine&&quiet&&!manual&&phase==Phase.IDLE&&!stay){
             val rest=V9Navigation.restSpot(point,obstacles)
             if(rest!=null){
                 if(V9Navigation.distance(point,rest.first.point)<.1f){
@@ -144,12 +144,13 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             pendingReply=false
             if(play("talk",true,obstacles))return
         }
-        if(!cinema&&music&&routine&&quiet&&!manual&&musicWait==0f&&disposition.mood!=V9Disposition.Mood.RESTING&&
+        if(music&&quiet&&!manual&&musicWait==0f&&
             (phase==Phase.IDLE||phase==Phase.HOLD)){
             val choices=dances.filter{it in clips}
             val clear=listOf(-.65f,0f,.65f).all{x->listOf(-.65f,0f,.65f).all{z->
                 V9Navigation.clear(point,V9Navigation.Point(point.x+x,point.z+z),obstacles)}}
             if(choices.isNotEmpty()&&clear){
+                watching=false
                 if(play(choices[danceIndex++%choices.size],true,obstacles)){musicWait=2500f;return}
             }else musicWait=3000f
         }
@@ -207,7 +208,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                     else begin("sit_floor",automatic,Phase.HOLD,7)
                 }
             }
-            Phase.HOLD->if(!(cinema&&routine&&automatic)&&elapsed>=if(automatic)14500f else 7000f){
+            Phase.HOLD->if(!(cinema&&!music&&routine&&automatic)&&elapsed>=if(automatic)14500f else 7000f){
                 standFrom=7;queued=null;begin("sit_floor",automatic,Phase.STAND,7)
             }
             Phase.STAND->{

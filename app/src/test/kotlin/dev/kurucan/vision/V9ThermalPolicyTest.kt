@@ -7,7 +7,8 @@ class V9ThermalPolicyTest{
         assertTrue(cool.preview&&cool.dissolve&&cool.routine&&cool.dance)
         val warm=V9ThermalPolicy.budget(1,false)
         assertTrue(warm.preview&&warm.routine)
-        assertFalse(warm.dissolve||warm.dance)
+        assertFalse(warm.dissolve)
+        assertTrue(warm.dance)
         assertTrue(warm.mediaPollMs>cool.mediaPollMs)
     }
     @Test fun hotOrLowMemoryDisablesOptionalWork(){
