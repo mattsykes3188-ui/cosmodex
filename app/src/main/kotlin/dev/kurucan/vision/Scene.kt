@@ -438,6 +438,20 @@ class Scene(
             if(!v9.available){toast("Personagem indisponível");return}
             if(environment.isCamera&&action!=V9VoiceCommand.Action.HIDE&&action!=V9VoiceCommand.Action.HELP){toast("Selecione um ambiente virtual primeiro");return}
             when(action){
+                V9VoiceCommand.Action.PROFILE_QUIET,V9VoiceCommand.Action.PROFILE_NATURAL,V9VoiceCommand.Action.PROFILE_ACTIVE->{
+                    val profile=when(action){
+                        V9VoiceCommand.Action.PROFILE_QUIET->V9ActivityProfile.QUIET
+                        V9VoiceCommand.Action.PROFILE_ACTIVE->V9ActivityProfile.ACTIVE
+                        else->V9ActivityProfile.NATURAL
+                    }
+                    prefs.mascotActivityProfile=profile.ordinal
+                    host.commandFeedback("Modo "+profile.title+" ativado.")
+                }
+                V9VoiceCommand.Action.PRESENCE_STATUS->{
+                    val activity=V9PresenceStatus.title(living.phase,living.key,living.manual,living.dancing,mascotFollow,mascotSummon!=null,living.recoveringEnergy)
+                    val profile=V9ActivityProfile.from(prefs.mascotActivityProfile)
+                    host.commandFeedback("Atividade: $activity. Energia virtual: ${living.disposition.energy.toInt()}%. Perfil: ${profile.title}.")
+                }
                 V9VoiceCommand.Action.FOLLOW_LEFT,V9VoiceCommand.Action.FOLLOW_RIGHT,V9VoiceCommand.Action.FOLLOW_AUTO->{
                     val side=when(action){
                         V9VoiceCommand.Action.FOLLOW_LEFT->V9CompanionFollow.Side.LEFT
@@ -3195,6 +3209,8 @@ class Scene(
         optionRows("MINERVA · Comandos de voz",listOf(
             "Vamos trabalhar / vamos produzir" to {dismissOptions();host.requestVoice()},
             "Salve a rotina trabalho / pessoal" to {dismissOptions();host.requestVoice()},
+            "Modo discreto / natural / animado" to {dismissOptions();host.requestVoice()},
+            "Como você está?" to {dismissOptions();host.requestVoice()},
             "Histórico de comandos" to {buildCommandHistory()},
             "Pause a música / próxima música" to {dismissOptions();host.requestVoice()},
             "Retome a música / música anterior" to {dismissOptions();host.requestVoice()},

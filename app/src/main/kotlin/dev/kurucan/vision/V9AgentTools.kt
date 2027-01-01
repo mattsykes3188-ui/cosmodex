@@ -5,6 +5,7 @@ object V9AgentTools {
     fun command(raw:String):String? = if(V9VoiceSequence.parse(raw)!=null)raw else single(raw)
     fun single(raw:String):String? {
         val text=VoiceCommand.normalize(raw)
+        if(V9VoiceCommand.parse(raw)==V9VoiceCommand.Action.PRESENCE_STATUS)return raw
         val parsed=VoiceCommand.parse(raw)
         if(parsed.kind==VoiceCommand.Kind.WEB_SEARCH)return raw
         if(parsed.kind in setOf(VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.HEAT_STATUS,VoiceCommand.Kind.BATTERY_STATUS))return raw

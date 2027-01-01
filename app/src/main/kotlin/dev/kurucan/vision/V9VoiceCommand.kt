@@ -2,8 +2,12 @@ package dev.kurucan.vision
 
 /** Explicit companion commands; never intercept general app or window commands. */
 object V9VoiceCommand {
-    enum class Action { FOLLOW_LEFT, FOLLOW_RIGHT, FOLLOW_AUTO, FOLLOW_CLOSE, FOLLOW_NORMAL, FOLLOW_FAR, DANCE_ALL, DANCE_FAVORITES, DANCE_NEXT, MUSIC_ON, MUSIC_OFF, COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
+    enum class Action { PROFILE_QUIET, PROFILE_NATURAL, PROFILE_ACTIVE, PRESENCE_STATUS, FOLLOW_LEFT, FOLLOW_RIGHT, FOLLOW_AUTO, FOLLOW_CLOSE, FOLLOW_NORMAL, FOLLOW_FAR, DANCE_ALL, DANCE_FAVORITES, DANCE_NEXT, MUSIC_ON, MUSIC_OFF, COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
     private val phrases=mapOf(
+        Action.PROFILE_QUIET to listOf("fique discreta","modo discreto","seja discreta"),
+        Action.PROFILE_NATURAL to listOf("modo natural","volte ao normal"),
+        Action.PROFILE_ACTIVE to listOf("fique mais animada","modo animado","seja mais animada"),
+        Action.PRESENCE_STATUS to listOf("como voce esta","qual seu estado","o que voce esta fazendo","qual sua energia"),
         Action.FOLLOW_LEFT to listOf("fique a minha esquerda","me acompanhe pela esquerda","fique do meu lado esquerdo"),
         Action.FOLLOW_RIGHT to listOf("fique a minha direita","me acompanhe pela direita","fique do meu lado direito"),
         Action.FOLLOW_AUTO to listOf("escolha o lado","acompanhe do lado automatico"),
