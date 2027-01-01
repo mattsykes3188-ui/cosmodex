@@ -105,6 +105,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         begin("walk",true,Phase.WALK)
         return true
     }
+    fun acknowledgeArrival(obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(manual||danceLoop||phase!=Phase.IDLE)return false
+        val id=listOf("wave","greeting","rc28_aceno").firstOrNull{it in clips}?:return false
+        wait=maxOf(wait,12000f)
+        return play(id,true,obstacles)
+    }
     fun socialReady():Boolean=phase==Phase.IDLE&&!manual&&!pendingReply
     fun reactSocial(event:V9Social.Event,obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(!socialReady())return false

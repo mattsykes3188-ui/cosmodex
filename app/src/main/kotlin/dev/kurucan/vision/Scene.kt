@@ -236,6 +236,7 @@ class Scene(
     private var mascotStay=false
     private var mascotSummon:V9Navigation.Point?=null
     private var mascotRestOnArrival=false
+    private val mascotArrival=V9Arrival()
     private var mascotFollowAt=0L
     private var mascotSummonFailures=0
     private var mascotScrollDepth=0f
@@ -2884,6 +2885,7 @@ class Scene(
     }
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
+        mascotArrival.summon()
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
         mascotRestOnArrival=false;mascotSummon=if(follow)mascotFollowTarget() else mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
         living.resumeRoutine(livingObstacles())
@@ -2894,6 +2896,7 @@ class Scene(
         val viewer=livingWorld.local(eye[0],eye[2])
         val target=V9SpatialAwareness.sideSpot(living.point,viewer,obstacles,obstacles)
         if(target==null){toast("Nenhuma posição lateral livre");return}
+        mascotArrival.cancel()
         mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=target;mascotSummonFailures=0
         living.resumeRoutine(obstacles);dismissOptions()
     }
@@ -2904,9 +2907,9 @@ class Scene(
             "Liberar visão dos monitores" to {moveMascotAside()},
             "Destinos no ambiente" to {buildMascotWaypoints()},
             "Posições favoritas" to {buildMascotSavedPositions()},
-            "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions()},
-            "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
-            "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());buildLivingMovement()}
+            "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles());dismissOptions()},
+            "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
+            "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles());buildLivingMovement()}
         ),::buildLivingOptions)
     }
     private fun goToMascotDestination(destination:V9Waypoints.Destination){
@@ -2915,6 +2918,7 @@ class Scene(
         val viewer=livingWorld.local(eye[0],eye[2])
         val target=V9Waypoints.resolve(living.point,viewer,destination,obstacles)
         if(target==null){toast("Destino sem caminho livre");return}
+        mascotArrival.cancel()
         mascotFollow=false;mascotStay=true;mascotSummon=target
         mascotRestOnArrival=destination.rest;mascotSummonFailures=0;mascotFollowAt=0L
         prefs.mascotVisible=true;livingWelcomed=true
@@ -3051,13 +3055,15 @@ class Scene(
                 val viewer=livingWorld.local(eye[0],eye[2])
                 val previous=mascotFollowEye
                 if(mascotFollow&&mascotSummon==null&&budget.routine&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&V9CompanionFollow.needsMove(living.point,viewer,previous)){
-                    mascotFollowEye=viewer;mascotSummon=mascotFollowTarget();mascotSummonFailures=0
+                    mascotArrival.cancel();mascotFollowEye=viewer;mascotSummon=mascotFollowTarget();mascotSummonFailures=0
                 }
                 mascotSummon?.let{destination->
                     if(V9Navigation.distance(living.point,destination)<.15f){
                         val rest=mascotRestOnArrival
                         mascotRestOnArrival=false;mascotSummon=null
+                        val greet=mascotArrival.arrived(rest,budget.routine&&!conversationListening&&!conversationThinking&&!conversationSpeaking)
                         if(rest)living.play("sit_floor",false,obstacles)
+                        else if(greet)living.acknowledgeArrival(obstacles)
                     }
                     else if(!living.manual||living.phase==V9Behavior.Phase.IDLE){
                         val reachable=V9Navigation.near(living.point,destination,viewer,obstacles)
@@ -3066,7 +3072,7 @@ class Scene(
                             living.approach(reachable,obstacles)
                         }else if(++mascotSummonFailures>=3){
                             mascotRestOnArrival=false;mascotSummon=null;mascotSummonFailures=0
-                            toast("Sem caminho livre até você")
+                            mascotArrival.cancel();toast("Sem caminho livre até você")
                         }
                     }
                 }
