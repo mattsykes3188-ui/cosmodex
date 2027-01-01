@@ -12,7 +12,8 @@ object V9Conversation {
     }
     fun clip(state:State):String?=when(state){
         State.IDLE->null
-        State.LISTENING,State.THINKING->"think"
+        State.LISTENING->"think"
+        State.THINKING->"think"
         State.SPEAKING->"talk"
     }
 }

@@ -33,6 +33,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var cinemaApproach=false
     private var pendingReply=false
     private var conversationClip:String?=null
+    private var conversationElapsed=0f
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
     private var pose=0
     private var queued:Request?=null
@@ -125,7 +126,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         // Spoken dialogue takes priority over an automatic standing gesture, never manual poses or locomotion.
         if(phase==Phase.ACTION&&automatic&&conversationClip==null)idle()
         if(phase!=Phase.IDLE)return
-        if(play(desired,true,obstacles))conversationClip=desired
+        if(play(desired,true,obstacles)){conversationClip=desired;conversationElapsed=0f}
     }
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
         if(!eligible||!dtMs.isFinite())return
@@ -178,6 +179,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         }
         val c=clips[key]?:return
         val step=1000f/c.fps
+        if(conversationClip==key&&phase==Phase.ACTION){
+            conversationElapsed+=dt
+            // Sustain natural, slower gestures throughout actual speech, including once-only clips.
+            frame=frameFor(conversationElapsed, c.fps.coerceIn(2f,5f), "pingpong")
+            return
+        }
         elapsed+=dt
         when(phase){
             Phase.IDLE->{

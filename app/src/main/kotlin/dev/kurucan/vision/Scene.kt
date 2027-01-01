@@ -3093,14 +3093,16 @@ class Scene(
                 else->V9Conversation.State.IDLE
             }
             living.conversation(conversation,obstacles)
+            // Keep automatic locomotion/routines from starting while interacting with the companion.
+            val dialogueActive=conversation!=V9Conversation.State.IDLE
             val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceLoop&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null
             val initiativeEvent=initiative.tick(now,prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
             if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
-            if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
+            if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&!expressionAwaitingSpeech&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
                 pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;expressionAwaitingSpeech=false;living.express(expression,obstacles)}}
             }
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine&&!dialogueActive,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
             if(!budget.dissolve)mascotTransition.clear()
             mascotTransition.tick(dt*1000f)
             if(!mascotTransition.active)v9.clearRetainedSprite()
