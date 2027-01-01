@@ -68,6 +68,15 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(id=="sit_floor"){seatNext=null;begin(id,auto,Phase.SIT_DOWN);return true}
         pose=req.pose;begin(id,auto,Phase.ACTION,if(c.mode=="poses")pose else 0);return true
     }
+    /** Direct manipulation stays on the floor and cannot cross a blocked segment. */
+    fun relocate(destination:V9Navigation.Point,obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(!destination.x.isFinite()||!destination.z.isFinite())return false
+        if(!V9Navigation.clear(point,destination,obstacles))return false
+        if(V9Navigation.distance(point,destination)<.001f)return true
+        idle();point=destination;lastSpot=null;watching=false
+        manual=true;manualGrace=3000f;wait=8000f
+        return true
+    }
     fun onAssistantReply(){pendingReply=true}
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false){
         if(!eligible||!dtMs.isFinite())return

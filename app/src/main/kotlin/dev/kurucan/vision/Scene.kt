@@ -209,6 +209,9 @@ class Scene(
     private var pointerActive = true
     private var hit: Hit? = null
     private var pressed: Hit? = null
+    private var mascotDragOrigin:V9Navigation.Point?=null
+    private var mascotDragDepth=3f
+    private var mascotDragWorldYaw=0f
     private var isDown = false
     private var downAt = 0L
     private var longFired = false
@@ -795,6 +798,7 @@ class Scene(
     }
 
     private fun renderOptions() {
+        if(optionsTitle=="MINERVA · Roda de ações"){renderMascotWheel();return}
         val count=SpatialStyle.pages(optionsRows.size)
         optionsPage=optionsPage.coerceIn(0,count-1)
         val indices=SpatialStyle.range(optionsRows.size,optionsPage)
@@ -845,6 +849,46 @@ class Scene(
                 label(options,"Voltar",-.28f,-.392f,.03f,550,12f,align=-1f)
             }
         }
+    }
+
+    /** Five large targets arranged as a radial action selector, using the native VR pointer. */
+    private fun renderMascotWheel(){
+        options.rebuild {
+            options.add(Element(0f,0f,1.46f,1.28f,Shaders.SOLID).apply {
+                radius=.26f;color=SpatialStyle.surface();blocks=true
+            })
+            val names=listOf("Danças","Gestos","Poses","Movimento","Configurações")
+            for(i in names.indices){
+                val a=Math.PI/2-i*2*Math.PI/names.size
+                val x=(.46*kotlin.math.cos(a)).toFloat()
+                val y=(.43*kotlin.math.sin(a)).toFloat()
+                options.add(Element(x,y,.39f,.17f,Shaders.SOLID).apply{
+                    radius=.055f;color=if(optionsSelected==i)SpatialStyle.selected() else SpatialStyle.control()
+                    onClick=optionsRows.getOrNull(i)?.second
+                })
+                label(options,names[i],x,y,.032f,650,14f).z=.012f
+            }
+            options.add(Element(0f,0f,.34f,.34f,Shaders.SOLID).apply{
+                radius=.17f;color=SpatialStyle.inset();onClick={dismissOptions()}
+            })
+            label(options,"MINERVA",0f,.025f,.036f,700,10f).z=.015f
+            label(options,"Fechar",0f,-.045f,.025f,500,10f).z=.015f
+        }
+    }
+    private fun openMascotWheel(){
+        openOptions()
+        optionRows("MINERVA · Roda de ações",listOf(
+            "Danças" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
+            "Gestos" to {buildMascotWheelGroup("Gestos"){it.category in listOf("Base","Reações","Gestos HD")&&it.id!="idle"}},
+            "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
+            "Movimento" to {buildLivingMovement()},
+            "Configurações" to {buildLivingOptions()}
+        ),::buildOptions)
+    }
+    private fun buildMascotWheelGroup(title:String,filter:(V9Clip)->Boolean){
+        optionRows("MINERVA · "+title,v9.clips.values.filter{it.kind!="bust"&&filter(it)}.map{c->
+            c.title to {if(c.mode=="poses")buildLivingPoses(c) else livingRequest(c.id)}
+        },::openMascotWheel)
     }
 
     private fun handleMenuKey(code:Int,repeat:Int) {
@@ -2662,13 +2706,13 @@ class Scene(
             }
             val obstacles=livingObstacles()
             if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
-            living.tick(dt*1000f,true,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
                 val e=mascot.elements.firstOrNull()
-                if(e==null)mascot.add(Element(0f,0f,V9LibraryGeometry.WIDTH,V9LibraryGeometry.HEIGHT,Shaders.IMAGE).apply{this.tex=tex;blocks=false})
-                else{e.tex=tex;e.w=V9LibraryGeometry.WIDTH;e.h=V9LibraryGeometry.HEIGHT}
+                if(e==null)mascot.add(Element(0f,0f,V9LibraryGeometry.WIDTH,V9LibraryGeometry.HEIGHT,Shaders.IMAGE).apply{this.tex=tex;blocks=false;onClick={openMascotWheel()}})
+                else{e.tex=tex;e.w=V9LibraryGeometry.WIDTH;e.h=V9LibraryGeometry.HEIGHT;e.onClick={openMascotWheel()}}
             }
         }
         if(livingWorld.initialized){
@@ -3067,7 +3111,8 @@ class Scene(
         if (edges.home) {
             cancelPress()
             contextWindow?.touchCancel(); contextWindow=null
-            if (desktop != null && target != null) {
+            if(target?.panel===mascot&&v9.available){openMascotWheel()}
+            else if (desktop != null && target != null) {
                 contextWindow = desktop
                 desktop.beginContextMouse(target.x / desktop.width + .5f, .5f - target.y / desktop.height)
             } else if (scanning) finishScan("Mapeamento ignorado") else if (options.visible) dismissOptions() else openOptions()
@@ -3134,6 +3179,7 @@ class Scene(
         if(p?.panel===dock && p.element?.grab==true) {
             dockCustomized=dockStartCustom; dock.targetYaw=dockStartYaw; dock.targetPitch=dockStartPitch
         }
+        mascotDragOrigin=null
         pressed = null
         isDown = false
         handPressed = false
@@ -3178,6 +3224,11 @@ class Scene(
         pressPitch = rayPitch()
         grabYaw = rayYaw()
         grabPitch = rayPitch()
+        if(h?.panel===mascot&&v9.available&&mouse.active){
+            mascotDragOrigin=living.point
+            mascotDragDepth=h.t.coerceIn(1.4f,6f)
+            mascotDragWorldYaw=rayYaw()
+        }
         if (e?.grab == true) {
             clearSnap()
             if(h.panel===dock) {
@@ -3289,6 +3340,18 @@ class Scene(
 
     private fun drag() {
         val p = pressed ?: return
+        if(p.panel===mascot&&v9.available&&mouse.active){
+            val origin=mascotDragOrigin?:return
+            val dx=angle(rayYaw()-pressYaw);val dy=rayPitch()-pressPitch
+            if(!gestureMoved&&hypot(dx,dy)<.35f)return
+            gestureMoved=true
+            val a=Math.toRadians((mascotDragWorldYaw-livingWorld.heading).toDouble())
+            val lateral=(-Math.toRadians(dx.toDouble())*mascotDragDepth).toFloat()
+            val depth=(-Math.toRadians(dy.toDouble())*mascotDragDepth).toFloat()
+            val next=V9Navigation.Point((origin.x+lateral*kotlin.math.cos(a).toFloat()+depth*kotlin.math.sin(a).toFloat()).coerceIn(-4.2f,4.2f),(origin.z-lateral*kotlin.math.sin(a).toFloat()+depth*kotlin.math.cos(a).toFloat()).coerceIn(-6f,-1.4f))
+            living.relocate(next,livingObstacles())
+            return
+        }
         val e = p.element
         val win = e?.window
         when {
@@ -3365,6 +3428,11 @@ class Scene(
         isDown = false
         val p = pressed
         pressed = null
+        mascotDragOrigin=null
+        if(p?.panel===mascot&&v9.available){
+            if(!gestureMoved&&mouseTap&&mascot.visible)openMascotWheel()
+            return
+        }
         val e = p?.element ?: return
         if (e.window != null) e.window!!.touchUp()
         else if (e.corner) windows.firstOrNull { it.panel === p.panel }?.let { w ->
@@ -3416,7 +3484,7 @@ class Scene(
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
-            if(panel===mascot) continue
+            if(panel===mascot && (!v9.available||!mouse.active)) continue
             // Visibility may change within the same batch of input events, before the next frame.
             val w=windows.firstOrNull { it.panel===panel }
             if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue

@@ -94,6 +94,17 @@ class V9BehaviorTest{
         repeat(20){b.tick(100f,true,true,true,emptyList())}
         assertEquals(V9Behavior.Phase.IDLE,b.phase)
     }
+    @Test fun draggingCompanionRespectsFloorAndObstacles(){
+        val b=V9Behavior(clips)
+        val start=b.point
+        val next=V9Navigation.Point(start.x-.4f,start.z)
+        assertTrue(b.relocate(next,emptyList()))
+        assertEquals(next,b.point)
+        assertFalse(b.relocate(V9Navigation.Point(20f,-3f),emptyList()))
+        val block=V9Navigation.Obstacle(V9Navigation.Point(next.x-.4f,next.z),0f,.15f,.2f)
+        assertFalse(b.relocate(V9Navigation.Point(next.x-.8f,next.z),listOf(block)))
+        assertEquals(next,b.point)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}
