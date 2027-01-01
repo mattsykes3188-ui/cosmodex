@@ -16,6 +16,7 @@ class Prefs(context: Context) {
     var mascotVisible by bool("mascotVisible", true)
     var mascotLeft by bool("mascotLeft", false)
     var mascotRoutine by bool("mascotRoutine", true)
+    var mascotActivityProfile by int("mascotActivityProfile",1,0..2)
     var mascotInitiative by bool("mascotInitiative", false)
     var assistantSpatialContext by bool("assistantSpatialContext", false)
     var mascotMusic by bool("mascotMusic", true)

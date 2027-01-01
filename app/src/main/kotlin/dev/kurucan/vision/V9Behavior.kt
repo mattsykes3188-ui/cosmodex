@@ -142,7 +142,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(phase!=Phase.IDLE)return
         if(play(desired,true,obstacles)){conversationClip=desired;conversationElapsed=0f}
     }
-    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true,routineScale:Float=1f){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
         danceClearWait=(danceClearWait-dt).coerceAtLeast(0f)
@@ -205,7 +205,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             Phase.IDLE->{
                 frame=frameFor(elapsed,c.fps,"loop")
                 if(!routine||manual||!quiet||cinema||danceLoop)return
-                wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
+                wait=(wait-dt*routineScale.coerceIn(.25f,1.5f)).coerceAtLeast(0f);if(wait>0f)return
                 val choice=personality.choose(clips.keys,stay,busy,disposition)?:run{wait=8000f;return}
                 val id=choice.id;wait=choice.nextDelay
                 if(!play(id,true,obstacles,if(clips[id]?.mode=="poses")(routineIndex++%8) else 0)&&id=="walk")play("stretch",true,obstacles)

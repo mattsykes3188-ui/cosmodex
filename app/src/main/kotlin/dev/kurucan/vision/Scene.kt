@@ -2993,6 +2993,7 @@ class Scene(
             (if(prefs.mascotRoutine)"Rotina espontânea · ON" else "Rotina espontânea · OFF") to {
                 prefs.mascotRoutine=!prefs.mascotRoutine;ensureLivingAnchor();living.resumeRoutine(livingObstacles());buildLivingRoutine()
             },
+            "Personalidade · "+V9ActivityProfile.from(prefs.mascotActivityProfile).title to {buildMascotActivityProfile()},
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
@@ -3001,6 +3002,13 @@ class Scene(
             (if(prefs.mascotFeedback)"Indicadores do mouse · ON" else "Indicadores do mouse · OFF") to {prefs.mascotFeedback=!prefs.mascotFeedback;buildLivingRoutine()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
+    }
+    private fun buildMascotActivityProfile(){
+        optionRows("MINERVA · Personalidade",V9ActivityProfile.values().map{profile->
+            (profile.title+if(prefs.mascotActivityProfile==profile.ordinal)" · ATIVA" else "") to {
+                prefs.mascotActivityProfile=profile.ordinal;dismissOptions();toast("Minerva · "+profile.title)
+            }
+        },::buildLivingRoutine)
     }
     private fun buildMascotMusicStatus(){
         val budget=V9ThermalPolicy.budget(thermal.level.ordinal,deviceMemory.low)
@@ -3057,6 +3065,7 @@ class Scene(
             ensureLivingAnchor()
             val quiet=!options.visible&&!isDown
             val budget=V9ThermalPolicy.budget(thermal.level.ordinal,deviceMemory.low)
+            val profile=V9ActivityProfile.from(prefs.mascotActivityProfile)
             if(now>=mediaPollAt){
                 mediaPollAt=now+budget.mediaPollMs
                 val active=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
@@ -3107,7 +3116,7 @@ class Scene(
             val socialDistance=hypot(hypot(sx,sy),sz)
             val alignment=-(sx*headNow[8]+sy*headNow[9]+sz*headNow[10])/socialDistance.coerceAtLeast(.01f)
             val socialEvent=mascotSocial.tick(dt*1000f,socialDistance,alignment,
-                prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
+                profile.social&&prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
             if(socialEvent!=null&&!conversationListening&&!conversationThinking&&!conversationSpeaking)living.reactSocial(socialEvent,obstacles)
             val conversation=when{
@@ -3121,13 +3130,13 @@ class Scene(
             // Keep automatic locomotion/routines from starting while interacting with the companion.
             val dialogueActive=conversation!=V9Conversation.State.IDLE
             val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceLoop&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null
-            val initiativeEvent=initiative.tick(now,prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
+            val initiativeEvent=initiative.tick(now,profile.spontaneousVoice&&prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
             if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
             if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&(!expressionAwaitingSpeech||now>=expressionReadyAt)&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
                 pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;expressionAwaitingSpeech=false;living.express(expression,obstacles)}}
             }
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine&&!dialogueActive,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine&&!dialogueActive,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance,routineScale=profile.routineScale)
             if(!budget.dissolve)mascotTransition.clear()
             mascotTransition.tick(dt*1000f)
             if(!mascotTransition.active)v9.clearRetainedSprite()
