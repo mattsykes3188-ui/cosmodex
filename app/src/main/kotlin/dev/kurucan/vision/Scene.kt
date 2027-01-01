@@ -3390,6 +3390,7 @@ class Scene(
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
+            if (panel === mascot && prefs.stereo) continue
             // Visibility may change within the same batch of input events, before the next frame.
             val w=windows.firstOrNull { it.panel===panel }
             if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue
