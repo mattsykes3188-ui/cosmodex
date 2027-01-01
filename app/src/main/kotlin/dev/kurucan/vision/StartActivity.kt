@@ -194,7 +194,8 @@ class StartActivity : ComponentActivity() {
                 })
             }, params(top = 4))
             addView(label(if(FishVoice.config(this@StartActivity)!=null)"Fish Audio ativo · respostas enviadas ao serviço de voz. Alternativa offline em caso de falha." else "Voz offline do Android. Fish Audio opcional.",13f,400,.7f))
-            addView(button("Configurar voz Fish Audio",false){configureFishVoice()},params(top=8))
+            addView(toggle("Fish Audio via servidor (prioritário)",prefs.fishSpeech){prefs.fishSpeech=it})
+            addView(button("Configurar voz Fish Audio direta",false){configureFishVoice()},params(top=8))
         }
 
         list.addView(label("DeX Lab (experimental): no menu Apps, use DeX Lab para testar um monitor virtual Android 16+. O sistema Samsung decide se abre o desktop.", 14f, 400, 0.8f), params(top = 8))
@@ -224,7 +225,7 @@ class StartActivity : ComponentActivity() {
             .setNeutralButton("Desativar"){_,_->FishVoice.clear(this);render()}.create()
         dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(FishVoice.save(this,key.text.toString(),voice.text.toString(),if(paid.isChecked)"s3-pro" else "s3-pro-free")){
-                prefs.speakAnswers=true;dialog.dismiss();render()
+                prefs.speakAnswers=true;prefs.fishSpeech=false;dialog.dismiss();render()
             }else voice.error="Confira a chave e o ID da voz"
         }}
         dialog.show()
@@ -252,7 +253,7 @@ class StartActivity : ComponentActivity() {
         content.addView(token)
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("IA opcional")
-            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. Não envie dados sensíveis. A chave da OpenAI fica no servidor, nunca aqui.")
+            .setMessage("Perguntas explícitas são enviadas ao servidor indicado. Com Fish via servidor, o texto da resposta também é enviado para síntese. Chaves dos provedores ficam no servidor.")
             .setView(content)
             .setPositiveButton("Salvar", null)
             .setNegativeButton("Cancelar", null)

@@ -8,12 +8,14 @@ import javax.net.ssl.HttpsURLConnection
 /** Only explicitly requested text is transmitted. No device context or microphone audio. */
 object AssistantClient {
     data class Config(val endpoint: String, val token: String)
+    data class Answer(val text: String, val success: Boolean)
     private fun prefs(context: Context) = context.getSharedPreferences("cosmodex_assistant", Context.MODE_PRIVATE)
     private fun validEndpoint(endpoint: String): Boolean = runCatching {
         val u = URL(endpoint)
-        u.protocol == "https" && u.host.isNotBlank() && u.userInfo == null && u.ref == null && u.query == null
+        u.protocol == "https" && u.host.isNotBlank() && u.path.endsWith("/ask") &&
+            u.userInfo == null && u.ref == null && u.query == null
     }.getOrDefault(false)
-    private fun validToken(token: String) = token.length in 24..256 && token.all { it.isLetterOrDigit() || it in "-_." }
+    private fun validToken(token: String) = token.length in 32..256 && token.all { it.isLetterOrDigit() || it in "-_." }
     fun config(context: Context): Config? {
         val p = prefs(context)
         val endpoint = p.getString("endpoint", "") ?: ""
@@ -29,7 +31,34 @@ object AssistantClient {
     }
     fun clear(context: Context) { prefs(context).edit().clear().apply() }
 
-    fun ask(config: Config, question: String): String {
+    /** Speech is requested through the same server; provider credentials never reach Android. */
+    fun synthesize(config: Config, raw: String): ByteArray? {
+        var connection: HttpsURLConnection? = null
+        return try {
+            require(validEndpoint(config.endpoint) && validToken(config.token))
+            val text = raw.trim().take(2200)
+            require(text.isNotEmpty())
+            val speakUrl = URL(URL(config.endpoint), "speak")
+            val c = speakUrl.openConnection() as HttpsURLConnection
+            connection = c
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 10000
+            c.readTimeout = 55000
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer " + config.token)
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val data = JSONObject().put("text", text).toString().toByteArray(Charsets.UTF_8)
+            c.setFixedLengthStreamingMode(data.size)
+            c.outputStream.use { it.write(data) }
+            if (c.responseCode != 200 || !c.contentType.orEmpty().startsWith("audio/mpeg")) return null
+            val bytes = c.inputStream.use { it.readNBytes(8 * 1024 * 1024 + 1) }
+            bytes.takeIf { it.isNotEmpty() && it.size <= 8 * 1024 * 1024 }
+        } catch (_: Exception) { null }
+        finally { connection?.disconnect() }
+    }
+
+    fun ask(config: Config, question: String): Answer {
         var connection: HttpsURLConnection? = null
         return try {
             require(validEndpoint(config.endpoint) && validToken(config.token))
@@ -59,14 +88,15 @@ object AssistantClient {
                         String(out, 0, total)
                     }
                     val answer = JSONObject(text).optString("answer").trim()
-                    if (answer.isBlank()) "A IA não retornou texto." else if (answer.length > 2200) answer.take(2200) + "…" else answer
+                    if (answer.isBlank()) Answer("A IA não retornou texto.", false)
+                    else Answer(if (answer.length > 2200) answer.take(2200) + "…" else answer, true)
                 }
-                401, 403 -> "Acesso recusado. Confira o token do servidor."
-                429 -> "Limite de consultas atingido. Tente mais tarde."
-                else -> "Servidor indisponível (HTTP " + c.responseCode + ")."
+                401, 403 -> Answer("Acesso recusado. Confira o token do servidor.", false)
+                429 -> Answer("Limite de consultas atingido. Tente mais tarde.", false)
+                else -> Answer("Servidor indisponível (HTTP " + c.responseCode + ").", false)
             }
         } catch (_: Exception) {
-            "Não foi possível consultar a IA. Confira a conexão e o servidor."
+            Answer("Não foi possível consultar a IA. Confira a conexão e o servidor.", false)
         } finally { connection?.disconnect() }
     }
 }

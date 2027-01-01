@@ -48,15 +48,19 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit, 
         }.getOrElse { initializationFailed = true; null }
     }
 
-    fun speak(raw: String, ratePercent: Int) {
+    fun speak(raw: String, ratePercent: Int, fishServer:AssistantClient.Config?=null) {
         if(closed)return
         stop()
         val text=raw.trim().take(2200);if(text.isEmpty())return
         val config=FishVoice.config(app)
-        if(config==null){speakOffline(text,ratePercent);return}
+        if(config==null&&fishServer==null){speakOffline(text,ratePercent);return}
         val ticket=generation
         job=worker.submit{
-            val file=FishVoice.synthesize(app,config,text)
+            val file=if(fishServer!=null){
+                AssistantClient.synthesize(fishServer,text)?.let{bytes->
+                    runCatching{java.io.File.createTempFile("minerva_voice_",".mp3",app.cacheDir).apply{writeBytes(bytes)}}.getOrNull()
+                }
+            }else config?.let{FishVoice.synthesize(app,it,text)}
             main.post{
                 if(closed||ticket!=generation){file?.delete();return@post}
                 if(file==null){feedback("Fish Audio indisponível · voz offline");speakOffline(text,ratePercent);return@post}

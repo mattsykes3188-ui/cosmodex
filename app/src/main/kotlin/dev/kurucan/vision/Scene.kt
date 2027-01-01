@@ -46,6 +46,7 @@ class Scene(
         fun volume(step: Int): String
         fun exit()
         fun requestVoice()
+        fun requestAssistantVoice()
         fun toggleWake()
         fun replayAssistant()
         fun silenceAssistant()
@@ -961,6 +962,7 @@ class Scene(
         openOptions()
         optionRows("MINERVA · Roda de ações",listOf(
             "Danças" to {buildMascotDanceMenu()},
+            "Conversar com Minerva" to {dismissOptions();host.requestAssistantVoice()},
             "Gestos" to {buildMascotGestureMenu()},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
             "Movimento" to {buildMascotPosition()},
