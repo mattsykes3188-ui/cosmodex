@@ -193,7 +193,8 @@ class StartActivity : ComponentActivity() {
                     override fun onStopTrackingTouch(bar: android.widget.SeekBar?) { render() }
                 })
             }, params(top = 4))
-            addView(label("Utiliza uma voz em português instalada no Android, sem enviar o texto a um serviço de voz online.", 13f, 400, 0.7f))
+            addView(label(if(FishVoice.config(this@StartActivity)!=null)"Fish Audio ativo · respostas enviadas ao serviço de voz. Alternativa offline em caso de falha." else "Voz offline do Android. Fish Audio opcional.",13f,400,.7f))
+            addView(button("Configurar voz Fish Audio",false){configureFishVoice()},params(top=8))
         }
 
         list.addView(label("DeX Lab (experimental): no menu Apps, use DeX Lab para testar um monitor virtual Android 16+. O sistema Samsung decide se abre o desktop.", 14f, 400, 0.8f), params(top = 8))
@@ -204,6 +205,29 @@ class StartActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         })
+    }
+
+    private fun configureFishVoice(){
+        val current=FishVoice.config(this)
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
+        val key=android.widget.EditText(this).apply{
+            hint="Chave pessoal Fish Audio";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setSingleLine()
+            setText(current?.key.orEmpty())
+        }
+        val voice=android.widget.EditText(this).apply{hint="ID da voz (32 caracteres)";setSingleLine();setText(current?.voice.orEmpty())}
+        val paid=android.widget.CheckBox(this).apply{text="Usar S3 Pro pago";isChecked=current?.model=="s3-pro"}
+        content.addView(key);content.addView(voice);content.addView(paid)
+        val dialog=android.app.AlertDialog.Builder(this)
+            .setTitle("Voz da Minerva · Fish Audio")
+            .setMessage("Opcional. O texto das respostas será enviado ao Fish Audio pela internet. Use sua própria chave, não compartilhada. O modelo gratuito tem limites; o pago pode consumir créditos.")
+            .setView(content).setPositiveButton("Salvar",null).setNegativeButton("Cancelar",null)
+            .setNeutralButton("Desativar"){_,_->FishVoice.clear(this);render()}.create()
+        dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(FishVoice.save(this,key.text.toString(),voice.text.toString(),if(paid.isChecked)"s3-pro" else "s3-pro-free")){
+                prefs.speakAnswers=true;dialog.dismiss();render()
+            }else voice.error="Confira a chave e o ID da voz"
+        }}
+        dialog.show()
     }
 
     private fun configureAssistant() {
