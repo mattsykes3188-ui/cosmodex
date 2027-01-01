@@ -127,7 +127,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (!started || isFinishing) return@runOnUiThread
         if (recognizer != null || wakeArmed) { post { it.toast("Encerre a escuta antes de reproduzir") }; return@runOnUiThread }
         if (lastAnswer.isBlank()) { post { it.toast("Nenhuma resposta para reproduzir") }; return@runOnUiThread }
-        speaker.speak(lastAnswer, prefs.speechRate)
+        speaker.speak(lastAnswer, prefs.speechRate, if (prefs.fishSpeech) AssistantClient.config(this) else null)
     }
 
     override fun silenceAssistant() = runOnUiThread {
@@ -152,10 +152,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             val answer = AssistantClient.ask(config, question)
             main.post {
                 if (started && generation == assistantGeneration) {
-                    lastAnswer = answer
-                    post { it.showAssistant(question, answer, false) }
-                    if (prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
-                        speaker.speak(answer, prefs.speechRate)
+                    lastAnswer = if (answer.success) answer.text else ""
+                    post { it.showAssistant(question, answer.text, false) }
+                    if (answer.success && prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
+                        speaker.speak(answer.text, prefs.speechRate, if (prefs.fishSpeech) config else null)
                     }
                 }
             }

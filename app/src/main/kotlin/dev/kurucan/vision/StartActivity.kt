@@ -180,6 +180,7 @@ class StartActivity : ComponentActivity() {
             addView(label(if (configured) "Conectado a um servidor configurado. Diga: pergunte à IA..." else "Desativado. Os comandos locais continuam disponíveis.", 15f, 400, 0.8f))
             addView(button("Configurar IA", false) { configureAssistant() }, params(top = 12))
             addView(toggle("Ler respostas em voz alta", prefs.speakAnswers) { prefs.speakAnswers = it })
+            addView(toggle("Usar voz Fish Audio (servidor)", prefs.fishSpeech) { prefs.fishSpeech = it })
             addView(label("Ativação experimental: no VR, selecione o ícone de ondas ou botão L1. Diga apenas Ei, Link; depois diga o comando. A escuta local dura até 60 segundos e termina ao sair do VR.", 13f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(label("Velocidade da voz: ${prefs.speechRate}%", 15f, 500, 0.85f))
             addView(android.widget.SeekBar(this@StartActivity).apply {
@@ -193,7 +194,7 @@ class StartActivity : ComponentActivity() {
                     override fun onStopTrackingTouch(bar: android.widget.SeekBar?) { render() }
                 })
             }, params(top = 4))
-            addView(label("Utiliza uma voz em português instalada no Android, sem enviar o texto a um serviço de voz online.", 13f, 400, 0.7f))
+            addView(label("Com Fish Audio ativo, o texto da resposta é enviado ao servidor configurado para gerar MP3. Se indisponível, a voz offline do Android é usada.", 13f, 400, 0.7f))
         }
 
         list.addView(label("DeX Lab (experimental): no menu Apps, use DeX Lab para testar um monitor virtual Android 16+. O sistema Samsung decide se abre o desktop.", 14f, 400, 0.8f), params(top = 8))
@@ -228,7 +229,7 @@ class StartActivity : ComponentActivity() {
         content.addView(token)
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("IA opcional")
-            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. Não envie dados sensíveis. A chave da OpenAI fica no servidor, nunca aqui.")
+            .setMessage("Somente perguntas iniciadas com 'pergunte à IA' serão enviadas ao servidor indicado. Se a voz Fish estiver ativa, o texto da resposta também será enviado para síntese. As chaves dos provedores ficam no servidor.")
             .setView(content)
             .setPositiveButton("Salvar", null)
             .setNegativeButton("Cancelar", null)
@@ -238,7 +239,7 @@ class StartActivity : ComponentActivity() {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (AssistantClient.save(this, endpoint.text.toString(), token.text.toString())) {
                     dialog.dismiss(); render()
-                } else endpoint.error = "Informe uma URL HTTPS e um token de acesso válido"
+                } else endpoint.error = "Informe uma URL HTTPS terminada em /ask e um token válido"
             }
         }
         dialog.show()
