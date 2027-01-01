@@ -40,6 +40,8 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private val restPolicy=V9RestPolicy()
     private var virtualClock=0L
     private var autonomousRest=false
+    val recoveringEnergy get()=autonomousRest&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN)
+    val dancing get()=phase==Phase.ACTION&&(key in dances||key in dancePlaylist)
     private var dialogueRequested=false
     private var socialIndex=0
     private var expressionIndex=0
@@ -112,6 +114,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         begin("walk",true,Phase.WALK)
         return true
     }
+    fun finishApproach(){if(phase==Phase.WALK&&target?.id=="user"&&path.lastOrNull()?.let{V9Navigation.distance(point,it)<.16f}==true)idle()}
     fun acknowledgeArrival(obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(manual||danceLoop||phase!=Phase.IDLE)return false
         val id=listOf("wave","greeting","rc28_aceno").firstOrNull{it in clips}?:return false

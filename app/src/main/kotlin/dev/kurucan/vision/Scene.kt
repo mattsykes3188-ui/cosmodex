@@ -3039,7 +3039,11 @@ class Scene(
             V9Disposition.Mood.CALM->"Tranquila"
             V9Disposition.Mood.RESTING->"Descansando"
         }
+        val activity=V9PresenceStatus.title(living.phase,living.key,living.manual,living.dancing,mascotFollow,mascotSummon!=null,living.recoveringEnergy)
+        val clipTitle=v9.clips[living.key]?.title?:living.key
         optionRows("MINERVA · Estado atual",listOf(
+            "Atividade · $activity" to {buildMascotDisposition()},
+            "Animação · $clipTitle" to {buildMascotDisposition()},
             "Disposição · $mood" to {buildMascotDisposition()},
             "Energia virtual · ${state.energy.toInt()}%" to {buildMascotDisposition()},
             "Descansar" to {livingRequest("sit_floor")},
@@ -3087,7 +3091,7 @@ class Scene(
                         mascotRestOnArrival=false;mascotSummon=null
                         val greet=mascotArrival.arrived(rest,budget.routine&&!conversationListening&&!conversationThinking&&!conversationSpeaking)
                         if(rest)living.play("sit_floor",false,obstacles)
-                        else if(greet)living.acknowledgeArrival(obstacles)
+                        else if(greet){living.finishApproach();living.acknowledgeArrival(obstacles)}
                     }
                     else if(!living.manual||living.phase==V9Behavior.Phase.IDLE){
                         val reachable=V9Navigation.near(living.point,destination,viewer,obstacles)
