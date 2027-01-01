@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -51,6 +51,13 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)
+            }
+            val monitor=Regex("^(?:mostre|traga|restaure|selecione|minimize|minimizar) (?:o |a )?(?:monitor|tela|janela) (\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)$").matchEntire(text)
+            if(monitor!=null){
+                val token=monitor.groupValues[1]
+                val number=token.toIntOrNull()?:mapOf("um" to 1,"uma" to 1,"dois" to 2,"duas" to 2,"tres" to 3,"quatro" to 4,"cinco" to 5,"seis" to 6,"sete" to 7,"oito" to 8,"nove" to 9,"dez" to 10)[token]
+                if(number!=null&&number in 1..99)return VoiceCommand(if(text.startsWith("minimiz"))Kind.MINIMIZE_MONITOR else Kind.FOCUS_MONITOR,number.toString())
+                return VoiceCommand(Kind.UNKNOWN)
             }
             for((kind,verbs) in listOf(Kind.MINIMIZE to listOf("minimize","minimizar","oculte a janela do"),Kind.FOCUS_APP to listOf("mostre","restaure","restaurar","traga"))){
                 val verb=verbs.firstOrNull{text.startsWith("$it ")}?:continue

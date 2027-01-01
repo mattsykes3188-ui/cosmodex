@@ -460,6 +460,15 @@ class Scene(
                     }})
                 }
             }
+            VoiceCommand.Kind.FOCUS_MONITOR,VoiceCommand.Kind.MINIMIZE_MONITOR -> {
+                val slot=command.argument.toIntOrNull()
+                val win=windows.firstOrNull{!it.closed&&it.monitorSlot==slot}
+                if(win==null)toast("Monitor não encontrado: ${command.argument}")
+                else{
+                    dismissOptions()
+                    if(command.kind==VoiceCommand.Kind.MINIMIZE_MONITOR)minimizeWindow(win) else restoreWindow(win)
+                }
+            }
             VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP -> {
                 val active=windows.filter{!it.closed}
                 val query=command.argument
@@ -3051,6 +3060,7 @@ class Scene(
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
+            "Mostre monitor dois / minimize tela três" to {dismissOptions();host.requestVoice()},
             "Minimize Spotify / restaure Chrome" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
             "Venha aqui / me acompanhe" to {dismissOptions();host.requestVoice()},
