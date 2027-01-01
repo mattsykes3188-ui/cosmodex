@@ -212,6 +212,7 @@ class Scene(
     private var assistantPage = 0
     private var assistantQuestion = ""
     private val assistantHistory=V9ChatHistory()
+    private val commandHistory=V9CommandHistory()
     private var assistantTurn=-1
     private fun refreshAssistantChat(){if(homeVisible&&tab==Tab.ASSISTANT)buildHome()}
     private var launcherFilter = LauncherModel.Filter.ALL
@@ -400,6 +401,7 @@ class Scene(
 
     fun voiceCommand(raw: String) {
         if (scanning) { toast("Conclua o mapeamento primeiro"); return }
+        commandHistory.record(raw,SystemClock.uptimeMillis())
         V9VoiceSequence.parse(raw)?.let{sequence->
             val requests=sequence.map{VoiceCommand.parse(it)}
             val selected=mutableListOf<AppEntry>()
@@ -3167,8 +3169,17 @@ class Scene(
         })
         optionRows("MINERVA · Posição ${slot+1}",rows,::buildMascotSavedPositions)
     }
+    private fun buildCommandHistory(){
+        val items=commandHistory.snapshot()
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        rows.add("Limpar histórico da sessão" to {commandHistory.clear();buildCommandHistory()})
+        if(items.isEmpty())rows.add("Nenhum comando registrado" to {})
+        items.forEach{entry->rows.add(entry.title to {})}
+        optionRows("MINERVA · Histórico de solicitações",rows,::buildMascotVoiceHelp)
+    }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Histórico de comandos" to {buildCommandHistory()},
             "Pause a música / próxima música" to {dismissOptions();host.requestVoice()},
             "Retome a música / música anterior" to {dismissOptions();host.requestVoice()},
             "Temperatura / bateria / estado do celular" to {dismissOptions();host.requestVoice()},
