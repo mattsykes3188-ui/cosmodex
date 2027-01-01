@@ -2791,27 +2791,53 @@ class Scene(
             (if(mascotFollow)"Me acompanhar · ON" else "Me acompanhar") to {summonMascot(true)},
             "Liberar visão dos monitores" to {moveMascotAside()},
             "Destinos no ambiente" to {buildMascotWaypoints()},
+            "Posições favoritas" to {buildMascotSavedPositions()},
             "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions()},
             "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
             "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotRestOnArrival=false;mascotSummon=null;living.resumeRoutine(livingObstacles());buildLivingMovement()}
         ),::buildLivingOptions)
     }
+    private fun goToMascotDestination(destination:V9Waypoints.Destination){
+        ensureLivingAnchor()
+        val obstacles=livingObstacles()
+        val viewer=livingWorld.local(eye[0],eye[2])
+        val target=V9Waypoints.resolve(living.point,viewer,destination,obstacles)
+        if(target==null){toast("Destino sem caminho livre");return}
+        mascotFollow=false;mascotStay=true;mascotSummon=target
+        mascotRestOnArrival=destination.rest;mascotSummonFailures=0;mascotFollowAt=0L
+        prefs.mascotVisible=true;livingWelcomed=true
+        living.resumeRoutine(obstacles);dismissOptions()
+    }
     private fun buildMascotWaypoints(){
         optionRows("MINERVA · Destinos",V9Waypoints.destinations.map{destination->
-            destination.title to {
-                ensureLivingAnchor()
-                val obstacles=livingObstacles()
-                val viewer=livingWorld.local(eye[0],eye[2])
-                val target=V9Waypoints.resolve(living.point,viewer,destination,obstacles)
-                if(target==null)toast("Destino sem caminho livre")
-                else{
-                    mascotFollow=false;mascotStay=true;mascotSummon=target
-                    mascotRestOnArrival=destination.rest;mascotSummonFailures=0;mascotFollowAt=0L
-                    prefs.mascotVisible=true;livingWelcomed=true
-                    living.resumeRoutine(obstacles);dismissOptions()
-                }
-            }
+            destination.title to {goToMascotDestination(destination)}
         },::buildMascotPosition)
+    }
+    private fun buildMascotSavedPositions(){
+        optionRows("MINERVA · Posições favoritas",(0 until V9SpatialMemory.SLOTS).map{slot->
+            val saved=prefs.mascotPosition(slot)
+            ("Posição ${slot+1} · "+if(saved==null)"Vazia" else if(saved.rest)"Descanso" else "Salva") to {buildMascotSavedSlot(slot)}
+        },::buildMascotPosition)
+    }
+    private fun buildMascotSavedSlot(slot:Int){
+        val saved=prefs.mascotPosition(slot)
+        val rows=mutableListOf<Pair<String,()->Unit>>()
+        if(saved!=null)rows.add("Ir para posição salva" to {
+            goToMascotDestination(V9Waypoints.Destination("Posição ${slot+1}",saved.point,saved.rest))
+        })
+        rows.add((if(saved==null)"Salvar posição atual" else "Substituir pela posição atual") to {
+            ensureLivingAnchor()
+            if(prefs.saveMascotPosition(slot,V9SpatialMemory.Saved(living.point,living.seated)))toast("Posição ${slot+1} salva")
+            else toast("Posição inválida")
+            buildMascotSavedSlot(slot)
+        })
+        if(saved!=null)rows.add("Excluir posição salva" to {
+            optionRows("MINERVA · Excluir posição?",listOf(
+                "Confirmar exclusão" to {prefs.clearMascotPosition(slot);buildMascotSavedPositions()},
+                "Cancelar" to {buildMascotSavedSlot(slot)}
+            ),{buildMascotSavedSlot(slot)})
+        })
+        optionRows("MINERVA · Posição ${slot+1}",rows,::buildMascotSavedPositions)
     }
     private fun buildLivingMovement(){
         optionRows("MINERVA · Movimento",listOf(

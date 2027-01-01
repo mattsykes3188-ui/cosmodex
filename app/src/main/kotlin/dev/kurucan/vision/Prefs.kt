@@ -17,6 +17,14 @@ class Prefs(context: Context) {
     var mascotMusic by bool("mascotMusic", true)
     var mascotSocial by bool("mascotSocial", true)
     var mascotFeedback by bool("mascotFeedback", true)
+    fun mascotPosition(slot:Int):V9SpatialMemory.Saved? =
+        V9SpatialMemory.decode(store.getString(V9SpatialMemory.key(environment,slot),null))
+    fun saveMascotPosition(slot:Int,saved:V9SpatialMemory.Saved):Boolean {
+        val raw=V9SpatialMemory.encode(saved)?:return false
+        store.edit().putString(V9SpatialMemory.key(environment,slot),raw).apply()
+        return true
+    }
+    fun clearMascotPosition(slot:Int){store.edit().remove(V9SpatialMemory.key(environment,slot)).apply()}
     fun mascotFavorites():Set<String> = store.getStringSet("mascot_favorites",emptySet())?.toSet()?:emptySet()
     fun saveMascotFavorites(ids:Set<String>){store.edit().putStringSet("mascot_favorites",ids.toSet()).apply()}
     fun launcherPins(): Set<String>? = store.getStringSet("minerva_pins", null)?.toSet()
