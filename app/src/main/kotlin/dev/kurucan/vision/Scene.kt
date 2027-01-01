@@ -82,7 +82,7 @@ class Scene(
     private val mascotAudio=mascotContext.getSystemService(android.media.AudioManager::class.java)
     private var mediaPollAt=0L
     private var mediaActive=false
-    private var mediaSamples=0
+    private val mediaPresence=V9MediaPresence()
     private val living=V9Behavior(v9.clips)
     private val livingWorld=V9World()
     private var livingWelcomed=false
@@ -3059,9 +3059,9 @@ class Scene(
             if(now>=mediaPollAt){
                 mediaPollAt=now+budget.mediaPollMs
                 val active=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
-                mediaSamples=if(active)(mediaSamples+1).coerceAtMost(2) else 0
-                mediaActive=mediaSamples>=2
+                mediaActive=mediaPresence.sample(now,active,conversationListening||conversationThinking||conversationSpeaking)
             }
+            if(conversationListening||conversationThinking||conversationSpeaking)mediaActive=mediaPresence.sample(now,false,true)
             val obstacles=livingObstacles()
             if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
             if(quiet&&pressed?.panel!==mascot&&now>=mascotFollowAt){
