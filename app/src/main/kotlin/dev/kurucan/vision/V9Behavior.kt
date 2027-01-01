@@ -114,6 +114,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         return true
     }
     /** Approach an explicit floor target without teleporting or forcing a seated sprite to walk. */
+    fun approaching(destination:V9Navigation.Point):Boolean=phase==Phase.WALK&&target?.let{it.id=="user"&&V9Navigation.distance(it.point,destination)<.25f}==true
     fun approach(destination:V9Navigation.Point,obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(!destination.x.isFinite()||!destination.z.isFinite()||"walk" !in clips)return false
         if(phase==Phase.STAND)return false

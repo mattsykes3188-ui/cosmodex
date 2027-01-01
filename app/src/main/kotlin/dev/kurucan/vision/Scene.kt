@@ -238,6 +238,7 @@ class Scene(
     private var mascotRestOnArrival=false
     private val mascotArrival=V9Arrival()
     private var mascotFollowAt=0L
+    private val mascotFollowRetry=V9FollowRetry()
     private var mascotSummonFailures=0
     private var mascotScrollDepth=0f
     private var mascotFollowEye:V9Navigation.Point?=null
@@ -2902,6 +2903,7 @@ class Scene(
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
         mascotArrival.summon()
+        mascotFollowRetry.reset()
         livingWelcomed=true
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
         mascotRestOnArrival=false;mascotSummon=if(follow)mascotFollowTarget() else mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
@@ -3085,8 +3087,9 @@ class Scene(
                 mascotFollowAt=now+650L
                 val viewer=livingWorld.local(eye[0],eye[2])
                 val previous=mascotFollowEye
-                if(mascotFollow&&mascotSummon==null&&budget.routine&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&V9CompanionFollow.needsMove(living.point,viewer,previous)){
+                if(mascotFollow&&mascotSummon==null&&budget.routine&&!living.manual&&!living.danceSequenceActive&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&mascotFollowRetry.ready(now)&&V9CompanionFollow.needsMove(living.point,viewer,previous)){
                     mascotArrival.cancel();mascotFollowEye=viewer;mascotSummon=mascotFollowTarget();mascotSummonFailures=0
+                    mascotFollowRetry.result(now,mascotSummon!=null)
                 }
                 mascotSummon?.let{destination->
                     if(V9Navigation.distance(living.point,destination)<.15f){
@@ -3096,14 +3099,14 @@ class Scene(
                         if(rest)living.play("sit_floor",false,obstacles)
                         else if(greet){living.finishApproach();living.acknowledgeArrival(obstacles)}
                     }
-                    else if(!living.manual||living.phase==V9Behavior.Phase.IDLE){
+                    else if((!living.manual||living.phase==V9Behavior.Phase.IDLE)&&!living.approaching(destination)){
                         val reachable=V9Navigation.near(living.point,destination,viewer,obstacles)
                         if(reachable!=null){
                             mascotSummon=reachable;mascotSummonFailures=0
                             living.approach(reachable,obstacles)
                         }else if(++mascotSummonFailures>=3){
                             mascotRestOnArrival=false;mascotSummon=null;mascotSummonFailures=0
-                            mascotArrival.cancel();toast("Sem caminho livre até você")
+                            mascotArrival.cancel();if(mascotFollow)mascotFollowRetry.result(now,false) else toast("Sem caminho livre até você")
                         }
                     }
                 }
