@@ -114,6 +114,17 @@ class V9BehaviorTest{
         repeat(400){b.tick(100f,true,true,true,emptyList(),stay=true)}
         assertEquals(dest.x,b.point.x,.001f);assertEquals(dest.z,b.point.z,.001f)
     }
+    @Test fun summonFindsAlternativeWhenPreferredPointBlocked(){
+        val a=V9Navigation.Point(1.65f,-3.15f)
+        val desired=V9Navigation.Point(0f,-1.55f)
+        val viewer=V9Navigation.Point(0f,0f)
+        val obstacle=V9Navigation.Obstacle(desired,0f,.25f,.25f)
+        val result=V9Navigation.near(a,desired,viewer,listOf(obstacle))
+        assertNotNull(result)
+        assertNotEquals(desired,result)
+        assertTrue(V9Navigation.distance(result!!,viewer)>=.9f)
+        assertNotNull(V9Navigation.route(a,result,listOf(obstacle)))
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}

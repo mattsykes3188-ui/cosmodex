@@ -46,6 +46,16 @@ object V9Navigation {
         return null
     }
     /** Select a reachable floor rest point with enough room for a seated sprite. */
+    /** Find the closest reachable alternative to the requested viewer-relative position. */
+    fun near(a:Point,desired:Point,viewer:Point,obstacles:List<Obstacle>):Point? {
+        val candidates=mutableListOf(bounded(desired))
+        for(r in listOf(.35f,.7f,1.05f))for(i in 0..7){
+            val angle=i*Math.PI/4
+            candidates.add(bounded(Point(desired.x+r*cos(angle).toFloat(),desired.z+r*sin(angle).toFloat())))
+        }
+        return candidates.distinct().filter{distance(it,viewer)>=.9f}
+            .sortedBy{distance(it,desired)}.firstOrNull{route(a,it,obstacles)!=null}
+    }
     fun restSpot(a:Point,obstacles:List<Obstacle>):Pair<Spot,List<Point>>? {
         return spots.filter{spot->
             listOf(-.45f,0f,.45f).all{x->listOf(-.45f,0f,.45f).all{z->

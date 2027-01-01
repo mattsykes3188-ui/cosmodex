@@ -214,6 +214,7 @@ class Scene(
     private var mascotStay=false
     private var mascotSummon:V9Navigation.Point?=null
     private var mascotFollowAt=0L
+    private var mascotSummonFailures=0
     private var mascotScrollDepth=0f
     private var mascotFollowEye:V9Navigation.Point?=null
     private var mascotDragDepth=3f
@@ -2688,6 +2689,7 @@ class Scene(
     }
     private fun livingRequest(id:String,pose:Int=0) {
         ensureLivingAnchor();prefs.mascotVisible=true;livingWelcomed=true
+        mascotSummon=null;mascotSummonFailures=0
         dismissOptions()
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
     }
@@ -2707,7 +2709,7 @@ class Scene(
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
-        mascotSummon=mascotNearTarget();mascotFollowAt=0L
+        mascotSummon=mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
         living.resumeRoutine(livingObstacles())
     }
     private fun buildMascotPosition(){
@@ -2715,7 +2717,7 @@ class Scene(
             "Venha até mim" to {summonMascot(false)},
             (if(mascotFollow)"Me acompanhar · ON" else "Me acompanhar") to {summonMascot(true)},
             "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions()},
-            "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotSummon=null;dismissOptions();toast("Segure Minerva e use a roda do mouse")},
+            "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
             "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotSummon=null;living.resumeRoutine(livingObstacles());buildLivingMovement()}
         ),::buildLivingOptions)
     }
@@ -2767,11 +2769,20 @@ class Scene(
                 val viewer=livingWorld.local(eye[0],eye[2])
                 val previous=mascotFollowEye
                 if(mascotFollow&&previous!=null&&V9Navigation.distance(viewer,previous)>.65f){
-                    mascotFollowEye=viewer;mascotSummon=mascotNearTarget()
+                    mascotFollowEye=viewer;mascotSummon=mascotNearTarget();mascotSummonFailures=0
                 }
                 mascotSummon?.let{destination->
                     if(V9Navigation.distance(living.point,destination)<.15f)mascotSummon=null
-                    else if(!living.manual||living.phase==V9Behavior.Phase.IDLE)living.approach(destination,obstacles)
+                    else if(!living.manual||living.phase==V9Behavior.Phase.IDLE){
+                        val reachable=V9Navigation.near(living.point,destination,viewer,obstacles)
+                        if(reachable!=null){
+                            mascotSummon=reachable;mascotSummonFailures=0
+                            living.approach(reachable,obstacles)
+                        }else if(++mascotSummonFailures>=3){
+                            mascotSummon=null;mascotSummonFailures=0
+                            toast("Sem caminho livre até você")
+                        }
+                    }
                 }
             }
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow)
@@ -3196,8 +3207,9 @@ class Scene(
                 mouseDragOccurred=false
             }
             if(isDown&&mouseClickHeld&&pressed?.panel===mascot&&scrollV!=0f){
+                if(!mouseDragOccurred)resumeMousePoint()
                 mascotScrollDepth=(mascotScrollDepth+scrollV*.28f).coerceIn(-10f,10f)
-                mouseDragOccurred=true;gestureMoved=true;drag()
+                mouseDragOccurred=true;gestureMoved=true;aimMouse();drag()
             }
             if (isDown && mouseClickHeld && mouseDragOccurred && edges.moved) drag()
             if (edges.release) {
