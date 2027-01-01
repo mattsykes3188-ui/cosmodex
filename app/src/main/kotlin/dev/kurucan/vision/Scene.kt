@@ -3034,6 +3034,7 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},

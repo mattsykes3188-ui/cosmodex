@@ -4,5 +4,13 @@ package dev.kurucan.vision
 object WakePhrase {
     const val SESSION_MS = 60_000L
     const val MAX_ATTEMPTS = 4
-    fun matches(raw: String): Boolean = VoiceCommand.normalize(raw) in setOf("ei link", "hey link")
+    private val names=listOf("ei minerva","oi minerva","hey minerva","minerva","ei link","hey link")
+    fun matches(raw:String):Boolean=VoiceCommand.normalize(raw) in names
+    fun command(raw:String):String?{
+        val text=VoiceCommand.normalize(raw)
+        if(text.length>160)return null
+        val prefix=names.firstOrNull{text.startsWith("$it ")}?:return null
+        val tail=text.removePrefix("$prefix ").trim()
+        return V9AgentTools.command(tail)
+    }
 }

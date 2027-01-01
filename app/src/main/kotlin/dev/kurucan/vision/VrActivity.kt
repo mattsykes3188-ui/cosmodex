@@ -136,7 +136,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     private fun retryWake() {
         if (!wakeArmed) return
-        post { it.voiceIndicator("Ei, Link · aguardando", true) }
+        post { it.voiceIndicator("Ei, Minerva · aguardando", true) }
         wakeRestart?.let { main.removeCallbacks(it) }
         wakeRestart = Runnable { wakeRestart = null; nextWake() }.also { main.postDelayed(it, 1200) }
     }
@@ -245,7 +245,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val current = recognizer
         recognizer = null
         current?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
-        if (::view.isInitialized) post { it.voiceIndicator(if (wakeArmed) "Ei, Link · aguardando" else "", wakeArmed) }
+        if (::view.isInitialized) post { it.voiceIndicator(if (wakeArmed) "Ei, Minerva · aguardando" else "", wakeArmed) }
     }
 
     private fun beginVoice(wake: Boolean = false) {
@@ -259,7 +259,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             val current = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer = current
             current.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === current) post { it.voiceIndicator(if (wake) "Ouvindo: Ei, Link" else "Microfone ativo", wake) } }
+                override fun onReadyForSpeech(params: Bundle?) { if (recognizer === current) post { it.voiceIndicator(if (wake) "Ouvindo: Ei, Minerva" else "Microfone ativo", wake) } }
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -280,9 +280,12 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     stopVoice()
                     if (!started) return
                     if (wake) {
-                        if (wakeArmed && WakePhrase.matches(phrase.orEmpty())) {
+                        val direct=WakePhrase.command(phrase.orEmpty())
+                        if(wakeArmed&&direct!=null){
+                            endWake();post{it.voiceCommand(direct)}
+                        }else if (wakeArmed && WakePhrase.matches(phrase.orEmpty())) {
                             endWake()
-                            post { it.toast("Link ativado. Diga seu comando") }
+                            post { it.toast("Minerva ativada. Diga seu comando") }
                             beginVoice()
                         } else if (wakeArmed) retryWake()
                     } else if (phrase.isNullOrBlank()) {endDialogue();post { it.toast("Nenhum comando reconhecido") }}
@@ -302,7 +305,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     else if (started) {endDialogue();post { it.toast("Tempo de escuta encerrado") }}
                 }
             }.also { main.postDelayed(it, 12000) }
-            post { it.voiceIndicator(if (wake) "Ei, Link · iniciando" else "Microfone ativo", wake) }
+            post { it.voiceIndicator(if (wake) "Ei, Minerva · iniciando" else "Microfone ativo", wake) }
         } catch (_: Exception) {
             if (wake) endWake() else stopVoice()
             post { it.toast("Não foi possível iniciar a voz local") }
