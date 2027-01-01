@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,12 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.FOCUS_ON to listOf("ativar modo foco","ative o modo foco","modo concentracao","ativar modo concentracao","isole a janela atual"),
+            Kind.FOCUS_OFF to listOf("sair do modo foco","desativar modo foco","desative o modo foco","sair do modo concentracao","mostrar todas as telas"),
+            Kind.GROUP_ON to listOf("agrupe as telas","agrupar monitores","agrupar as janelas","conecte os monitores","conectar monitores"),
+            Kind.GROUP_OFF to listOf("desagrupe as telas","desagrupar monitores","desconecte os monitores","separe as janelas"),
+            Kind.RECALL_DOCK to listOf("traga a barra de aplicativos","recuperar barra de aplicativos","traga o dock","recuperar dock"),
+            Kind.RECALL_WINDOW to listOf("traga a janela atual para mim","traga o monitor atual para mim","recuperar janela atual","traga a tela atual para mim"),
             Kind.HOME to listOf("inicio", "menu", "aplicativos", "abrir menu", "voltar para o inicio", "mostrar aplicativos", "ir para o inicio"),
             Kind.SETTINGS to listOf("ajustes", "configuracoes", "abrir configuracoes", "abrir os ajustes", "mostrar ajustes", "abrir ajustes"),
             Kind.ENVIRONMENTS to listOf("ambientes", "abrir ambientes", "mostrar ambientes"),

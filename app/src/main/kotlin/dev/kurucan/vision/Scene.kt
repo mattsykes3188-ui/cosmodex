@@ -483,6 +483,12 @@ class Scene(
                     else->{openOptions();optionRows("MINERVA · Qual janela?",matches.map{win->("${win.monitorSlot} · ${win.app.label}") to {applyWindow(win)}})}
                 }
             }
+            VoiceCommand.Kind.FOCUS_ON -> {if(!focusMode)toggleFocusMode() else toast("Modo foco já ativo")}
+            VoiceCommand.Kind.FOCUS_OFF -> {if(focusMode)toggleFocusMode() else toast("Modo foco já desativado")}
+            VoiceCommand.Kind.GROUP_ON -> {if(!arcMode)toggleArcFromHead() else toast("Monitores já agrupados")}
+            VoiceCommand.Kind.GROUP_OFF -> {if(arcMode)toggleArcFromHead() else toast("Monitores já separados")}
+            VoiceCommand.Kind.RECALL_DOCK -> recallDock()
+            VoiceCommand.Kind.RECALL_WINDOW -> recallFocused()
             VoiceCommand.Kind.HOME -> { setHome(true); show(Tab.APPS) }
             VoiceCommand.Kind.SETTINGS -> { setHome(true); show(Tab.SETTINGS) }
             VoiceCommand.Kind.ENVIRONMENTS -> { setHome(true); show(Tab.ENVIRONMENTS) }
@@ -3060,6 +3066,8 @@ class Scene(
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
+            "Modo foco / agrupar monitores" to {dismissOptions();host.requestVoice()},
+            "Traga o dock / recupere janela atual" to {dismissOptions();host.requestVoice()},
             "Mostre monitor dois / minimize tela três" to {dismissOptions();host.requestVoice()},
             "Minimize Spotify / restaure Chrome" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
