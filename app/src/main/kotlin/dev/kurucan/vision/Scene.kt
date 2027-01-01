@@ -406,13 +406,28 @@ class Scene(
                 if(matches.size!=1){host.commandFeedback("Sequência não iniciada. Aplicativo ausente ou ambíguo: "+request.argument);return}
                 selected.add(apps[matches.single()])
             }
-            dismissOptions()
-            selected.distinctBy{it.component}.forEach{app->
-                val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
-                if(existing!=null)restoreWindow(existing) else open(app)
+            val unique=selected.distinctBy{it.component}
+            val newCount=unique.count{app->windows.none{!it.closed&&it.app.component==app.component}}
+            if(!V9LaunchFeedback.fits(windows.size,newCount,MAX_WINDOWS)){
+                host.commandFeedback("Não há espaço para todas as janelas. Libere um monitor primeiro.");return
             }
-            if(requests.last().kind==VoiceCommand.Kind.GATHER&&windows.isNotEmpty())gather()
-            toast("Minerva · sequência solicitada")
+            if(newCount>0&&shell.service==null){
+                host.commandFeedback("Conecte o Shizuku antes de iniciar a sequência.");return
+            }
+            dismissOptions()
+            var restored=0
+            var requested=0
+            unique.forEach{app->
+                val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
+                if(existing!=null){restoreWindow(existing);restored++}
+                else {
+                    open(app)
+                    if(windows.any{!it.closed&&it.app.component==app.component})requested++
+                }
+            }
+            val arrange=requests.last().kind==VoiceCommand.Kind.GATHER&&windows.isNotEmpty()
+            if(arrange)gather()
+            host.commandFeedback(V9LaunchFeedback.summary(restored,requested)+if(arrange)" Janelas organizadas." else "")
             return
         }
         V9VoiceCommand.parse(raw)?.let { action ->
@@ -501,8 +516,8 @@ class Scene(
                     val app=candidates.first()
                     val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
                     dismissOptions()
-                    if(existing!=null)restoreWindow(existing) else open(app)
-                    toast("Minerva · "+app.label)
+                    if(existing!=null){restoreWindow(existing);host.commandFeedback(app.label+" recuperado.")}
+                    else{open(app);if(windows.any{!it.closed&&it.app.component==app.component})host.commandFeedback("Solicitei a abertura de "+app.label+".")}
                 }else if(candidates.isEmpty())toast("Aplicativo não encontrado: $name")
                 else{
                     openOptions()
