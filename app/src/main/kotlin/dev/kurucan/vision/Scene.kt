@@ -2775,10 +2775,20 @@ class Scene(
         mascotSummon=mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
         living.resumeRoutine(livingObstacles())
     }
+    private fun moveMascotAside(){
+        ensureLivingAnchor()
+        val obstacles=livingObstacles()
+        val viewer=livingWorld.local(eye[0],eye[2])
+        val target=V9SpatialAwareness.sideSpot(living.point,viewer,obstacles,obstacles)
+        if(target==null){toast("Nenhuma posição lateral livre");return}
+        mascotFollow=false;mascotStay=true;mascotSummon=target;mascotSummonFailures=0
+        living.resumeRoutine(obstacles);dismissOptions()
+    }
     private fun buildMascotPosition(){
         optionRows("MINERVA · Posição e distância",listOf(
             "Venha até mim" to {summonMascot(false)},
             (if(mascotFollow)"Me acompanhar · ON" else "Me acompanhar") to {summonMascot(true)},
+            "Liberar visão dos monitores" to {moveMascotAside()},
             "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions()},
             "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
             "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotSummon=null;living.resumeRoutine(livingObstacles());buildLivingMovement()}
@@ -2831,6 +2841,7 @@ class Scene(
     private fun buildLivingPoses(c:V9Clip){
         optionRows(c.title,(0..7).map{i->("Pose "+(i+1)) to {livingRequest(c.id,i)}},{buildLivingCategory(c.category)})
     }
+    private var mascotAvoidAt=0L
     private fun updateLivingV9(dt:Float,now:Long){
         mascot.visible=prefs.mascotVisible&&!scanning&&!focusMode&&!environment.isCamera
         if(mascot.visible){
@@ -2863,6 +2874,16 @@ class Scene(
                             mascotSummon=null;mascotSummonFailures=0
                             toast("Sem caminho livre até você")
                         }
+                    }
+                }
+            }
+            if(now>=mascotAvoidAt){
+                mascotAvoidAt=now+2500L
+                if(budget.routine&&prefs.mascotRoutine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
+                    !mascotStay&&!mascotFollow&&mascotSummon==null&&living.socialReady()){
+                    val viewer=livingWorld.local(eye[0],eye[2])
+                    if(obstacles.any{V9SpatialAwareness.occludes(living.point,viewer,it)}){
+                        V9SpatialAwareness.sideSpot(living.point,viewer,obstacles,obstacles)?.let{living.approach(it,obstacles)}
                     }
                 }
             }
