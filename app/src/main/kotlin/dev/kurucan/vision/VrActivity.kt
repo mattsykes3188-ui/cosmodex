@@ -141,6 +141,13 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         wakeRestart = Runnable { wakeRestart = null; nextWake() }.also { main.postDelayed(it, 1200) }
     }
 
+    override fun commandFeedback(text:String) = runOnUiThread {
+        if(!started||isFinishing)return@runOnUiThread
+        post{it.toast(text)}
+        if(prefs.speakAnswers&&level<ThermalGuard.Level.HOT&&recognizer==null&&!wakeArmed&&assistantJob?.isDone!=false)
+            speaker.speakLocal(text,prefs.speechRate)
+    }
+
     override fun companionComment(text:String) = runOnUiThread {
         if(!started||isFinishing||!prefs.mascotInitiative||recognizer!=null||wakeArmed||assistantJob?.isDone==false)return@runOnUiThread
         post{it.toast(text)}

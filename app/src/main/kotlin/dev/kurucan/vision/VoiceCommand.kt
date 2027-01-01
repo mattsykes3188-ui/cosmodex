@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.LIST_WINDOWS to listOf("quais aplicativos estao abertos","quais janelas estao abertas","liste os monitores","listar janelas"),
             Kind.FOCUS_ON to listOf("ativar modo foco","ative o modo foco","modo concentracao","ativar modo concentracao","isole a janela atual"),
             Kind.FOCUS_OFF to listOf("sair do modo foco","desativar modo foco","desative o modo foco","sair do modo concentracao","mostrar todas as telas"),
             Kind.GROUP_ON to listOf("agrupe as telas","agrupar monitores","agrupar as janelas","conecte os monitores","conectar monitores"),
@@ -54,6 +55,11 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             }
             if (Regex("\\b(nao|nunca|sem|exceto)\\b").containsMatchIn(text)) return VoiceCommand(Kind.UNKNOWN)
             for ((kind, phrases) in commands) if (text in phrases) return VoiceCommand(kind)
+            val locate=listOf("onde esta ","onde fica ").firstOrNull{text.startsWith(it)}
+            if(locate!=null){
+                val arg=text.removePrefix(locate).removePrefix("o ").removePrefix("a ").trim()
+                if(arg.isNotBlank()&&!Regex("\\b(e|depois|como|quando|se)\\b").containsMatchIn(arg))return VoiceCommand(Kind.LOCATE_APP,arg)
+            }
             val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)

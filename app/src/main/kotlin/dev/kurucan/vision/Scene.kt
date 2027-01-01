@@ -48,6 +48,7 @@ class Scene(
         fun requestVoice()
         fun requestAssistantVoice()
         fun companionComment(text:String)
+        fun commandFeedback(text:String)
         fun toggleWake()
         fun replayAssistant()
         fun silenceAssistant()
@@ -482,6 +483,22 @@ class Scene(
                     1->applyWindow(matches.first())
                     else->{openOptions();optionRows("MINERVA · Qual janela?",matches.map{win->("${win.monitorSlot} · ${win.app.label}") to {applyWindow(win)}})}
                 }
+            }
+            VoiceCommand.Kind.LOCATE_APP -> {
+                val active=windows.filter{!it.closed}
+                val matches=V9AppVoice.matches(command.argument,active.map{it.app.label}).map{active[it]}
+                if(matches.isEmpty())host.commandFeedback("Não encontrei essa janela aberta.")
+                else {
+                    val report=matches.take(5).joinToString(". "){w->
+                        "${w.app.label}, monitor ${w.monitorSlot}, "+if(w.minimized)"minimizado" else directionOf(w).label.ifEmpty{"à frente"}
+                    }
+                    host.commandFeedback(report)
+                }
+            }
+            VoiceCommand.Kind.LIST_WINDOWS -> {
+                val active=windows.filter{!it.closed}.sortedBy{it.monitorSlot}
+                val report=if(active.isEmpty())"Nenhuma janela aberta." else active.take(8).joinToString(". "){w->"Monitor ${w.monitorSlot}: ${w.app.label}"+if(w.minimized)", minimizado" else ""}+(if(active.size>8)". E mais ${active.size-8} janelas." else "")
+                host.commandFeedback(report)
             }
             VoiceCommand.Kind.FOCUS_ON -> {if(!focusMode)toggleFocusMode() else toast("Modo foco já ativo")}
             VoiceCommand.Kind.FOCUS_OFF -> {if(focusMode)toggleFocusMode() else toast("Modo foco já desativado")}
