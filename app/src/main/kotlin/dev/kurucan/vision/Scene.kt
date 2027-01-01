@@ -611,6 +611,11 @@ class Scene(
             VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
+            VoiceCommand.Kind.APPLY_PRESET -> {
+                val preset=SpatialPresets.Kind.entries.firstOrNull{it.name==command.argument}
+                if(preset==null)toast("Layout não reconhecido") else applyPreset(preset)
+            }
+            VoiceCommand.Kind.UNDO_PRESET -> undoPreset()
             VoiceCommand.Kind.RESTORE_ROUTINE,VoiceCommand.Kind.SAVE_ROUTINE -> {
                 val slot=command.argument.toIntOrNull()
                 if(slot==null||slot !in 0..2){toast("Rotina inválida");return}
@@ -3209,6 +3214,8 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Modo leitura / modo programação" to {dismissOptions();host.requestVoice()},
+            "Modo entretenimento / desfaça o layout" to {dismissOptions();host.requestVoice()},
             "Vamos trabalhar / vamos produzir" to {dismissOptions();host.requestVoice()},
             "Salve a rotina trabalho / pessoal" to {dismissOptions();host.requestVoice()},
             "Modo discreto / natural / animado" to {dismissOptions();host.requestVoice()},

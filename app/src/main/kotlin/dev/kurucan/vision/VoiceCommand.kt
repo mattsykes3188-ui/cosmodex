@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, APPLY_PRESET, UNDO_PRESET, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.UNDO_PRESET to listOf("desfaca o ultimo preset","desfaca o layout","desfazer ultimo layout","volte ao layout anterior"),
             Kind.MEDIA_PLAY to listOf("retome a musica","continue a musica","continue a reproducao","reproduzir musica"),
             Kind.MEDIA_PAUSE to listOf("pause a musica","pausar musica","pause a reproducao"),
             Kind.MEDIA_NEXT to listOf("proxima musica","pule a musica","pule essa musica"),
@@ -71,6 +72,12 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             if(search!=null){
                 val query=text.removePrefix(search).trim()
                 if(V9WebSearch.url(query)!=null&&!Regex("\\b(e depois|depois|em seguida)\\b").containsMatchIn(query))return VoiceCommand(Kind.WEB_SEARCH,query)
+            }
+            val presets=mapOf(
+                "programacao" to "CODE","producao" to "PRODUCTION","leitura" to "READING","entretenimento" to "MEDIA"
+            )
+            for((name,id) in presets){
+                if(text in listOf("ative o layout $name","layout de $name","modo $name","organize para $name"))return VoiceCommand(Kind.APPLY_PRESET,id)
             }
             val routines=listOf("trabalho","pessoal","producao")
             for((slot,name) in routines.withIndex()){
