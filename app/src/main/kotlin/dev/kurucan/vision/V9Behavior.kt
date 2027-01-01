@@ -38,6 +38,8 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var pendingReply=false
     private var conversationClip:String?=null
     private var conversationElapsed=0f
+    private var speechElapsed=0f
+    private var speechState=false
     private val restPolicy=V9RestPolicy()
     private var virtualClock=0L
     private var autonomousRest=false
@@ -154,8 +156,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         return play(id,true,obstacles)
     }
     fun onAssistantReply(){pendingReply=true}
-    fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
-        val desired=V9Conversation.clip(state)
+    fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>,expression:String?=null){
+        val speaking=state==V9Conversation.State.SPEAKING
+        if(speaking!=speechState){speechState=speaking;speechElapsed=0f}
+        val desired=if(speaking)V9Conversation.speakingClip(expression,speechElapsed,clips.keys) else V9Conversation.clip(state)
         dialogueRequested=desired!=null
         if(desired!=null&&danceLoop&&!manual){
             playlistPausedForDialogue=true;danceLoop=false
@@ -177,6 +181,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
         virtualClock+=dt.toLong()
+        if(speechState)speechElapsed=(speechElapsed+dt).coerceAtMost(1200f)
         danceClearWait=(danceClearWait-dt).coerceAtLeast(0f)
         if(automatic&&phase==Phase.ACTION&&(key in dances||key in dancePlaylist)&&(!allowAutoDance||(!music&&!danceLoop))){idle();return}
         if(danceLoop&&allowAutoDance&&quiet&&!manual&&phase==Phase.IDLE&&danceClearWait==0f){

@@ -3406,7 +3406,7 @@ class Scene(
                 conversationThinking->V9Conversation.State.THINKING
                 else->V9Conversation.State.IDLE
             }
-            living.conversation(conversation,obstacles)
+            living.conversation(conversation,obstacles,if(conversationSpeaking)pendingExpression else null)
             // Keep automatic locomotion/routines from starting while interacting with the companion.
             val dialogueActive=conversation!=V9Conversation.State.IDLE
             val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceSequenceActive&&!wakeArmed&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null

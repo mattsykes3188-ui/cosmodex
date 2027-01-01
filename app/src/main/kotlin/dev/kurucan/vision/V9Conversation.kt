@@ -10,6 +10,11 @@ object V9Conversation {
         "greeting"->listOf("wave","rc28_aceno")
         else->emptyList()
     }
+    /** One short opening gesture, then return to the authored talking loop. */
+    fun opening(expression:String?,available:Set<String>):String? =
+        gesture(expression.orEmpty()).firstOrNull{it in available&&it!="think"}
+    fun speakingClip(expression:String?,elapsed:Float,available:Set<String>):String =
+        if(elapsed<1200f)opening(expression,available)?:"talk" else "talk"
     fun clip(state:State):String?=when(state){
         State.IDLE->null
         State.LISTENING->"think"
