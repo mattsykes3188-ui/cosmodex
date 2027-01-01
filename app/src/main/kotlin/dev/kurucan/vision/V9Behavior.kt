@@ -22,9 +22,11 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private val dancePlaylist=clips.values.filter{it.category=="Danças HD"&&it.kind=="full"&&it.mode!="poses"}.map{it.id}
     var danceLoop=false;private set
     private var playlistIndex=0
-    fun startDanceLoop(obstacles:List<V9Navigation.Obstacle>):Boolean{
-        if(dancePlaylist.isEmpty())return false
-        resumeRoutine(obstacles);playlistIndex=0;danceLoop=true;return true
+    private var activePlaylist=dancePlaylist
+    fun startDanceLoop(obstacles:List<V9Navigation.Obstacle>,favorites:Set<String>?=null):Boolean{
+        val selected=V9DanceSequence.select(dancePlaylist,favorites)
+        if(selected.isEmpty())return false
+        resumeRoutine(obstacles);activePlaylist=selected;playlistIndex=0;danceLoop=true;return true
     }
     fun stopDanceLoop(){if(danceLoop){danceLoop=false;if(automatic&&key in dancePlaylist)idle()}}
     private var musicWait=0f
@@ -145,7 +147,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(automatic&&phase==Phase.ACTION&&(key in dances||key in dancePlaylist)&&(!allowAutoDance||(!music&&!danceLoop))){idle();return}
         if(danceLoop&&allowAutoDance&&quiet&&!manual&&phase==Phase.IDLE){
             val clear=V9Navigation.clear(point,point,obstacles)&&listOf(-.65f,0f,.65f).all{x->listOf(-.65f,0f,.65f).all{z->V9Navigation.clear(point,V9Navigation.Point(point.x+x,point.z+z),obstacles)}}
-            if(clear){watching=false;play(dancePlaylist[playlistIndex++%dancePlaylist.size],true,obstacles)}
+            if(clear){watching=false;play(activePlaylist[playlistIndex++%activePlaylist.size],true,obstacles)}
             return
         }
         disposition.tick(dt,phase==Phase.WALK||key in dances,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music)

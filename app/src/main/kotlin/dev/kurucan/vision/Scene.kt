@@ -1040,7 +1040,15 @@ class Scene(
                     else toast("Nenhuma dança disponível")
                 }
             },
+            "Loop das danças favoritas" to {
+                ensureLivingAnchor()
+                if(living.startDanceLoop(livingObstacles(),prefs.mascotFavorites())){
+                    mascotArrival.cancel();mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null
+                    prefs.mascotVisible=true;livingWelcomed=true;dismissOptions();toast("Reproduzindo danças favoritas")
+                }else toast("Marque suas danças favoritas na galeria primeiro")
+            },
             "Escolher dança" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
+            (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildMascotDanceMenu()},
             "Diagnóstico da música" to {buildMascotMusicStatus()}
         ),::openMascotWheel)
     }
