@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,9 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.DEVICE_STATUS to listOf("estado do celular","status do celular","como esta o celular","diagnostico do celular"),
+            Kind.BATTERY_STATUS to listOf("quanto de bateria tenho","qual o nivel da bateria","bateria restante","quanto resta de bateria"),
+            Kind.HEAT_STATUS to listOf("qual a temperatura do celular","temperatura do celular","o celular esta quente","como esta a temperatura"),
             Kind.LIST_WINDOWS to listOf("quais aplicativos estao abertos","quais janelas estao abertas","liste os monitores","listar janelas"),
             Kind.FOCUS_ON to listOf("ativar modo foco","ative o modo foco","modo concentracao","ativar modo concentracao","isole a janela atual"),
             Kind.FOCUS_OFF to listOf("sair do modo foco","desativar modo foco","desative o modo foco","sair do modo concentracao","mostrar todas as telas"),

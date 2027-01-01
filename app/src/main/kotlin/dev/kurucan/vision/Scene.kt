@@ -484,6 +484,17 @@ class Scene(
                     else->{openOptions();optionRows("MINERVA · Qual janela?",matches.map{win->("${win.monitorSlot} · ${win.app.label}") to {applyWindow(win)}})}
                 }
             }
+            VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.BATTERY_STATUS,VoiceCommand.Kind.HEAT_STATUS -> {
+                val battery=if(thermal.batteryPercent>=0)"Bateria: ${thermal.batteryPercent}%." else "Nível de bateria indisponível."
+                val heat="Temperatura da bateria: ${thermal.temperatureLabel}."
+                val protection=if(thermal.level.ordinal>=2)" Proteção térmica ativa." else ""
+                val ram=if(deviceMemory.known)String.format(Locale.US," RAM livre: %.1f GiB.",deviceMemory.available/1073741824.0) else " Leitura de RAM indisponível."
+                host.commandFeedback(when(command.kind){
+                    VoiceCommand.Kind.BATTERY_STATUS->battery
+                    VoiceCommand.Kind.HEAT_STATUS->heat+protection
+                    else->battery+" "+heat+protection+ram
+                })
+            }
             VoiceCommand.Kind.LOCATE_APP -> {
                 val active=windows.filter{!it.closed}
                 val matches=V9AppVoice.matches(command.argument,active.map{it.app.label}).map{active[it]}
@@ -3080,6 +3091,7 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Temperatura / bateria / estado do celular" to {dismissOptions();host.requestVoice()},
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
