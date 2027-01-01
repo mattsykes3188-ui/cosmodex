@@ -3071,6 +3071,7 @@ class Scene(
         }
     }
     private fun ensureLivingAnchor() {
+        if(!mascotPreferencesLoaded){mascotPreferencesLoaded=true;refreshMascotPreferences()}
         if(!livingWorld.initialized){livingWorld.anchor(eye,home.targetYaw);living.reset(prefs.mascotLeft)}
     }
     private fun livingRequest(id:String,pose:Int=0) {
@@ -3079,7 +3080,7 @@ class Scene(
         mascotRestOnArrival=false;mascotSummon=null;mascotSummonFailures=0
         dismissOptions()
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
-        else prefs.recordMascotBehavior(id)
+        else {prefs.recordMascotBehavior(id);refreshMascotPreferences()}
     }
     private fun buildLivingOptions() {
         optionRows("MINERVA · Central da personagem",listOf(
@@ -3261,14 +3262,19 @@ class Scene(
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
     }
+    private var mascotPreferencesLoaded=false
+    private fun refreshMascotPreferences(){
+        living.learnedPreferences=if(prefs.mascotBehaviorMemory&&prefs.mascotBehaviorAdaptation)prefs.mascotBehaviorCounts() else emptyMap()
+    }
     private fun buildMascotBehaviorMemory(){
         val counts=prefs.mascotBehaviorCounts()
         val rows=mutableListOf<Pair<String,()->Unit>>()
-        rows.add((if(prefs.mascotBehaviorMemory)"Registrar escolhas · ON" else "Registrar escolhas · OFF") to {prefs.mascotBehaviorMemory=!prefs.mascotBehaviorMemory;buildMascotBehaviorMemory()})
+        rows.add((if(prefs.mascotBehaviorMemory)"Registrar escolhas · ON" else "Registrar escolhas · OFF") to {prefs.mascotBehaviorMemory=!prefs.mascotBehaviorMemory;refreshMascotPreferences();buildMascotBehaviorMemory()})
         if(prefs.mascotBehaviorMemory){
+            rows.add((if(prefs.mascotBehaviorAdaptation)"Adaptar rotina · ON" else "Adaptar rotina · OFF") to {prefs.mascotBehaviorAdaptation=!prefs.mascotBehaviorAdaptation;refreshMascotPreferences();buildMascotBehaviorMemory()})
             V9BehaviorMemory.ranked(counts,v9.clips.keys).take(5).forEach{id->rows.add(((v9.clips[id]?.title?:id)+" · "+counts[id]+" escolhas") to {livingRequest(id)})}
         }
-        rows.add("Apagar memória de animações" to {prefs.clearMascotBehavior();buildMascotBehaviorMemory()})
+        rows.add("Apagar memória de animações" to {prefs.clearMascotBehavior();refreshMascotPreferences();buildMascotBehaviorMemory()})
         optionRows("MINERVA · Memória comportamental",rows,::buildLivingRoutine)
     }
     private fun buildMascotActivityProfile(){

@@ -17,6 +17,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var wait=18000f
     private var routineIndex=0
     private val personality=V9Personality()
+    var learnedPreferences:Map<String,Int> = emptyMap()
     val disposition=V9Disposition()
     private var danceIndex=0
     private val dancePlaylist=clips.values.filter{it.category=="Danças HD"&&it.kind=="full"&&it.mode!="poses"}.map{it.id}
@@ -240,7 +241,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 frame=frameFor(elapsed,c.fps,"loop")
                 if(!routine||manual||!quiet||cinema||danceLoop)return
                 wait=(wait-dt*routineScale.coerceIn(.25f,1.5f)).coerceAtLeast(0f);if(wait>0f)return
-                val choice=personality.choose(clips.keys,stay,busy,disposition)?:run{wait=8000f;return}
+                val choice=personality.choose(clips.keys,stay,busy,disposition,learnedPreferences)?:run{wait=8000f;return}
                 val id=choice.id;wait=choice.nextDelay
                 if(!play(id,true,obstacles,if(clips[id]?.mode=="poses")(routineIndex++%8) else 0)&&id=="walk")play("stretch",true,obstacles)
             }
