@@ -72,6 +72,7 @@ class Scene(
     private val mascotContext=context.applicationContext
     private val v9=V9Library(mascotContext)
     private val mascotTransition=V9Transition()
+    private val mascotDirect=V9DirectInteraction()
     private var mascotVisualKey=""
     private var mascotVisualMirror=false
     private val mascotSocial=V9Social()
@@ -915,15 +916,25 @@ class Scene(
         }
     }
     private fun openMascotWheel(){
+        mascotDirect.cancel()
         openOptions()
         optionRows("MINERVA · Roda de ações",listOf(
             "Danças" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
-            "Gestos" to {buildMascotWheelGroup("Gestos"){it.category in listOf("Base","Reações","Gestos HD")&&it.id!="idle"}},
+            "Gestos" to {buildMascotGestureMenu()},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
             "Movimento" to {buildMascotPosition()},
             "Configurações" to {buildLivingOptions()},
             "Favoritos" to {buildMascotWheelGroup("Favoritos"){it.id in prefs.mascotFavorites()}}
         ),::buildOptions)
+    }
+    private fun buildMascotGestureMenu(){
+        optionRows("MINERVA · Interações",listOf(
+            "Cumprimentar" to {livingRequest("wave")},
+            "Carinho · coração" to {livingRequest("heart")},
+            "Abraço" to {livingRequest("hug")},
+            "Beijo" to {livingRequest("kiss")},
+            "Outros gestos" to {buildMascotWheelGroup("Gestos"){it.category in listOf("Base","Reações","Gestos HD","Românticas")&&it.id!="idle"}}
+        ),::openMascotWheel)
     }
     private fun buildMascotWheelGroup(title:String,filter:(V9Clip)->Boolean){
         mascotGallery=v9.clips.values.filter{it.kind!="bust"&&filter(it)}
@@ -3343,6 +3354,7 @@ class Scene(
 
     /** Tracking loss / Android cancellation is not a click or a resize commit. */
     fun cancelPress() {
+        mascotDirect.cancel()
         finishGroupDrag(restore=true)
         clearSnap()
         val p = pressed
@@ -3375,6 +3387,7 @@ class Scene(
     fun press(): Boolean {
         if (isDown) return true
         val h = pick()
+        if(h?.panel!==mascot)mascotDirect.cancel()
         if (options.visible && h?.panel !== options) { dismissOptions(); return true }
         hit = h
         pressed = h
@@ -3605,7 +3618,12 @@ class Scene(
         pressed = null
         mascotDragOrigin=null
         if(p?.panel===mascot&&v9.available){
-            if(!gestureMoved&&mouseTap&&mascot.visible)openMascotWheel()
+            if(!gestureMoved&&mouseTap&&mascot.visible){
+                val action=mascotDirect.tap(SystemClock.uptimeMillis(),p.x/V9LibraryGeometry.WIDTH,p.y/V9LibraryGeometry.HEIGHT)
+                if(action==V9DirectInteraction.Action.AFFECTION){
+                    mascotDirect.affection(v9.clips.keys)?.let{livingRequest(it)}
+                }
+            }else mascotDirect.cancel()
             return
         }
         val e = p?.element ?: return
@@ -3809,7 +3827,11 @@ class Scene(
         dock.update(if(dockHeld) 0f else ease,eye,MotionPolicy.windowEase(dt,dock.visible))
         // World-space billboard: fixed feet, upright yaw, not attached to a head-relative UI panel.
         if(isDown) mascotLastInput=now
-        if(v9.available) updateLivingV9(dt,now) else {
+        if(v9.available){
+            updateLivingV9(dt,now)
+            val action=mascotDirect.tick(now,mascot.visible&&mouse.active&&!options.visible&&!scanning&&!homeVisible&&(!isDown||pressed?.panel===mascot))
+            if(action==V9DirectInteraction.Action.MENU&&!isDown)openMascotWheel()
+        }else {
         mascot.visible=prefs.mascotVisible && (mascotTextures.isNotEmpty() || animationAvailable) && !scanning && cinema==null && !focusMode && !environment.isCamera
         if(mascot.visible && !mascotWorld.initialized) {
             mascotWorld.anchor(eye,home.targetYaw,prefs.mascotLeft)
