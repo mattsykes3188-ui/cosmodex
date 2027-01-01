@@ -350,7 +350,7 @@ class Scene(
             Triple(Glyph.ARRANGE, "Espaços") { show(Tab.WORKSPACE) },
             Triple(Glyph.ENVIRONMENT, "Mundos") { show(Tab.ENVIRONMENTS) },
             Triple(Glyph.SETTINGS, "Ajustes") { show(Tab.SETTINGS) },
-            Triple(Glyph.ASSISTANT, "IA") { show(Tab.ASSISTANT) },
+            Triple(Glyph.ASSISTANT, "Chat") { show(Tab.ASSISTANT) },
             Triple(Glyph.RECENTER, "Lentes") { show(Tab.CALIBRATION) },
             Triple(Glyph.EXIT, "Sair") { host.exit() }
         )
@@ -531,12 +531,12 @@ class Scene(
             Tab.WORKSPACE -> "Espaços de trabalho"
             Tab.ENVIRONMENTS -> "Ambientes"
             Tab.SETTINGS -> "Ajustes"
-            Tab.ASSISTANT -> "Link Assistant"
+            Tab.ASSISTANT -> "Conversa"
             Tab.CALIBRATION -> "Calibração óptica"
             Tab.DESKTOP -> "DeX Bridge · experimental"
         }
         // Settings already occupy the full vertical panel; keep the header clear of its controls.
-        if (tab != Tab.SETTINGS && tab != Tab.APPS) {
+        if (tab != Tab.SETTINGS && tab != Tab.APPS && tab != Tab.ASSISTANT) {
             label(home, "MINERVA  /  " + title, 0f, 0.57f, 0.046f, 650, 25f, alpha = 0.92f)
         }
         when (tab) {
@@ -563,30 +563,59 @@ class Scene(
             setHome(true)
             show(Tab.ASSISTANT)
         } else if (homeVisible && tab == Tab.ASSISTANT) buildHome()
-        else toast("Resposta disponível no Link Assistant")
+        else toast("Resposta disponível no chat da Minerva")
     }
 
     private fun buildAssistant() {
-        val lines = AssistantQuestion.wrap(assistantText, 36)
-        val pages = lines.chunked(7)
-        assistantPage = assistantPage.coerceIn(0, pages.lastIndex)
-        home.add(Element(0f, -0.03f, 1.40f, 1.02f, Shaders.GLASS).apply {
-            radius = 0.07f; color = floatArrayOf(0.02f, 0.12f, 0.18f, 0.25f)
-        })
-        label(home, if (assistantQuestion.isBlank()) "Perguntas e respostas" else assistantQuestion, -0.60f, 0.38f, 0.041f, 650, 25f, align = -1f).z = 0.01f
-        pages[assistantPage].forEachIndexed { index, line ->
-            label(home, line, -0.60f, 0.24f - index * 0.082f, 0.041f, 500, 36f, align = -1f).z = 0.01f
+        // Official Minerva palette: charcoal cargo, lime hair, rose skin and Brazil yellow.
+        val lime=floatArrayOf(.72f,.96f,.28f,1f)
+        val rose=floatArrayOf(1f,.46f,.49f,1f)
+        val gold=floatArrayOf(1f,.83f,.28f,1f)
+        val ink=floatArrayOf(.045f,.055f,.048f,.98f)
+        val response=floatArrayOf(.095f,.125f,.085f,1f)
+        val question=floatArrayOf(.19f,.095f,.115f,1f)
+        val controls=floatArrayOf(.12f,.15f,.11f,1f)
+        fun plate(x:Float,y:Float,w:Float,h:Float,r:Float,tint:FloatArray,z:Float=.004f,action:(()->Unit)?=null){
+            home.add(Element(x,y,w,h,Shaders.SOLID).apply{radius=r;color=tint;this.z=z;blocks=action!=null;onClick=action})
         }
-        button(home, Glyph.BACK, -0.47f, -0.43f, 0.115f, glass = true) {
-            if (assistantPage > 0) { assistantPage--; buildHome() }
+        fun caption(value:String,x:Float,y:Float,em:Float,tint:FloatArray,weight:Int=600,max:Float=40f,align:Float=0f){
+            label(home,value,x,y,em,weight,max,align).apply{color=tint;z=.026f;blocks=false}
         }
-        label(home, "${assistantPage + 1} / ${pages.size}", -0.20f, -0.43f, 0.039f, 600).z = 0.01f
-        button(home, Glyph.NEXT, 0.07f, -0.43f, 0.115f, glass = true) {
-            if (assistantPage < pages.lastIndex) { assistantPage++; buildHome() }
+        fun control(glyph:Glyph,name:String,x:Float,tint:FloatArray,action:()->Unit){
+            plate(x,-.477f,.235f,.105f,.035f,controls,.018f,action)
+            home.add(Element(x-.078f,-.477f,.043f,.043f,Shaders.IMAGE).apply{tex=text.glyph(glyph).id;color=tint;z=.027f;blocks=false})
+            caption(name,x+.025f,-.477f,.026f,tint,650,8f)
         }
-        button(home, Glyph.SPEAKER, 0.26f, -0.43f, 0.105f, glass = true) { host.replayAssistant() }
-        button(home, Glyph.SILENCE, 0.43f, -0.43f, 0.105f, glass = true) { host.silenceAssistant() }
-        button(home, Glyph.MIC, 0.60f, -0.43f, 0.105f, glass = true) { host.requestVoice() }
+        val pages=AssistantQuestion.wrap(assistantText,42).chunked(6)
+        assistantPage=assistantPage.coerceIn(0,pages.lastIndex)
+        plate(0f,-.035f,1.52f,1.10f,.065f,ink,0f)
+        plate(-.62f,.432f,.12f,.12f,.041f,rose)
+        caption("M",-.62f,.432f,.057f,ink,750)
+        caption("MINERVA",-.525f,.453f,.061f,lime,750,15f,-1f)
+        caption("COMPANHEIRA ESPACIAL",-.52f,.395f,.025f,gold,600,29f,-1f)
+        caption("CHAT",.62f,.45f,.028f,lime,700)
+        plate(0f,.347f,1.37f,.005f,.002f,lime)
+        plate(0f,.245f,1.36f,.165f,.035f,question)
+        caption("VOCÊ",-.62f,.291f,.027f,rose,750,10f,-1f)
+        val q=AssistantQuestion.wrap(assistantQuestion.ifBlank{"Converse comigo. Estou por aqui!"},43)
+        q.take(2).forEachIndexed{i,line->caption(if(i==1&&q.size>2)line.take(40)+"…" else line,-.62f,.244f-i*.047f,.034f,floatArrayOf(1f,.92f,.94f,1f),550,44f,-1f)}
+        plate(0f,-.10f,1.36f,.49f,.038f,response)
+        plate(-.666f,-.10f,.012f,.40f,.006f,lime,.014f)
+        caption("MINERVA",-.61f,.10f,.027f,lime,750,15f,-1f)
+        pages[assistantPage].forEachIndexed { index,line ->
+            caption(line,-.61f,.045f-index*.060f,.036f,floatArrayOf(.94f,.96f,.91f,1f),500,43f,-1f)
+        }
+        plate(-.53f,-.382f,.12f,.075f,.025f,controls,.018f){if(assistantPage>0){assistantPage--;buildHome()}}
+        caption("‹",-.53f,-.382f,.043f,lime,700)
+        caption("${assistantPage+1} / ${pages.size}",-.35f,-.382f,.032f,lime,600)
+        plate(-.17f,-.382f,.12f,.075f,.025f,controls,.018f){if(assistantPage<pages.lastIndex){assistantPage++;buildHome()}}
+        caption("›",-.17f,-.382f,.043f,lime,700)
+        caption("FISH AUDIO",.46f,-.382f,.025f,gold,650)
+        control(Glyph.SPEAKER,"Ouvir",-.49f,lime){host.replayAssistant()}
+        control(Glyph.SILENCE,"Silenciar",-.22f,rose){host.silenceAssistant()}
+        plate(.325f,-.477f,.61f,.105f,.035f,lime,.018f){host.requestAssistantVoice()}
+        home.add(Element(.095f,-.477f,.046f,.046f,Shaders.IMAGE).apply{tex=text.glyph(Glyph.MIC).id;color=ink;z=.027f;blocks=false})
+        caption("Conversar",.36f,-.477f,.038f,ink,750,17f)
     }
 
     private fun setLauncherFilter(filter: LauncherModel.Filter) {
