@@ -195,9 +195,12 @@ class Scene(
     private var statusText = ""
     private var voiceStatus = ""
     private var conversationThinking=false
+    private var pendingExpression:String?=null
+    private var expressionUntil=0L
+    fun conversationExpression(value:String){pendingExpression=value;expressionUntil=SystemClock.uptimeMillis()+15000L}
     private var conversationSpeaking=false
     private var conversationListening=false
-    fun conversationThinking(active:Boolean){conversationThinking=active}
+    fun conversationThinking(active:Boolean){conversationThinking=active;if(active)pendingExpression=null}
     fun conversationSpeech(active:Boolean){conversationSpeaking=active}
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
@@ -3038,6 +3041,10 @@ class Scene(
                 else->V9Conversation.State.IDLE
             }
             living.conversation(conversation,obstacles)
+            if(now>expressionUntil)pendingExpression=null
+            if(conversation==V9Conversation.State.IDLE&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
+                pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;living.express(expression,obstacles)}}
+            }
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
             if(!budget.dissolve)mascotTransition.clear()
             mascotTransition.tick(dt*1000f)

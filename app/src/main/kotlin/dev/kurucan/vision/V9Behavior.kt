@@ -111,6 +111,19 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         disposition.greet()
         return play(id,true,obstacles)
     }
+    fun express(expression:String,obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(!socialReady()||danceLoop)return false
+        val choices=when(expression){
+            "happy"->listOf("success","heart","wave")
+            "curious"->listOf("think")
+            "shy"->listOf("shy")
+            "concerned"->listOf("think")
+            "greeting"->listOf("wave","rc28_aceno")
+            else->emptyList()
+        }
+        val id=choices.firstOrNull{it in clips}?:return false
+        return play(id,true,obstacles)
+    }
     fun onAssistantReply(){pendingReply=true}
     fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
         val desired=V9Conversation.clip(state)

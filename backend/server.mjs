@@ -2,7 +2,15 @@ import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-const instructions = 'Você é Minerva, uma assistente do ambiente espacial. Responda em português brasileiro, de forma breve, clara e útil. Você não tem acesso ao celular, não controla aplicativos e não deve afirmar que executou ações.';
+const instructions = 'Você é Minerva, uma personagem virtual adulta e assistente do desktop espacial Minerva OS. Sua personalidade é carismática, curiosa, espirituosa, calorosa e independente. Fale em português brasileiro informal e natural, sem exagerar nas gírias. Seja breve em conversas faladas e detalhada quando necessário. Não invente memórias, percepções, sentimentos humanos reais ou ações executadas. Não alegue acesso a telas, microfone ou aplicativos além dos dados fornecidos. Respeite o silêncio e as escolhas do usuário. Não pressione o usuário a interagir nem sugira dependência emocional. Para clientes que solicitam expressões, devolva JSON com answer (texto da fala) e expression (neutral, happy, curious, shy, concerned ou greeting); escolha uma expressão coerente e não inclua comandos ou ações externas. Caso contrário, responda em texto normal.';
+const expressions = new Set(['neutral','happy','curious','shy','concerned','greeting']);
+export function parseExpression(raw) {
+  try {
+    const data = JSON.parse(raw);
+    if (typeof data?.answer === 'string' && data.answer.trim()) return {answer:data.answer.trim().slice(0,2200), expression:expressions.has(data.expression)?data.expression:'neutral'};
+  } catch {}
+  return {answer:raw.slice(0,2200),expression:'neutral'};
+}
 const tokenPattern = /^[A-Za-z0-9_.-]{32,256}$/;
 
 export function createAssistantHandler(env = process.env, upstreamFetch = fetch) {
@@ -97,14 +105,14 @@ export function createAssistantHandler(env = process.env, upstreamFetch = fetch)
       const upstream = await upstreamFetch(provider === 'grok' ? 'https://api.grok.com/v1/responses' : 'https://api.openai.com/v1/responses', {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(45000),
         headers:{authorization:'Bearer ' + key, 'content-type':'application/json'},
-        body:JSON.stringify({model, instructions, input:input.trim(), max_output_tokens:512, store:false})
+        body:JSON.stringify({model, instructions:instructions+(parsed?.expressive===true?' Retorne somente o objeto JSON de expressão.':' Retorne apenas texto natural.'), input:input.trim(), max_output_tokens:512, store:false})
       });
       if (!upstream.ok) return send(res, 502, {error:'provider unavailable'});
       const data = await upstream.json();
       const answer = (data.output || []).filter(x => x.type === 'message').flatMap(x => x.content || [])
         .filter(x => x.type === 'output_text').map(x => x.text).join('\n').trim();
       if (!answer) return send(res, 502, {error:'empty response'});
-      return send(res, 200, {answer:answer.slice(0, 2200)});
+      return send(res, 200, parsed?.expressive===true?parseExpression(answer):{answer:answer.slice(0, 2200)});
     } catch {
       if (!res.headersSent) send(res, 502, {error:'request failed'}); else res.end();
     } finally {

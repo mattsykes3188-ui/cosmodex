@@ -153,7 +153,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             main.post {
                 if (started && generation == assistantGeneration) {
                     lastAnswer = if(answer.success)answer.text else ""
-                    post { it.conversationThinking(false);it.showAssistant(question, answer.text, false) }
+                    post { it.conversationThinking(false);if(answer.success)it.conversationExpression(answer.expression);it.showAssistant(question, answer.text, false) }
                     if (answer.success && prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
                         speaker.speak(answer.text, prefs.speechRate, if(prefs.fishSpeech)config else null)
                     }

@@ -8,7 +8,7 @@ import javax.net.ssl.HttpsURLConnection
 /** Only explicitly requested text is transmitted. No device context or microphone audio. */
 object AssistantClient {
     data class Config(val endpoint: String, val token: String)
-    data class Answer(val text: String, val success: Boolean)
+    data class Answer(val text: String, val success: Boolean, val expression:String="neutral")
     private fun prefs(context: Context) = context.getSharedPreferences("cosmodex_assistant", Context.MODE_PRIVATE)
     private fun validEndpoint(endpoint: String): Boolean = runCatching {
         val u = URL(endpoint)
@@ -71,7 +71,7 @@ object AssistantClient {
             c.doOutput = true
             c.setRequestProperty("Authorization", "Bearer " + config.token)
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val data = JSONObject().put("question", question.take(1000)).toString().toByteArray(Charsets.UTF_8)
+            val data = JSONObject().put("question", question.take(1000)).put("expressive",true).toString().toByteArray(Charsets.UTF_8)
             c.setFixedLengthStreamingMode(data.size)
             c.outputStream.use { it.write(data) }
             when (c.responseCode) {
@@ -87,9 +87,11 @@ object AssistantClient {
                         require(total < out.size)
                         String(out, 0, total)
                     }
-                    val answer = JSONObject(text).optString("answer").trim()
+                    val parsed=JSONObject(text)
+                    val answer = parsed.optString("answer").trim()
+                    val expression=parsed.optString("expression","neutral").takeIf{it in setOf("neutral","happy","curious","shy","concerned","greeting")} ?: "neutral"
                     if (answer.isBlank()) Answer("A IA não retornou texto.", false)
-                    else Answer(if (answer.length > 2200) answer.take(2200) + "…" else answer, true)
+                    else Answer(if (answer.length > 2200) answer.take(2200) + "…" else answer, true, expression)
                 }
                 401, 403 -> Answer("Acesso recusado. Confira o token do servidor.", false)
                 429 -> Answer("Limite de consultas atingido. Tente mais tarde.", false)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAssistantHandler, createAssistantServer } from './server.mjs';
+import { createAssistantHandler, createAssistantServer, parseExpression } from './server.mjs';
 
 const token = 'a'.repeat(48);
 
@@ -125,4 +125,17 @@ test('official Minerva voice is selected when no override is configured', async 
   await handler({method:'POST',url:'/api/speak',body:{text:'Olá'},headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}},{writeHead(s){status=s;},end(){}});
   assert.equal(status,200);
   assert.equal(voice,'ea3bf7f7c7af4b59be4715013e1c4428');
+});
+
+
+test('expressions are allowlisted and plain responses remain compatible',()=>{
+  assert.deepEqual(parseExpression('{"answer":"Oi!","expression":"happy"}'),{answer:'Oi!',expression:'happy'});
+  assert.deepEqual(parseExpression('{"answer":"Oi!","expression":"execute_shell"}'),{answer:'Oi!',expression:'neutral'});
+  assert.deepEqual(parseExpression('Oi!'),{answer:'Oi!',expression:'neutral'});
+});
+test('expressive client requests receive validated speech and expression',async()=>{
+  let result;
+  const handler=createAssistantHandler({COSMODEX_ACCESS_TOKEN:token,XAI_API_KEY:'test'},async()=>Response.json({output:[{type:'message',content:[{type:'output_text',text:'{"answer":"Olá!","expression":"greeting"}'}]}]}));
+  await handler({method:'POST',url:'/api/ask',body:{question:'Oi',expressive:true},headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}},{writeHead(status){result={status}},end(body){result.body=JSON.parse(body)}});
+  assert.deepEqual(result,{status:200,body:{answer:'Olá!',expression:'greeting'}});
 });
