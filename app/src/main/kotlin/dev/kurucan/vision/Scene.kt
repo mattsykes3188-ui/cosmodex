@@ -3391,8 +3391,8 @@ class Scene(
             living.conversation(conversation,obstacles)
             // Keep automatic locomotion/routines from starting while interacting with the companion.
             val dialogueActive=conversation!=V9Conversation.State.IDLE
-            val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceLoop&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null
-            val initiativeEvent=initiative.tick(now,profile.spontaneousVoice&&prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
+            val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceSequenceActive&&!wakeArmed&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null
+            val initiativeEvent=initiative.tick(now,profile.spontaneousVoice&&prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L,workspace=windows.any{!it.closed&&!it.minimized})
             if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
             if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&(!expressionAwaitingSpeech||now>=expressionReadyAt)&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
