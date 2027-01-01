@@ -381,7 +381,7 @@ class Scene(
             when(action){
                 V9VoiceCommand.Action.COME->summonMascot(false)
                 V9VoiceCommand.Action.FOLLOW->summonMascot(true)
-                V9VoiceCommand.Action.STAY->{mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;ensureLivingAnchor();living.resumeRoutine(livingObstacles())}
+                V9VoiceCommand.Action.STAY->{mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();ensureLivingAnchor();living.resumeRoutine(livingObstacles())}
                 V9VoiceCommand.Action.DANCE->{
                     val dance=listOf("rc28_pop_groove","rc28_samba","rc28_jamal").firstOrNull{it in v9.clips}
                     if(dance!=null)livingRequest(dance) else toast("Dança indisponível")
@@ -393,7 +393,7 @@ class Scene(
                 V9VoiceCommand.Action.KISS->livingRequest("kiss")
                 V9VoiceCommand.Action.STOP->{mascotFollow=false;mascotStay=true;livingRequest("idle")}
                 V9VoiceCommand.Action.SHOW->{prefs.mascotVisible=true;ensureLivingAnchor()}
-                V9VoiceCommand.Action.HIDE->{prefs.mascotVisible=false;mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null}
+                V9VoiceCommand.Action.HIDE->{prefs.mascotVisible=false;mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel()}
                 V9VoiceCommand.Action.ASIDE->moveMascotAside()
                 V9VoiceCommand.Action.SLOT1,V9VoiceCommand.Action.SLOT2,V9VoiceCommand.Action.SLOT3->{
                     val slot=when(action){V9VoiceCommand.Action.SLOT1->0;V9VoiceCommand.Action.SLOT2->1;else->2}
@@ -3118,7 +3118,7 @@ class Scene(
             val socialEvent=mascotSocial.tick(dt*1000f,socialDistance,alignment,
                 profile.social&&prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
-            if(socialEvent!=null&&!conversationListening&&!conversationThinking&&!conversationSpeaking)living.reactSocial(socialEvent,obstacles)
+            if(socialEvent!=null&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&!living.danceLoop)living.reactSocial(socialEvent,obstacles)
             val conversation=when{
                 !budget.routine||cinema!=null||mascotSummon!=null||!quiet->V9Conversation.State.IDLE
                 conversationListening->V9Conversation.State.LISTENING
