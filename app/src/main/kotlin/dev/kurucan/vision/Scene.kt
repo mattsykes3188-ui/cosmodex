@@ -71,6 +71,9 @@ class Scene(
     }
     private val mascotContext=context.applicationContext
     private val v9=V9Library(mascotContext)
+    private val mascotTransition=V9Transition()
+    private var mascotVisualKey=""
+    private var mascotVisualMirror=false
     private val mascotSocial=V9Social()
     private val mascotSocialPos=FloatArray(3)
     private val mascotAudio=mascotContext.getSystemService(android.media.AudioManager::class.java)
@@ -2853,7 +2856,22 @@ class Scene(
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
             if(socialEvent!=null)living.reactSocial(socialEvent,obstacles)
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L)
+            mascotTransition.tick(dt*1000f)
+            if(!mascotTransition.active)v9.clearRetainedSprite()
+            val old=mascot.elements.firstOrNull()?.tex?:0
+            if(mascotVisualKey!=living.key){
+                // No dissolves on a seated transition or direct mouse placement.
+                val smooth=pressed?.panel!==mascot&&living.phase!=V9Behavior.Phase.SIT_DOWN&&living.phase!=V9Behavior.Phase.STAND&&
+                    mascotVisualKey!="sit_floor"&&living.key!="sit_floor"
+                mascotTransition.clear();v9.clearRetainedSprite()
+                if(smooth&&mascotVisualKey.isNotEmpty()&&old!=0){
+                    v9.retainSprite(old)
+                    mascotTransition.start(old,mascotVisualMirror,mascotVisualKey,living.key)
+                }
+                mascotVisualKey=living.key
+            }
             val tex=v9.texture(living.key,living.frame)
+            mascotVisualMirror=living.mirrored
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
                 val e=mascot.elements.firstOrNull()
@@ -2861,6 +2879,7 @@ class Scene(
                 else{e.tex=tex;e.w=V9LibraryGeometry.WIDTH;e.h=V9LibraryGeometry.HEIGHT;e.onClick={openMascotWheel()}}
             }
         }
+        if(!mascot.visible){mascotTransition.clear();v9.clearRetainedSprite();mascotVisualKey=""}
         if(livingWorld.initialized){
             livingWorld.position(living.point,mascot.targetPos)
             mascot.targetYaw=deg(atan2(eye[0]-mascot.targetPos[0],eye[2]-mascot.targetPos[2]))
@@ -3926,7 +3945,7 @@ class Scene(
         val program = if (e.window != null) quadExternal else quad
         program.use()
         // Mouse UI feedback must not move the target or shrink its hit area.
-        val scale = if (mouse.active) 1f else 1f - e.press * 0.05f
+        val scale = if (mouse.active || panel===mascot) 1f else 1f - e.press * 0.05f
         val lift=if(mouse.active) 0f else e.lift*e.hover
         place(panel.matrix, e.x, e.y, e.z + lift * 0.6f, scale)
         if(panel===mascot && (if(v9.available)living.mirrored else playingClip==MascotMotion.Clip.WALK && mascotWorld.walkingLeft)) Matrix.scaleM(model,0,-1f,1f,1f)
@@ -3952,6 +3971,20 @@ class Scene(
             Gl.bind(1, e.tex, GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
         } else if (e.tex != 0) {
             Gl.bind(1, e.tex)
+        }
+        if(panel===mascot&&v9.available&&mascotTransition.active&&mascotTransition.previous!=e.tex){
+            // Composite at the identical floor pivot; preserve the outgoing mirror.
+            val blend=mascotTransition.mix
+            place(panel.matrix,e.x,e.y,e.z,1f)
+            if(mascotTransition.mirrored)Matrix.scaleM(model,0,-1f,1f,1f)
+            glUniformMatrix4fv(program["uModel"],1,false,model,0)
+            glUniform1f(program["uAlpha"],alpha*(1f-blend))
+            Gl.bind(1,mascotTransition.previous);drawUnit()
+            place(panel.matrix,e.x,e.y,e.z,1f)
+            if(living.mirrored)Matrix.scaleM(model,0,-1f,1f,1f)
+            glUniformMatrix4fv(program["uModel"],1,false,model,0)
+            glUniform1f(program["uAlpha"],alpha*blend)
+            Gl.bind(1,e.tex)
         }
         drawUnit()
         if (e.front != 0) {

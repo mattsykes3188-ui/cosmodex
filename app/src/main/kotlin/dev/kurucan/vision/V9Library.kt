@@ -45,7 +45,21 @@ class V9Library(private val context:Context){
         }finally{if(tiny!==cell)tiny.recycle()}
         return id
     }
-    private fun releaseSprite(id:Int){masks.remove(id);Gl.delete(id)}
+    private var retained=0
+    private var retired=false
+    fun retainSprite(id:Int){
+        if(retained==id)return
+        clearRetainedSprite()
+        retained=id
+    }
+    fun clearRetainedSprite(){
+        if(retired&&retained!=0){masks.remove(retained);Gl.delete(retained)}
+        retained=0;retired=false
+    }
+    private fun releaseSprite(id:Int){
+        if(id==retained){retired=true;return}
+        masks.remove(id);Gl.delete(id)
+    }
     fun hit(tex:Int,u:Float,v:Float,mirrored:Boolean):Boolean=
         masks[tex]?.contains(u,v,mirrored)?:false
     /** Independent small preview cache: never evicts active character frames. */
