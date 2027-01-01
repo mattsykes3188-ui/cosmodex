@@ -9,6 +9,7 @@ class Prefs(context: Context) {
     private val store = context.applicationContext.getSharedPreferences("vision", Context.MODE_PRIVATE)
 
     var speakAnswers by bool("speakAnswers", false)
+    var continuousDialogue by bool("continuousDialogue", false)
     var fishSpeech by bool("fishSpeech", false)
     var speechRate by int("speechRate", 100, 75..125)
     var desktopDock by bool("desktopDock", true)

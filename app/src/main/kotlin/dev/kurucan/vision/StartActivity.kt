@@ -184,6 +184,8 @@ class StartActivity : ComponentActivity() {
             addView(label("Opcional: envia somente ambiente virtual, número de monitores, modo cinema e presença de áudio de mídia quando você faz uma pergunta. Não envia imagens nem nomes de aplicativos.",13f,400,.7f))
             addView(button("Memória da Minerva",false){configureMemory()},params(top=8))
             addView(toggle("Ler respostas em voz alta", prefs.speakAnswers) { prefs.speakAnswers = it })
+            addView(toggle("Conversa contínua (até 5 retornos)",prefs.continuousDialogue){prefs.continuousDialogue=it})
+            addView(label("Após cada resposta falada, abre a escuta local por até 12 segundos. Sessão limitada a 2 minutos; toque novamente ou diga encerrar conversa para parar.",13f,400,.7f))
             addView(label("Ativação experimental: no VR, selecione o ícone de ondas ou botão L1. Diga apenas Ei, Link; depois diga o comando. A escuta local dura até 60 segundos e termina ao sair do VR.", 13f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(label("Velocidade da voz: ${prefs.speechRate}%", 15f, 500, 0.85f))
             addView(android.widget.SeekBar(this@StartActivity).apply {

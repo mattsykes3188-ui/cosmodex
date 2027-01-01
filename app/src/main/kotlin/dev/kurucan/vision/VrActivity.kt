@@ -68,6 +68,23 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private lateinit var speaker: AssistantSpeech
     private var lastAnswer = ""
     private var speechEpoch = 0
+    private val dialogue=V9ConversationSession()
+    private var dialogueReply=false
+    private var dialogueSpoke=false
+    private var dialogueResume:Runnable?=null
+    private fun endDialogue(){dialogue.stop();dialogueReply=false;dialogueSpoke=false;dialogueResume?.let{main.removeCallbacks(it)};dialogueResume=null}
+    private fun dialogueSpeech(active:Boolean){
+        if(!dialogueReply)return
+        if(active){dialogueSpoke=true;return}
+        if(!dialogueSpoke)return
+        dialogueReply=false;dialogueSpoke=false
+        dialogueResume=Runnable{
+            dialogueResume=null
+            if(started&&!isFinishing&&prefs.continuousDialogue&&level<ThermalGuard.Level.HOT&&recognizer==null&&!wakeArmed&&dialogue.next(SystemClock.uptimeMillis())){
+                assistantVoice=true;beginVoice()
+            }else endDialogue()
+        }.also{main.postDelayed(it,650L)}
+    }
     private var wakeArmed = false
     private var wakeUntil = 0L
     private var wakeAttempts = 0
@@ -77,6 +94,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun toggleWake() = runOnUiThread {
         if (!started || isFinishing) return@runOnUiThread
+        endDialogue()
         if (wakeArmed) { endWake("Ativação por voz desarmada"); return@runOnUiThread }
         if (level >= ThermalGuard.Level.HOT) { post { it.toast("Celular quente. Escuta indisponível") }; return@runOnUiThread }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -138,6 +156,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun silenceAssistant() = runOnUiThread {
+        endDialogue()
         speechEpoch++
         speaker.stop()
     }
@@ -146,8 +165,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var assistantGeneration = 0
     private fun handlePhrase(phrase: String, askAssistant:Boolean=false) {
         if(askAssistant){
+            if(VoiceCommand.normalize(phrase) in listOf("encerrar conversa","pare de ouvir","fim da conversa")){endDialogue();post{it.toast("Conversa encerrada")};return}
             val command=V9AgentTools.command(phrase)
-            if(command!=null){post{it.voiceCommand(command)};return}
+            if(command!=null){endDialogue();post{it.voiceCommand(command)};return}
         }
         val question = if(askAssistant)phrase.trim() else AssistantQuestion.extract(phrase)
         if (question == null) { post { it.voiceCommand(phrase) }; return }
@@ -178,6 +198,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     lastAnswer = if(answer.success)answer.text else ""
                     post { it.conversationThinking(false);if(answer.success)it.conversationExpression(answer.expression);it.showAssistant(question, answer.text, false) }
                     if (answer.success && prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
+                        dialogueReply=dialogue.active(SystemClock.uptimeMillis())&&prefs.continuousDialogue
+                        dialogueSpoke=false
                         speaker.speak(answer.text, prefs.speechRate, if(prefs.fishSpeech)config else null)
                     }
                 }
@@ -199,17 +221,21 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun requestAssistantVoice() = requestVoice(true)
     private fun requestVoice(askAssistant:Boolean) = runOnUiThread {
         if (!started || isFinishing) return@runOnUiThread
+        val wasDialogue=dialogue.active(SystemClock.uptimeMillis())
+        endDialogue()
         speechEpoch++
         speaker.stop()
+        if(wasDialogue&&recognizer==null){post{it.toast("Conversa encerrada")};return@runOnUiThread}
         if (wakeArmed) { endWake("Ativação encerrada"); return@runOnUiThread }
         if (recognizer != null) {
             stopVoice()
             post { it.toast("Escuta encerrada") }
         } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if(askAssistant&&prefs.continuousDialogue)dialogue.start(SystemClock.uptimeMillis())
             assistantVoice=askAssistant
             permissionForWake = false
             voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-        } else {assistantVoice=askAssistant;beginVoice()}
+        } else {if(askAssistant&&prefs.continuousDialogue)dialogue.start(SystemClock.uptimeMillis());assistantVoice=askAssistant;beginVoice()}
     }
 
     private fun stopVoice() {
@@ -245,7 +271,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     stopVoice()
                     if (wake && wakeArmed && error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) retryWake()
                     else if (wake) endWake("Ativação indisponível ($error)")
-                    else if (started) post { it.toast("Voz indisponível ou não reconhecida. Tente novamente ($error)") }
+                    else if (started) {endDialogue();post { it.toast("Voz indisponível ou não reconhecida. Tente novamente ($error)") }}
                 }
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== current) return
@@ -259,7 +285,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                             post { it.toast("Link ativado. Diga seu comando") }
                             beginVoice()
                         } else if (wakeArmed) retryWake()
-                    } else if (phrase.isNullOrBlank()) post { it.toast("Nenhum comando reconhecido") }
+                    } else if (phrase.isNullOrBlank()) {endDialogue();post { it.toast("Nenhum comando reconhecido") }}
                     else handlePhrase(phrase,askAssistant)
                 }
             })
@@ -273,7 +299,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 if (recognizer === current) {
                     stopVoice()
                     if (wake && wakeArmed) retryWake()
-                    else if (started) post { it.toast("Tempo de escuta encerrado") }
+                    else if (started) {endDialogue();post { it.toast("Tempo de escuta encerrado") }}
                 }
             }.also { main.postDelayed(it, 12000) }
             post { it.voiceIndicator(if (wake) "Ei, Link · iniciando" else "Microfone ativo", wake) }
@@ -306,7 +332,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = Prefs(this)
-        speaker = AssistantSpeech(this, { message -> if (started) post { it.toast(message) } }, { active -> if(started)post { it.conversationSpeech(active) } })
+        speaker = AssistantSpeech(this, { message -> if (started) post { it.toast(message) } }, { active -> if(started){post { it.conversationSpeech(active) };dialogueSpeech(active)} })
         stereo = prefs.stereo
         head = HeadTracker(this)
         audio = getSystemService(AudioManager::class.java)
@@ -383,6 +409,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         mouseFrames.reset()
         if (view.hasPointerCapture()) view.releasePointerCapture()
         post { it.mouseOff(); it.cancelPress(); it.resetKeyboardInput(); it.clearClipboardSession() }
+        endDialogue()
         if (wakeArmed) endWake()
         else stopVoice()
         super.onPause()
