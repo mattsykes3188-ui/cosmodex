@@ -826,6 +826,10 @@ class Scene(
         emoteCards.clear();emoteHover=null;v9.clearPreview()
     }
     private fun updateEmotePreview(now:Long){
+        if(!V9ThermalPolicy.budget(thermal.level.ordinal,deviceMemory.low).preview){
+            if(emoteHover!=null){emoteCards.forEach{it.image.tex=it.still};emoteHover=null;v9.clearPreview()}
+            return
+        }
         if(!options.visible||!optionsTitle.startsWith("MINERVA · Galeria"))return
         val card=emoteCards.firstOrNull{it.button===hit?.element}
         if(card?.clip?.id!=emoteHover){
@@ -2832,8 +2836,9 @@ class Scene(
         if(mascot.visible){
             ensureLivingAnchor()
             val quiet=!options.visible&&!isDown
+            val budget=V9ThermalPolicy.budget(thermal.level.ordinal,deviceMemory.low)
             if(now>=mediaPollAt){
-                mediaPollAt=now+750L
+                mediaPollAt=now+budget.mediaPollMs
                 val active=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
                 mediaSamples=if(active)(mediaSamples+1).coerceAtMost(2) else 0
                 mediaActive=mediaSamples>=2
@@ -2866,16 +2871,17 @@ class Scene(
             val socialDistance=hypot(hypot(sx,sy),sz)
             val alignment=-(sx*headNow[8]+sy*headNow[9]+sz*headNow[10])/socialDistance.coerceAtLeast(.01f)
             val socialEvent=mascotSocial.tick(dt*1000f,socialDistance,alignment,
-                prefs.mascotSocial&&prefs.mascotRoutine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
+                prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
             if(socialEvent!=null)living.reactSocial(socialEvent,obstacles)
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
+            if(!budget.dissolve)mascotTransition.clear()
             mascotTransition.tick(dt*1000f)
             if(!mascotTransition.active)v9.clearRetainedSprite()
             val old=mascot.elements.firstOrNull()?.tex?:0
             if(mascotVisualKey!=living.key){
                 // No dissolves on a seated transition or direct mouse placement.
-                val smooth=pressed?.panel!==mascot&&living.phase!=V9Behavior.Phase.SIT_DOWN&&living.phase!=V9Behavior.Phase.STAND&&
+                val smooth=budget.dissolve&&pressed?.panel!==mascot&&living.phase!=V9Behavior.Phase.SIT_DOWN&&living.phase!=V9Behavior.Phase.STAND&&
                     mascotVisualKey!="sit_floor"&&living.key!="sit_floor"
                 mascotTransition.clear();v9.clearRetainedSprite()
                 if(smooth&&mascotVisualKey.isNotEmpty()&&old!=0){

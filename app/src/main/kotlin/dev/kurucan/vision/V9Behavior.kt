@@ -102,9 +102,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         return play(id,true,obstacles)
     }
     fun onAssistantReply(){pendingReply=true}
-    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false){
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
+        if(!allowAutoDance&&automatic&&phase==Phase.ACTION&&key in dances){idle();return}
         disposition.tick(dt,phase==Phase.WALK||key in dances,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music&&!cinema)
         musicWait=(musicWait-dt).coerceAtLeast(0f)
         if(phase==Phase.IDLE&&manual){
