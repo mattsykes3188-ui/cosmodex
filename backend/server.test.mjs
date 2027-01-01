@@ -99,3 +99,17 @@ test('speech above the Vercel response limit is rejected', async () => {
   assert.equal(result.status, 502);
   assert.deepEqual(result.body, {error:'speech response too large'});
 });
+
+test('speech provider failure exposes only the upstream status', async () => {
+  const handler = createAssistantHandler({COSMODEX_ACCESS_TOKEN:token, XAI_API_KEY:'xai-test',
+    FISH_API_KEY:'fish-test'}, async () => new Response('private provider details', {status:402}));
+  let result;
+  await handler({method:'POST', url:'/api/speak', body:{text:'Olá'}, headers:{
+    authorization:`Bearer ${token}`, 'content-type':'application/json'
+  }}, {
+    writeHead(status) { result = {status}; },
+    end(data) { result.body = JSON.parse(data); }
+  });
+  assert.equal(result.status, 502);
+  assert.deepEqual(result.body, {error:'speech provider unavailable', providerStatus:402});
+});

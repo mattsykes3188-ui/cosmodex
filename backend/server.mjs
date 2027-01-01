@@ -79,7 +79,7 @@ export function createAssistantHandler(env = process.env, upstreamFetch = fetch)
         });
         const type = (upstream.headers.get('content-type') || '').toLowerCase();
         if (!upstream.ok || !(type.startsWith('audio/') || type.startsWith('application/octet-stream'))) {
-          return send(res, 502, {error:'speech provider unavailable'});
+          return send(res, 502, {error:'speech provider unavailable', providerStatus:upstream.status});
         }
         const chunks = []; let size = 0;
         if (!upstream.body) return send(res, 502, {error:'invalid speech response'});
