@@ -12,7 +12,8 @@ object V9Navigation {
     val spots=listOf(Spot("direita",Point(1.65f,-3.15f)),Spot("esquerda",Point(-1.65f,-3.15f)),
         Spot("centro",Point(0f,-2.25f)),Spot("lateral-esquerda",Point(-2.65f,-2.4f)),Spot("lateral-direita",Point(2.65f,-2.4f)))
     fun distance(a:Point,b:Point)=hypot(a.x-b.x,a.z-b.z)
-    private fun inside(p:Point)=p.x in -4.2f..4.2f && p.z in -6f..-1.4f
+    private fun inside(p:Point)=p.x in -6f..6f && p.z in -6f..6f
+    fun bounded(p:Point)=Point(p.x.coerceIn(-6f,6f),p.z.coerceIn(-6f,6f))
     fun clear(a:Point,b:Point,obstacles:List<Obstacle>):Boolean {
         if(!inside(a)||!inside(b)) return false
         return obstacles.none { o ->
@@ -26,7 +27,7 @@ object V9Navigation {
         if(!clear(a,a,obstacles)||!clear(b,b,obstacles))return null
         if(clear(a,b,obstacles))return listOf(b)
         val nodes=mutableListOf(a,b)
-        for(x in listOf(-3.8f,-2.6f,-1.3f,0f,1.3f,2.6f,3.8f))for(z in listOf(-5.6f,-4.7f,-3.15f,-2.25f,-1.6f)){
+        for(x in listOf(-5.5f,-3.8f,-2.6f,-1.3f,0f,1.3f,2.6f,3.8f,5.5f))for(z in listOf(-5.6f,-3.15f,-1.6f,0f,1.6f,3.15f,5.6f)){
             val p=Point(x,z);if(p !in nodes && clear(p,p,obstacles))nodes.add(p)
         }
         val cost=FloatArray(nodes.size){Float.POSITIVE_INFINITY};val prev=IntArray(nodes.size){-1};val done=BooleanArray(nodes.size)

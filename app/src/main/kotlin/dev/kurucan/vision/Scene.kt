@@ -210,6 +210,12 @@ class Scene(
     private var hit: Hit? = null
     private var pressed: Hit? = null
     private var mascotDragOrigin:V9Navigation.Point?=null
+    private var mascotFollow=false
+    private var mascotStay=false
+    private var mascotSummon:V9Navigation.Point?=null
+    private var mascotFollowAt=0L
+    private var mascotScrollDepth=0f
+    private var mascotFollowEye:V9Navigation.Point?=null
     private var mascotDragDepth=3f
     private var mascotDragWorldYaw=0f
     private var isDown = false
@@ -884,7 +890,7 @@ class Scene(
             "Danças" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
             "Gestos" to {buildMascotWheelGroup("Gestos"){it.category in listOf("Base","Reações","Gestos HD")&&it.id!="idle"}},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
-            "Movimento" to {buildLivingMovement()},
+            "Movimento" to {buildMascotPosition()},
             "Configurações" to {buildLivingOptions()}
         ),::buildOptions)
     }
@@ -2690,9 +2696,28 @@ class Scene(
             "Animações e poses · ${v9.clips.values.count{it.kind!="bust"}}" to {buildLivingCategories()},
             "Colocar Minerva no ambiente" to {dismissOptions();prefs.mascotVisible=true;prefs.mascotRoutine=true;ensureLivingAnchor();living.resumeRoutine(livingObstacles())},
             "Comportamento e rotina" to {buildLivingRoutine()},
-            "Trazer Minerva para perto" to {dismissOptions();prefs.mascotVisible=true;livingWorld.anchor(eye,headYawNow());living.reset(prefs.mascotLeft)},
+            "Posição e distância" to {buildMascotPosition()},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
         ),::buildOptions)
+    }
+    private fun mascotNearTarget():V9Navigation.Point{
+        val a=Math.toRadians(headYawNow().toDouble())
+        return V9Navigation.bounded(livingWorld.local(eye[0]-(kotlin.math.sin(a)*1.55).toFloat(),eye[2]-(kotlin.math.cos(a)*1.55).toFloat()))
+    }
+    private fun summonMascot(follow:Boolean){
+        dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
+        mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
+        mascotSummon=mascotNearTarget();mascotFollowAt=0L
+        living.resumeRoutine(livingObstacles())
+    }
+    private fun buildMascotPosition(){
+        optionRows("MINERVA · Posição e distância",listOf(
+            "Venha até mim" to {summonMascot(false)},
+            (if(mascotFollow)"Me acompanhar · ON" else "Me acompanhar") to {summonMascot(true)},
+            "Fique aqui" to {mascotFollow=false;mascotStay=true;mascotSummon=null;living.resumeRoutine(livingObstacles());dismissOptions()},
+            "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotSummon=null;dismissOptions();toast("Segure Minerva e use a roda do mouse")},
+            "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotSummon=null;living.resumeRoutine(livingObstacles());buildLivingMovement()}
+        ),::buildLivingOptions)
     }
     private fun buildLivingMovement(){
         optionRows("MINERVA · Movimento",listOf(
@@ -2737,7 +2762,19 @@ class Scene(
             }
             val obstacles=livingObstacles()
             if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null)
+            if(quiet&&pressed?.panel!==mascot&&now>=mascotFollowAt){
+                mascotFollowAt=now+650L
+                val viewer=livingWorld.local(eye[0],eye[2])
+                val previous=mascotFollowEye
+                if(mascotFollow&&previous!=null&&V9Navigation.distance(viewer,previous)>.65f){
+                    mascotFollowEye=viewer;mascotSummon=mascotNearTarget()
+                }
+                mascotSummon?.let{destination->
+                    if(V9Navigation.distance(living.point,destination)<.15f)mascotSummon=null
+                    else if(!living.manual||living.phase==V9Behavior.Phase.IDLE)living.approach(destination,obstacles)
+                }
+            }
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
@@ -3158,6 +3195,10 @@ class Scene(
                 mouseClickHeld=isDown
                 mouseDragOccurred=false
             }
+            if(isDown&&mouseClickHeld&&pressed?.panel===mascot&&scrollV!=0f){
+                mascotScrollDepth=(mascotScrollDepth+scrollV*.28f).coerceIn(-10f,10f)
+                mouseDragOccurred=true;gestureMoved=true;drag()
+            }
             if (isDown && mouseClickHeld && mouseDragOccurred && edges.moved) drag()
             if (edges.release) {
                 if(mouseClickHeld && !mouseDragOccurred) resumeMousePoint()
@@ -3257,6 +3298,7 @@ class Scene(
         grabPitch = rayPitch()
         if(h?.panel===mascot&&v9.available&&mouse.active){
             mascotDragOrigin=living.point
+            mascotScrollDepth=0f
             mascotDragDepth=h.t.coerceIn(1.4f,6f)
             mascotDragWorldYaw=rayYaw()
         }
@@ -3378,9 +3420,13 @@ class Scene(
             gestureMoved=true
             val a=Math.toRadians((mascotDragWorldYaw-livingWorld.heading).toDouble())
             val lateral=(-Math.toRadians(dx.toDouble())*mascotDragDepth).toFloat()
-            val depth=(-Math.toRadians(dy.toDouble())*mascotDragDepth).toFloat()
-            val next=V9Navigation.Point((origin.x+lateral*kotlin.math.cos(a).toFloat()+depth*kotlin.math.sin(a).toFloat()).coerceIn(-4.2f,4.2f),(origin.z-lateral*kotlin.math.sin(a).toFloat()+depth*kotlin.math.cos(a).toFloat()).coerceIn(-6f,-1.4f))
-            living.relocate(next,livingObstacles())
+            val depth=(-Math.toRadians(dy.toDouble())*mascotDragDepth).toFloat()+mascotScrollDepth
+            val raw=V9Navigation.Point(origin.x+lateral*kotlin.math.cos(a).toFloat()+depth*kotlin.math.sin(a).toFloat(),origin.z-lateral*kotlin.math.sin(a).toFloat()+depth*kotlin.math.cos(a).toFloat())
+            val next=V9Navigation.bounded(raw)
+            val viewer=livingWorld.local(eye[0],eye[2])
+            if(V9Navigation.distance(next,viewer)>=.9f&&living.relocate(next,livingObstacles())){
+                mascotFollow=false;mascotStay=true;mascotSummon=null
+            }
             return
         }
         val e = p.element

@@ -105,6 +105,15 @@ class V9BehaviorTest{
         assertFalse(b.relocate(V9Navigation.Point(next.x-.8f,next.z),listOf(block)))
         assertEquals(next,b.point)
     }
+    @Test fun explicitApproachWalksToTargetAndStays(){
+        val b=V9Behavior(clips)
+        val dest=V9Navigation.Point(.5f,-1.1f)
+        assertTrue(b.approach(dest,emptyList()))
+        repeat(100){b.tick(100f,true,true,true,emptyList(),stay=true)}
+        assertEquals(dest.x,b.point.x,.001f);assertEquals(dest.z,b.point.z,.001f)
+        repeat(400){b.tick(100f,true,true,true,emptyList(),stay=true)}
+        assertEquals(dest.x,b.point.x,.001f);assertEquals(dest.z,b.point.z,.001f)
+    }
     @Test fun quietClockAndIdleAnimation(){
         val b=V9Behavior(clips)
         repeat(200){b.tick(100f,true,false,true,emptyList())}

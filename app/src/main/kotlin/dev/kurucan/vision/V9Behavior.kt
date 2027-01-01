@@ -77,8 +77,21 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         manual=true;manualGrace=3000f;wait=8000f
         return true
     }
+    /** Approach an explicit floor target without teleporting or forcing a seated sprite to walk. */
+    fun approach(destination:V9Navigation.Point,obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(!destination.x.isFinite()||!destination.z.isFinite()||"walk" !in clips)return false
+        if(phase==Phase.STAND)return false
+        if(seated||phase==Phase.SIT_DOWN){play("idle",true,obstacles);return false}
+        val route=V9Navigation.route(point,destination,obstacles)?:return false
+        if(V9Navigation.distance(point,destination)<.12f)return true
+        if(phase==Phase.WALK&&target?.id=="user"&&V9Navigation.distance(target!!.point,destination)<.25f)return true
+        idle();manual=false;watching=false
+        target=V9Navigation.Spot("user",destination);path=route.toMutableList()
+        begin("walk",true,Phase.WALK)
+        return true
+    }
     fun onAssistantReply(){pendingReply=true}
-    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false){
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
         musicWait=(musicWait-dt).coerceAtLeast(0f)
@@ -90,7 +103,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             watching=false
             if(!manual&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN))play("idle",true,obstacles)
         }
-        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE){
+        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE&&stay){
+            if(V9Navigation.clear(point,point,obstacles))watching=play("sit_floor",true,obstacles)
+        }
+        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE&&!stay){
             val rest=V9Navigation.restSpot(point,obstacles)
             if(rest!=null){
                 if(V9Navigation.distance(point,rest.first.point)<.1f){
@@ -124,7 +140,8 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 frame=frameFor(elapsed,c.fps,"loop")
                 if(!routine||manual||!quiet||cinema)return
                 wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
-                val actions=listOf("walk","stretch","think","sit_floor","rc28_aceno","sleep").filter{it in clips}
+                val actions=listOf("walk","stretch","think","sit_floor","rc28_aceno","sleep").filter{it in clips&&(!stay||it!="walk")}
+                if(actions.isEmpty()){wait=8000f;return}
                 val id=actions[routineIndex++%actions.size];wait=22000f+(routineIndex%3)*5000f
                 if(!play(id,true,obstacles)&&id=="walk")play("stretch",true,obstacles)
             }
