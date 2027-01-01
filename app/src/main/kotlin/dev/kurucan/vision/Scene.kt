@@ -730,6 +730,7 @@ class Scene(
     }
 
     private fun dismissOptions() {
+        stopEmotePreview()
         options.visible = false; options.alpha = 0f
         invalidateClipboardMenu()
         clearPalette()
@@ -797,6 +798,7 @@ class Scene(
     }
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>, back:(()->Unit)?=null) {
+        stopEmotePreview()
         invalidateClipboardMenu()
         clearPalette()
         centerOpen=false; centerReadings.clear()
@@ -806,6 +808,28 @@ class Scene(
     }
 
     private var mascotGallery:List<V9Clip> = emptyList()
+    private data class EmoteCard(val clip:V9Clip,val button:Element,val image:Element,val still:Int)
+    private val emoteCards=mutableListOf<EmoteCard>()
+    private var emoteHover:String?=null
+    private var emoteHoverAt=0L
+    private var emotePreviewAt=0L
+    private fun stopEmotePreview(){
+        emoteCards.forEach{it.image.tex=it.still}
+        emoteCards.clear();emoteHover=null;v9.clearPreview()
+    }
+    private fun updateEmotePreview(now:Long){
+        if(!options.visible||!optionsTitle.startsWith("MINERVA · Galeria"))return
+        val card=emoteCards.firstOrNull{it.button===hit?.element}
+        if(card?.clip?.id!=emoteHover){
+            emoteCards.forEach{it.image.tex=it.still}
+            v9.clearPreview();emoteHover=card?.clip?.id;emoteHoverAt=now;emotePreviewAt=0L
+        }
+        if(card==null||now-emoteHoverAt<350||now<emotePreviewAt)return
+        emotePreviewAt=now+80
+        val frame=V9Preview.frame(card.clip,(now-emoteHoverAt-350).toFloat())
+        val tex=v9.previewTexture(card.clip.id,frame)
+        card.image.tex=if(tex!=0)tex else card.still
+    }
     private fun renderOptions() {
         if(mascotGallery.isNotEmpty()&&optionsTitle.startsWith("MINERVA · Galeria")){renderMascotGallery();return}
         if(optionsTitle=="MINERVA · Roda de ações"){renderMascotWheel();return}
@@ -867,10 +891,10 @@ class Scene(
             options.add(Element(0f,0f,1.46f,1.28f,Shaders.SOLID).apply {
                 radius=.26f;color=SpatialStyle.surface();blocks=true
             })
-            val names=listOf("Danças","Gestos","Poses","Movimento","Configurações")
+            val names=listOf("Danças","Gestos","Poses","Movimento","Configurações","Favoritos")
             for(i in names.indices){
                 val a=Math.PI/2-i*2*Math.PI/names.size
-                val x=(.46*kotlin.math.cos(a)).toFloat()
+                val x=(.52*kotlin.math.cos(a)).toFloat()
                 val y=(.43*kotlin.math.sin(a)).toFloat()
                 options.add(Element(x,y,.39f,.17f,Shaders.SOLID).apply{
                     radius=.055f;color=if(optionsSelected==i)SpatialStyle.selected() else SpatialStyle.control()
@@ -892,7 +916,8 @@ class Scene(
             "Gestos" to {buildMascotWheelGroup("Gestos"){it.category in listOf("Base","Reações","Gestos HD")&&it.id!="idle"}},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
             "Movimento" to {buildMascotPosition()},
-            "Configurações" to {buildLivingOptions()}
+            "Configurações" to {buildLivingOptions()},
+            "Favoritos" to {buildMascotWheelGroup("Favoritos"){it.id in prefs.mascotFavorites()}}
         ),::buildOptions)
     }
     private fun buildMascotWheelGroup(title:String,filter:(V9Clip)->Boolean){
@@ -902,6 +927,7 @@ class Scene(
         },::openMascotWheel)
     }
     private fun renderMascotGallery(){
+        stopEmotePreview()
         val count=SpatialStyle.pages(mascotGallery.size)
         optionsPage=optionsPage.coerceIn(0,count-1)
         options.rebuild{
@@ -913,12 +939,27 @@ class Scene(
             SpatialStyle.range(mascotGallery.size,optionsPage).forEachIndexed{i,index->
                 val c=mascotGallery[index]
                 val x=(i%3-1)*.49f;val y=.18f-(i/3)*.40f
-                options.add(Element(x,y,.45f,.37f,Shaders.SOLID).apply{
+                val cardButton=options.add(Element(x,y,.45f,.37f,Shaders.SOLID).apply{
                     radius=.045f;color=if(optionsSelected==index)SpatialStyle.selected() else SpatialStyle.control()
                     onClick=optionsRows[index].second
                 })
                 val tex=v9.thumbnail(c.id)
-                if(tex!=0)options.add(Element(x,y+.035f,.19f,.23f,Shaders.IMAGE).apply{this.tex=tex;z=.01f;blocks=false})
+                if(tex!=0){
+                    val image=options.add(Element(x,y+.035f,.19f,.23f,Shaders.IMAGE).apply{this.tex=tex;z=.01f;blocks=false})
+                    emoteCards.add(EmoteCard(c,cardButton,image,tex))
+                }
+                val favorite=c.id in prefs.mascotFavorites()
+                options.add(Element(x+.17f,y+.125f,.085f,.085f,Shaders.SOLID).apply{
+                    radius=.025f;z=.018f;color=if(favorite)SpatialStyle.selected() else SpatialStyle.inset()
+                    onClick={
+                        val ids=prefs.mascotFavorites().toMutableSet()
+                        if(!ids.add(c.id))ids.remove(c.id)
+                        prefs.saveMascotFavorites(ids)
+                        if(optionsTitle.endsWith("Favoritos"))buildMascotWheelGroup("Favoritos"){it.id in ids}
+                        else renderOptions()
+                    }
+                })
+                label(options,if(favorite)"★" else "☆",x+.17f,y+.125f,.043f,600,2f).z=.023f
                 label(options,c.title,x,y-.125f,.027f,600,17f).z=.015f
             }
             button(options,Glyph.BACK,-.68f,-.50f,.09f){
@@ -935,7 +976,7 @@ class Scene(
         if(code==KeyEvent.KEYCODE_DPAD_LEFT && repeat==0) { optionsBack?.invoke(); return }
         if(code==KeyEvent.KEYCODE_DPAD_UP || code==KeyEvent.KEYCODE_DPAD_DOWN) {
             if(isDown) return
-            val range=SpatialStyle.range(optionsRows.size,optionsPage)
+            val range=if(optionsTitle=="MINERVA · Roda de ações")optionsRows.indices else SpatialStyle.range(optionsRows.size,optionsPage)
             val start=if(optionsSelected<0 && range.any()) (if(code==KeyEvent.KEYCODE_DPAD_UP) range.last else range.first) else optionsSelected
             optionsSelected=if(optionsSelected<0) start else MenuNavigation.move(start,optionsRows.size,if(code==KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
             optionsPage=MenuNavigation.page(optionsSelected); renderOptions(); return
@@ -3807,6 +3848,7 @@ class Scene(
 
         hit = pick()
         if (isDown) { if (!mouseClickHeld) drag() } else updateMouseHover()
+        updateEmotePreview(now)
         updateDwell(dt)
         val over = hit?.element
         for (p in panels()) for (e in p.elements) {

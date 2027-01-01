@@ -66,6 +66,32 @@ class V9Library(private val context:Context){
             }finally{atlas.recycle()}
         }.getOrDefault(0)
     }
+    private var previewKey=""
+    private var previewPage=intArrayOf()
+    fun clearPreview(){previewPage.forEach(Gl::delete);previewPage=intArrayOf();previewKey=""}
+    /** A single low-resolution page, independent of the world sprite cache. */
+    fun previewTexture(id:String,frame:Int):Int{
+        val clip=clips[id]?:return 0
+        val count=if(clip.timing.isEmpty())8 else clip.timing.size
+        val index=frame.coerceIn(0,count-1);val page=index/8;val key="$id/$page"
+        if(previewKey!=key){
+            val next=mutableListOf<Int>()
+            try{
+                val file=if(clip.timing.isEmpty())"$dir/atlases/$id.webp" else "$dir/extended/$id/$page.webp"
+                val opts=BitmapFactory.Options().apply{inSampleSize=if(clip.timing.isEmpty())2 else 4}
+                val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:return 0
+                try{
+                    val w=atlas.width/4;val h=atlas.height/2
+                    for(i in 0 until minOf(8,count-page*8)){
+                        val cell=Bitmap.createBitmap(atlas,i%4*w,i/4*h,w,h)
+                        try{next.add(Gl.texture(cell))}finally{cell.recycle()}
+                    }
+                }finally{atlas.recycle()}
+                clearPreview();previewPage=next.toIntArray();previewKey=key
+            }catch(e:Exception){next.forEach(Gl::delete);return 0}
+        }
+        return previewPage.getOrElse(index%8){0}
+    }
     private fun extendedTexture(id:String,frame:Int):Int{
         val count=clips[id]?.timing?.size?:return 0
         val index=frame.coerceIn(0,count-1)
