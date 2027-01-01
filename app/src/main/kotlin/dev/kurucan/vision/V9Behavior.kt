@@ -20,6 +20,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var musicWait=0f
     private var manualGrace=0f
     private var watching=false
+    private var cinemaApproach=false
     private var pendingReply=false
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
     private var pose=0
@@ -36,9 +37,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
-        manual=false;wait=18000f;routineIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;pendingReply=false;idle()
+        manual=false;wait=18000f;routineIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
-    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
+    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
         key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
     }
@@ -80,9 +81,18 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             watching=false
             if(!manual&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN))play("idle",true,obstacles)
         }
-        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE&&
-            V9Navigation.clear(point,point,obstacles)){
-            watching=play("sit_floor",true,obstacles)
+        if(cinema&&routine&&quiet&&!manual&&phase==Phase.IDLE){
+            val rest=V9Navigation.restSpot(point,obstacles)
+            if(rest!=null){
+                if(V9Navigation.distance(point,rest.first.point)<.1f){
+                    watching=play("sit_floor",true,obstacles)
+                }else if("walk" in clips){
+                    target=rest.first;path=rest.second.toMutableList()
+                    restAfterWalk=true;cinemaApproach=true
+                    walkSpeed=0f;walkDistance=0f;replanDelay=0f
+                    begin("walk",true,Phase.WALK)
+                }
+            }
         }
         if(!cinema&&routine&&quiet&&!manual&&pendingReply&&phase==Phase.IDLE){
             pendingReply=false
@@ -138,8 +148,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                     walkDistance+=n;budget-=n;if(n>=d-.0001f)path.removeAt(0)
                 }
                 if(path.isEmpty()){
-                    val rest=restAfterWalk;val auto=automatic;lastSpot=target?.id?:lastSpot
-                    idle();if(rest)play("sit_floor",auto,obstacles)
+                    val rest=restAfterWalk&&(!cinemaApproach||cinema);val cinemaRest=cinemaApproach&&cinema
+                    val auto=automatic;lastSpot=target?.id?:lastSpot
+                    idle();if(rest){val started=play("sit_floor",auto,obstacles);if(cinemaRest)watching=started}
                 }else frame=frameFor(walkDistance/.85f*1000f,c.fps,"loop")
             }
             Phase.SIT_DOWN->{

@@ -44,6 +44,14 @@ object V9Navigation {
         }
         return null
     }
+    /** Select a reachable floor rest point with enough room for a seated sprite. */
+    fun restSpot(a:Point,obstacles:List<Obstacle>):Pair<Spot,List<Point>>? {
+        return spots.filter{spot->
+            listOf(-.45f,0f,.45f).all{x->listOf(-.45f,0f,.45f).all{z->
+                clear(spot.point,Point(spot.point.x+x,spot.point.z+z),obstacles)}}
+        }.mapNotNull{spot->route(a,spot.point,obstacles)?.let{spot to it}}
+            .minByOrNull{(spot,_)->distance(a,spot.point)}
+    }
     fun choose(a:Point,obstacles:List<Obstacle>,last:String?):Pair<Spot,List<Point>>? {
         val start=spots.indexOfFirst{it.id==last}
         for(i in 1..spots.size){

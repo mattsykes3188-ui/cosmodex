@@ -68,6 +68,15 @@ class V9BehaviorTest{
         b.tick(100f,true,true,true,listOf(obstacle),music=true)
         assertEquals("idle",b.key)
     }
+    @Test fun restSpotRequiresClearFootprint(){
+        val start=V9Navigation.spots[0].point
+        val block=V9Navigation.Obstacle(V9Navigation.Point(start.x+.6f,start.z),0f,.25f,.25f)
+        val chosen=V9Navigation.restSpot(start,listOf(block))
+        assertNotNull(chosen)
+        assertNotEquals(start,chosen!!.first.point)
+        for((a,z) in (listOf(start)+chosen.second).zipWithNext())
+            assertTrue(V9Navigation.clear(a,z,listOf(block)))
+    }
     @Test fun cinemaSeatsCompanionAndSuppressesDance(){
         val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
         val b=V9Behavior(clips+(dance.id to dance))
