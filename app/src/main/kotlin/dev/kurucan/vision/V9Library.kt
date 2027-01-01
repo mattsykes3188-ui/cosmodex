@@ -35,6 +35,9 @@ class V9Library(private val context:Context){
     private var extendedTextures=intArrayOf()
     private val masks=mutableMapOf<Int,V9HitMask>()
     private val thumbnails=linkedMapOf<String,Int>()
+    private val decodeGuard=V9DecodeGuard()
+    private fun now()=android.os.SystemClock.uptimeMillis()
+    fun clearThumbnails(){thumbnails.values.forEach(Gl::delete);thumbnails.clear()}
     private fun spriteTexture(cell:Bitmap):Int{
         val id=Gl.texture(cell)
         val tiny=Bitmap.createScaledBitmap(cell,48,56,false)
@@ -66,10 +69,12 @@ class V9Library(private val context:Context){
     fun thumbnail(id:String):Int{
         thumbnails[id]?.let{return it}
         val clip=clips[id]?:return 0
+        val guardKey="thumb/$id"
+        if(!decodeGuard.allowed(guardKey,now()))return 0
         val file=if(clip.timing.isNotEmpty())"$dir/extended/$id/0.webp" else "$dir/atlases/$id.webp"
         return runCatching{
             val opts=BitmapFactory.Options().apply{inSampleSize=2}
-            val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:return 0
+            val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:throw IllegalStateException("Unreadable thumbnail atlas")
             try{
                 val w=atlas.width/4;val h=atlas.height/2
                 val cell=Bitmap.createBitmap(atlas,w*2,0,w,h)
@@ -78,7 +83,7 @@ class V9Library(private val context:Context){
                     try{Gl.texture(preview).also{thumbnails[id]=it}}finally{if(preview!==cell)preview.recycle()}
                 }finally{cell.recycle()}
             }finally{atlas.recycle()}
-        }.getOrDefault(0)
+        }.getOrDefault(0).also{if(it==0)decodeGuard.failure(guardKey,now()) else decodeGuard.success(guardKey)}
     }
     private var previewKey=""
     private var previewPage=intArrayOf()
@@ -89,11 +94,13 @@ class V9Library(private val context:Context){
         val count=if(clip.timing.isEmpty())8 else clip.timing.size
         val index=frame.coerceIn(0,count-1);val page=index/8;val key="$id/$page"
         if(previewKey!=key){
+            val guardKey="preview/$key"
+            if(!decodeGuard.allowed(guardKey,now()))return 0
             val next=mutableListOf<Int>()
             try{
                 val file=if(clip.timing.isEmpty())"$dir/atlases/$id.webp" else "$dir/extended/$id/$page.webp"
                 val opts=BitmapFactory.Options().apply{inSampleSize=if(clip.timing.isEmpty())2 else 4}
-                val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:return 0
+                val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:throw IllegalStateException("Unreadable sprite atlas")
                 try{
                     val w=atlas.width/4;val h=atlas.height/2
                     for(i in 0 until minOf(8,count-page*8)){
@@ -101,8 +108,8 @@ class V9Library(private val context:Context){
                         try{next.add(Gl.texture(cell))}finally{cell.recycle()}
                     }
                 }finally{atlas.recycle()}
-                clearPreview();previewPage=next.toIntArray();previewKey=key
-            }catch(e:Exception){next.forEach(Gl::delete);return 0}
+                clearPreview();previewPage=next.toIntArray();previewKey=key;decodeGuard.success(guardKey)
+            }catch(e:Exception){next.forEach(Gl::delete);decodeGuard.failure(guardKey,now());return 0}
         }
         return previewPage.getOrElse(index%8){0}
     }
@@ -112,9 +119,11 @@ class V9Library(private val context:Context){
         val page=index/8
         val key="$id/$page"
         if(extendedPage!=key){
+            val guardKey="hd/$key"
+            if(!decodeGuard.allowed(guardKey,now()))return 0
             val next=mutableListOf<Int>()
             try{
-                val bitmap=context.assets.open("$dir/extended/$id/$page.webp").use{BitmapFactory.decodeStream(it)}?:return 0
+                val bitmap=context.assets.open("$dir/extended/$id/$page.webp").use{BitmapFactory.decodeStream(it)}?:throw IllegalStateException("Unreadable sprite atlas")
                 try{
                     val w=bitmap.width/4;val h=bitmap.height/2
                     require(w==640&&h==736)
@@ -124,8 +133,8 @@ class V9Library(private val context:Context){
                     }
                 }finally{bitmap.recycle()}
                 extendedTextures.forEach(::releaseSprite)
-                extendedTextures=next.toIntArray();extendedPage=key
-            }catch(e:Exception){next.forEach(::releaseSprite);return 0}
+                extendedTextures=next.toIntArray();extendedPage=key;decodeGuard.success(guardKey)
+            }catch(e:Exception){next.forEach(::releaseSprite);decodeGuard.failure(guardKey,now());return 0}
         }
         return extendedTextures.getOrElse(index%8){0}
     }
@@ -154,8 +163,11 @@ class V9Library(private val context:Context){
         if(extendedTextures.isNotEmpty()){extendedTextures.forEach(::releaseSprite);extendedTextures=intArrayOf();extendedPage=""}
         if(id=="idle"||id !in clips)return idle[frame.coerceIn(0,7)]
         if(loaded!=id){
+            val guardKey="base/$id"
+            if(!decodeGuard.allowed(guardKey,now()))return idle[frame.coerceIn(0,7)]
             val next=load(id)
-            if(next.isEmpty())return idle[frame.coerceIn(0,7)]
+            if(next.isEmpty()){decodeGuard.failure(guardKey,now());return idle[frame.coerceIn(0,7)]}
+            decodeGuard.success(guardKey)
             active.forEach(::releaseSprite);active=next;loaded=id
         }
         return active.getOrElse(frame.coerceIn(0,7)){idle[0]}

@@ -158,8 +158,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             }
             Phase.WALK->{
                 // Accelerate and brake in floor coordinates; animation follows distance, not wall time.
-                val remaining=if(path.isEmpty())0f else V9Navigation.distance(point,path.first())+
-                    path.zipWithNext().sumOf{V9Navigation.distance(it.first,it.second).toDouble()}.toFloat()
+                var remaining=0f
+                var previousPoint=point
+                for(nextPoint in path){remaining+=V9Navigation.distance(previousPoint,nextPoint);previousPoint=nextPoint}
                 val desired=minOf(.85f,kotlin.math.sqrt(2f*1.8f*remaining))
                 val previous=walkSpeed
                 val delta=1.8f*dt/1000f

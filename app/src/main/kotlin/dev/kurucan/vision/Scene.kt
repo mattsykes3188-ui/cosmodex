@@ -737,6 +737,7 @@ class Scene(
 
     private fun dismissOptions() {
         stopEmotePreview()
+        v9.clearThumbnails()
         options.visible = false; options.alpha = 0f
         invalidateClipboardMenu()
         clearPalette()
@@ -805,10 +806,11 @@ class Scene(
 
     private fun optionRows(title:String, rows:List<Pair<String,()->Unit>>, back:(()->Unit)?=null) {
         stopEmotePreview()
+        v9.clearThumbnails()
         invalidateClipboardMenu()
         clearPalette()
         centerOpen=false; centerReadings.clear()
-        if(!title.startsWith("MINERVA · Galeria"))mascotGallery=emptyList()
+        if(!title.startsWith("MINERVA · Galeria")){mascotGallery=emptyList();v9.clearThumbnails()}
         optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back; optionsSelected=-1
         renderOptions()
     }
