@@ -58,7 +58,7 @@ object AssistantClient {
         finally { connection?.disconnect() }
     }
 
-    fun ask(config: Config, question: String, history:org.json.JSONArray=org.json.JSONArray()): Answer {
+    fun ask(config: Config, question: String, history:org.json.JSONArray=org.json.JSONArray(), spatial:JSONObject?=null): Answer {
         var connection: HttpsURLConnection? = null
         return try {
             require(validEndpoint(config.endpoint) && validToken(config.token))
@@ -71,7 +71,7 @@ object AssistantClient {
             c.doOutput = true
             c.setRequestProperty("Authorization", "Bearer " + config.token)
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val data = JSONObject().put("question", question.take(1000)).put("expressive",true).put("history",history).toString().toByteArray(Charsets.UTF_8)
+            val data = JSONObject().put("question", question.take(1000)).put("expressive",true).put("history",history).apply{if(spatial!=null)put("spatial",spatial)}.toString().toByteArray(Charsets.UTF_8)
             c.setFixedLengthStreamingMode(data.size)
             c.outputStream.use { it.write(data) }
             when (c.responseCode) {

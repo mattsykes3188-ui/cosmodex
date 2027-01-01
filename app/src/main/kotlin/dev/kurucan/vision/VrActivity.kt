@@ -154,10 +154,18 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val generation = ++assistantGeneration
         val answerSpeechEpoch = speechEpoch
         lastAnswer = ""
-        post { it.conversationThinking(true);it.showAssistant(question, "Consultando a IA…") }
+        post { world ->
+            world.conversationThinking(true);world.showAssistant(question, "Consultando a IA…")
+            val spatial=world.assistantSpatialContext()?.json()
+            main.post {
+                if(started&&generation==assistantGeneration)submitAssistant(config,question,generation,answerSpeechEpoch,spatial)
+            }
+        }
+    }
+    private fun submitAssistant(config:AssistantClient.Config,question:String,generation:Int,answerSpeechEpoch:Long,spatial:org.json.JSONObject?){
         assistantJob = assistantExecutor.submit {
             val answer = MinervaMemory(this).use { memory ->
-                val response=AssistantClient.ask(config,question,memory.recent())
+                val response=AssistantClient.ask(config,question,memory.recent(),spatial)
                 if(response.success)memory.record(question,response.text)
                 response
             }

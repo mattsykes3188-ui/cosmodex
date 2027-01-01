@@ -144,3 +144,9 @@ test('conversation history is bounded and malformed items are ignored',()=>{
   const input=JSON.parse(contextualInput('Atual',[{question:'antiga',answer:'antiga'},{question:'q',answer:'a'.repeat(900)},null,{question:'última',answer:'ok'}]));
   assert.equal(input.current_question,'Atual');assert.equal(input.prior_conversation.length,2);assert.equal(input.prior_conversation[0].answer.length,400);
 });
+
+test('spatial metadata is allowlisted and excludes app names and screenshots',()=>{
+  const result=JSON.parse(contextualInput('Onde estou?',[],{environment:'beach',monitors:2,cinema:false,media:true,app:'private',screenshot:'secret'}));
+  assert.deepEqual(result.spatial_context,{environment:'beach',monitors:2,cinema:false,media:true});
+  assert.equal(contextualInput('Olá',[],{environment:'camera',monitors:0,cinema:false,media:false}),'Olá');
+});

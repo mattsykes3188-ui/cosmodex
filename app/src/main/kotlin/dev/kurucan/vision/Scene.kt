@@ -550,6 +550,10 @@ class Scene(
         }
     }
 
+    fun assistantSpatialContext():V9SpatialContext? {
+        if(!prefs.assistantSpatialContext || environment.isCamera)return null
+        return V9SpatialContext(if(prefs.environment==WorldCatalog.CINEMA)"cinema" else "beach",windows.count{!it.closed&&!it.minimized},cinema!=null,mediaActive)
+    }
     fun showAssistant(question: String, answer: String, openPanel: Boolean = true) {
         assistantQuestion = question.take(240)
         assistantText = answer.take(2400)
