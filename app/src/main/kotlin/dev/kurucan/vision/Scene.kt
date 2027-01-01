@@ -2780,8 +2780,23 @@ class Scene(
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
+            "Estado da Minerva" to {buildMascotDisposition()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
+    }
+    private fun buildMascotDisposition(){
+        val state=living.disposition
+        val mood=when(state.mood){
+            V9Disposition.Mood.PLAYFUL->"Animada"
+            V9Disposition.Mood.CALM->"Tranquila"
+            V9Disposition.Mood.RESTING->"Descansando"
+        }
+        optionRows("MINERVA · Estado atual",listOf(
+            "Disposição · $mood" to {buildMascotDisposition()},
+            "Energia virtual · ${state.energy.toInt()}%" to {buildMascotDisposition()},
+            "Descansar" to {livingRequest("sit_floor")},
+            "Retomar comportamento" to {living.resumeRoutine(livingObstacles());dismissOptions()}
+        ),::buildLivingRoutine)
     }
     private fun buildLivingCategories(){
         val categories=v9.clips.values.filter{it.kind!="bust"}.map{it.category}.distinct()

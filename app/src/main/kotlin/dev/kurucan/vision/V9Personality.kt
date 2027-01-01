@@ -6,16 +6,16 @@ class V9Personality(seed:Int=73){
     private val recent=ArrayDeque<String>()
     data class Choice(val id:String,val nextDelay:Float)
     fun reset(){recent.clear()}
-    fun choose(available:Set<String>,stay:Boolean,busy:Boolean):Choice?{
+    fun choose(available:Set<String>,stay:Boolean,busy:Boolean,disposition:V9Disposition?=null):Choice?{
         val weights=linkedMapOf("walk" to if(busy)2 else 5,"stretch" to 4,"think" to 4,
             "sit_floor" to if(busy)6 else 3,"rc28_aceno" to if(busy)1 else 3,
             "wave" to if(busy)1 else 2,"sleep" to if(busy)3 else 1,
             "shy" to 2,"confident" to 2)
-        val valid=weights.filter{(id,_)->id in available&&(!stay||id!="walk")}
+        val valid=weights.filter{(id,_)->id in available&&(!stay||id!="walk")}.mapValues{(id,w)->w*(disposition?.weight(id)?:2)}
         if(valid.isEmpty())return null
         val fresh=valid.filterKeys{it !in recent}
         val pool=if(fresh.isNotEmpty())fresh else valid.filterKeys{it!=recent.lastOrNull()}.ifEmpty{valid}
-        val selected=if(recent.isEmpty()&&"walk" in pool)"walk" else {
+        val selected=if(recent.isEmpty()&&"walk" in pool&&disposition?.mood!=V9Disposition.Mood.RESTING)"walk" else {
             var ticket=random.nextInt(pool.values.sum())
             pool.entries.first{ticket-=it.value;ticket<0}.key
         }
