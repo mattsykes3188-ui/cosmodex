@@ -19,6 +19,14 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private val personality=V9Personality()
     val disposition=V9Disposition()
     private var danceIndex=0
+    private val dancePlaylist=clips.values.filter{it.category=="Danças HD"&&it.kind=="full"&&it.mode!="poses"}.map{it.id}
+    var danceLoop=false;private set
+    private var playlistIndex=0
+    fun startDanceLoop(obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(dancePlaylist.isEmpty())return false
+        resumeRoutine(obstacles);playlistIndex=0;danceLoop=true;return true
+    }
+    fun stopDanceLoop(){if(danceLoop){danceLoop=false;if(automatic&&key in dancePlaylist)idle()}}
     private var musicWait=0f
     private var manualGrace=0f
     private var watching=false
@@ -46,12 +54,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
         key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
     }
-    fun resumeRoutine(obstacles:List<V9Navigation.Obstacle>){wait=18000f;routineIndex=0;play("idle",true,obstacles)}
+    fun resumeRoutine(obstacles:List<V9Navigation.Obstacle>){danceLoop=false;wait=18000f;routineIndex=0;play("idle",true,obstacles)}
     fun play(id:String,auto:Boolean,obstacles:List<V9Navigation.Obstacle>,selectedPose:Int=0):Boolean{
         val c=clips[id]?:return false
         if(c.kind=="bust")return false
         conversationClip=null
-        manual=!auto;if(!auto){wait=18000f;manualGrace=12000f}
+        manual=!auto;if(!auto){danceLoop=false;wait=18000f;manualGrace=12000f}
         val req=Request(id,auto,selectedPose.coerceIn(0,7))
         if(phase==Phase.STAND){queued=req;automatic=auto;return true}
         if(seated||phase==Phase.SIT_DOWN){
@@ -77,7 +85,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(!destination.x.isFinite()||!destination.z.isFinite())return false
         if(!V9Navigation.clear(point,destination,obstacles))return false
         if(V9Navigation.distance(point,destination)<.001f)return true
-        idle();point=destination;lastSpot=null;watching=false
+        danceLoop=false;idle();point=destination;lastSpot=null;watching=false
         manual=true;manualGrace=3000f;wait=8000f
         return true
     }
@@ -89,7 +97,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         val route=V9Navigation.route(point,destination,obstacles)?:return false
         if(V9Navigation.distance(point,destination)<.12f)return true
         if(phase==Phase.WALK&&target?.id=="user"&&V9Navigation.distance(target!!.point,destination)<.25f)return true
-        idle();manual=false;watching=false
+        danceLoop=false;idle();manual=false;watching=false
         target=V9Navigation.Spot("user",destination);path=route.toMutableList()
         begin("walk",true,Phase.WALK)
         return true
@@ -107,13 +115,18 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
         val desired=V9Conversation.clip(state)
         if(conversationClip!=null&&conversationClip!=desired)idle()
-        if(desired==null||manual||phase!=Phase.IDLE||desired !in clips)return
+        if(desired==null||danceLoop||manual||phase!=Phase.IDLE||desired !in clips)return
         if(play(desired,true,obstacles))conversationClip=desired
     }
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
-        if((!allowAutoDance||!music)&&automatic&&phase==Phase.ACTION&&key in dances){idle();return}
+        if(automatic&&phase==Phase.ACTION&&(key in dances||key in dancePlaylist)&&(!allowAutoDance||(!music&&!danceLoop))){idle();return}
+        if(danceLoop&&allowAutoDance&&quiet&&!manual&&phase==Phase.IDLE){
+            val clear=V9Navigation.clear(point,point,obstacles)&&listOf(-.65f,0f,.65f).all{x->listOf(-.65f,0f,.65f).all{z->V9Navigation.clear(point,V9Navigation.Point(point.x+x,point.z+z),obstacles)}}
+            if(clear){watching=false;play(dancePlaylist[playlistIndex++%dancePlaylist.size],true,obstacles)}
+            return
+        }
         disposition.tick(dt,phase==Phase.WALK||key in dances,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music)
         musicWait=(musicWait-dt).coerceAtLeast(0f)
         if(phase==Phase.IDLE&&manual){
@@ -124,7 +137,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             watching=false
             if(!manual&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN))play("idle",true,obstacles)
         }
-        if(cinema&&!music&&routine&&quiet&&!manual&&phase==Phase.IDLE&&stay){
+        if(cinema&&!music&&!danceLoop&&routine&&quiet&&!manual&&phase==Phase.IDLE&&stay){
             if(V9Navigation.clear(point,point,obstacles))watching=play("sit_floor",true,obstacles)
         }
         if(cinema&&!music&&routine&&quiet&&!manual&&phase==Phase.IDLE&&!stay){
@@ -144,7 +157,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             pendingReply=false
             if(play("talk",true,obstacles))return
         }
-        if(music&&quiet&&!manual&&musicWait==0f&&
+        if(music&&!danceLoop&&quiet&&!manual&&musicWait==0f&&
             (phase==Phase.IDLE||phase==Phase.HOLD)){
             val choices=dances.filter{it in clips}
             val clear=listOf(-.65f,0f,.65f).all{x->listOf(-.65f,0f,.65f).all{z->
@@ -160,7 +173,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         when(phase){
             Phase.IDLE->{
                 frame=frameFor(elapsed,c.fps,"loop")
-                if(!routine||manual||!quiet||cinema)return
+                if(!routine||manual||!quiet||cinema||danceLoop)return
                 wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
                 val choice=personality.choose(clips.keys,stay,busy,disposition)?:run{wait=8000f;return}
                 val id=choice.id;wait=choice.nextDelay

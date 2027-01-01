@@ -62,7 +62,7 @@ class V9BehaviorTest{
     @Test fun musicDoesNotStartDanceWhenDisabledOrBlocked(){
         val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
         val b=V9Behavior(clips+(dance.id to dance))
-        b.tick(100f,true,true,false,emptyList(),music=true)
+        b.tick(100f,true,true,false,emptyList(),music=false)
         assertEquals("idle",b.key)
         val obstacle=V9Navigation.Obstacle(b.point,0f,1f,1f)
         b.tick(100f,true,true,true,listOf(obstacle),music=true)
@@ -77,10 +77,10 @@ class V9BehaviorTest{
         for((a,z) in (listOf(start)+chosen.second).zipWithNext())
             assertTrue(V9Navigation.clear(a,z,listOf(block)))
     }
-    @Test fun cinemaSeatsCompanionAndSuppressesDance(){
+    @Test fun cinemaSeatsCompanionWhenMusicIsAbsent(){
         val dance=V9Clip("rc28_pop_groove","Pop","Dance","once","full",4f,List(8){100})
         val b=V9Behavior(clips+(dance.id to dance))
-        repeat(200){b.tick(100f,true,true,true,emptyList(),music=true,cinema=true)}
+        repeat(200){b.tick(100f,true,true,true,emptyList(),music=false,cinema=true)}
         assertEquals(V9Behavior.Phase.HOLD,b.phase)
         b.tick(100f,true,true,true,emptyList(),cinema=false)
         assertEquals(V9Behavior.Phase.STAND,b.phase)

@@ -960,13 +960,28 @@ class Scene(
         mascotDirect.cancel()
         openOptions()
         optionRows("MINERVA · Roda de ações",listOf(
-            "Danças" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
+            "Danças" to {buildMascotDanceMenu()},
             "Gestos" to {buildMascotGestureMenu()},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
             "Movimento" to {buildMascotPosition()},
             "Configurações" to {buildLivingOptions()},
             "Favoritos" to {buildMascotWheelGroup("Favoritos"){it.id in prefs.mascotFavorites()}}
         ),::buildOptions)
+    }
+    private fun buildMascotDanceMenu(){
+        optionRows("MINERVA · Danças",listOf(
+            (if(living.danceLoop)"Parar sequência contínua" else "Todas as danças · loop") to {
+                if(living.danceLoop){living.stopDanceLoop();dismissOptions()}
+                else{
+                    ensureLivingAnchor();prefs.mascotVisible=true;livingWelcomed=true
+                    mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null
+                    if(living.startDanceLoop(livingObstacles())){dismissOptions();toast("Sequência contínua de danças")}
+                    else toast("Nenhuma dança disponível")
+                }
+            },
+            "Escolher dança" to {buildMascotWheelGroup("Danças"){it.category=="Danças HD"}},
+            "Diagnóstico da música" to {buildMascotMusicStatus()}
+        ),::openMascotWheel)
     }
     private fun buildMascotGestureMenu(){
         optionRows("MINERVA · Interações",listOf(
@@ -2921,6 +2936,7 @@ class Scene(
             (if(detected)"Áudio de mídia · detectado" else "Áudio de mídia · não detectado") to {buildMascotMusicStatus()},
             reason to {buildMascotMusicStatus()},
             "Temperatura · "+thermal.temperatureLabel to {buildMascotMusicStatus()},
+            "Sequência de todas as danças" to {buildMascotDanceMenu()},
             "Testar dança manual" to {livingRequest("rc28_pop_groove")},
             "Voltar à dança automática" to {
                 prefs.mascotMusic=true;mascotFollow=false;mascotRestOnArrival=false;mascotSummon=null
