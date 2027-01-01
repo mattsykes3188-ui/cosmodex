@@ -52,11 +52,11 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)
             }
-            val prefix = listOf("abrir ", "abra ", "iniciar ", "executar ").firstOrNull { text.startsWith(it) }
+            val prefix = listOf("abrir ", "abra ", "abre ", "iniciar ", "inicie ", "executar ", "execute ", "lance ", "coloque ").firstOrNull { text.startsWith(it) }
             if (prefix != null) {
-                val arg = text.removePrefix(prefix).removePrefix("o aplicativo ").removePrefix("a aplicacao ")
+                val arg = text.removePrefix(prefix).removePrefix("o aplicativo ").removePrefix("a aplicacao ").removePrefix("o app ").removePrefix("app ")
                     .removePrefix("aplicativo ").removePrefix("o ").removePrefix("a ").trim()
-                if (arg.isNotBlank() && !Regex("\\b(e depois|depois|em seguida|e feche|e abra|e abrir)\\b").containsMatchIn(arg))
+                if (arg.isNotBlank() && !Regex("\\b(nao|nunca|como|porque|quando|se|depois|feche|fecha|e)\\b").containsMatchIn(arg) && !Regex("\\b(e depois|depois|em seguida|e feche|e abra|e abrir)\\b").containsMatchIn(arg))
                     return VoiceCommand(Kind.OPEN, arg)
             }
             return VoiceCommand(Kind.UNKNOWN)

@@ -442,11 +442,23 @@ class Scene(
         }
         when (command.kind) {
             VoiceCommand.Kind.OPEN -> {
-                val name = VoiceCommand.appName(command.argument)
-                val exact = apps.filter { VoiceCommand.normalize(it.label) == name }
-                val candidates = if (exact.isNotEmpty()) exact else apps.filter { VoiceCommand.normalize(it.label).startsWith(name) }
-                if (candidates.size == 1) open(candidates.first())
-                else toast(if (candidates.isEmpty()) "Aplicativo não encontrado: $name" else "Mais de um aplicativo. Diga o nome completo.")
+                val name = V9AppVoice.name(command.argument)
+                val candidates = V9AppVoice.matches(name,apps.map{it.label}).map{apps[it]}
+                if(candidates.size==1){
+                    val app=candidates.first()
+                    val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
+                    dismissOptions()
+                    if(existing!=null)restoreWindow(existing) else open(app)
+                    toast("Minerva · "+app.label)
+                }else if(candidates.isEmpty())toast("Aplicativo não encontrado: $name")
+                else{
+                    openOptions()
+                    optionRows("MINERVA · Qual aplicativo?",candidates.map{app->app.label to {
+                        dismissOptions()
+                        val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
+                        if(existing!=null)restoreWindow(existing) else open(app)
+                    }})
+                }
             }
             VoiceCommand.Kind.HOME -> { setHome(true); show(Tab.APPS) }
             VoiceCommand.Kind.SETTINGS -> { setHome(true); show(Tab.SETTINGS) }
@@ -3022,7 +3034,10 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
-            "Venha aqui / me acompanhe" to {host.requestVoice()},
+            "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
+            "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
+            "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
+            "Venha aqui / me acompanhe" to {dismissOptions();host.requestVoice()},
             "Dance / sente-se / acene" to {host.requestVoice()},
             "Me abrace / mande um beijo" to {host.requestVoice()},
             "Pare / fique aqui" to {host.requestVoice()},
