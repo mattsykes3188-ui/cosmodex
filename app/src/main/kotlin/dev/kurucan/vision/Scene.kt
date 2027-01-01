@@ -75,6 +75,9 @@ class Scene(
     private val v9=V9Library(mascotContext)
     private val mascotTransition=V9Transition()
     private val mascotDirect=V9DirectInteraction()
+    private var directTouch=false
+    fun beginDirectTouch(){directTouch=true}
+    fun endDirectTouch(){directTouch=false}
     private var mascotVisualKey=""
     private var mascotVisualMirror=false
     private val mascotSocial=V9Social()
@@ -3423,6 +3426,7 @@ class Scene(
             cancelPress(); handNeedsOpen = false; dwell = 0f; dwellElement = null; dwellSpent = false
             toast("Controle pelas mãos restaurado")
         }
+        if (!stereo&&touching) return
         if (mouse.active) { aimMouse(); return }
         if (mousePresent) return // a connected mouse owns input even before the first movement
         if (recovery.active) { pointerActive = true; return }
@@ -3714,7 +3718,7 @@ class Scene(
         pressPitch = rayPitch()
         grabYaw = rayYaw()
         grabPitch = rayPitch()
-        if(h?.panel===mascot&&v9.available&&mouse.active){
+        if(h?.panel===mascot&&v9.available&&(mouse.active||directTouch)){
             mascotDragOrigin=living.point
             mascotScrollDepth=0f
             mascotDragDepth=h.t.coerceIn(1.4f,6f)
@@ -3831,7 +3835,7 @@ class Scene(
 
     private fun drag() {
         val p = pressed ?: return
-        if(p.panel===mascot&&v9.available&&mouse.active){
+        if(p.panel===mascot&&v9.available&&(mouse.active||directTouch)){
             mascotDirect.cancel()
             val origin=mascotDragOrigin?:return
             val dx=angle(rayYaw()-pressYaw);val dy=rayPitch()-pressPitch
@@ -3844,7 +3848,7 @@ class Scene(
             val next=V9Navigation.bounded(raw)
             val viewer=livingWorld.local(eye[0],eye[2])
             if(V9Navigation.distance(next,viewer)>=.9f&&living.relocate(next,livingObstacles())){
-                mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null
+                mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel()
             }
             return
         }
@@ -3926,7 +3930,7 @@ class Scene(
         pressed = null
         mascotDragOrigin=null
         if(p?.panel===mascot&&v9.available){
-            if(!gestureMoved&&mouseTap&&mascot.visible){
+            if(!gestureMoved&&(mouseTap||directTouch)&&mascot.visible){
                 val action=mascotDirect.tap(SystemClock.uptimeMillis(),p.x/V9LibraryGeometry.WIDTH,p.y/V9LibraryGeometry.HEIGHT)
                 if(action==V9DirectInteraction.Action.AFFECTION){
                     val zone=if(living.key=="idle")mascotDirect.zone(p.x/V9LibraryGeometry.WIDTH,p.y/V9LibraryGeometry.HEIGHT,living.mirrored) else V9DirectInteraction.Zone.OTHER
@@ -3986,7 +3990,7 @@ class Scene(
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
-            if(panel===mascot && (!v9.available||!mouse.active)) continue
+            if(panel===mascot && (!v9.available||!(mouse.active||directTouch))) continue
             // Visibility may change within the same batch of input events, before the next frame.
             val w=windows.firstOrNull { it.panel===panel }
             if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue
@@ -4138,7 +4142,7 @@ class Scene(
         if(isDown) mascotLastInput=now
         if(v9.available){
             updateLivingV9(dt,now)
-            val action=mascotDirect.tick(now,mascot.visible&&mouse.active&&!options.visible&&!scanning&&!homeVisible&&(!isDown||pressed?.panel===mascot),held=isDown)
+            val action=mascotDirect.tick(now,mascot.visible&&(mouse.active||!prefs.stereo)&&!options.visible&&!scanning&&!homeVisible&&(!isDown||pressed?.panel===mascot),held=isDown)
             if(action==V9DirectInteraction.Action.MENU&&!isDown)openMascotWheel()
         }else {
         mascot.visible=prefs.mascotVisible && (mascotTextures.isNotEmpty() || animationAvailable) && !scanning && cinema==null && !focusMode && !environment.isCamera
@@ -4339,7 +4343,7 @@ class Scene(
         glUniform1f(quad["uAlpha"], 1f)
         val mascotHit=hit?.takeIf{it.panel===mascot}
         val zone=mascotHit?.let{mascotDirect.zone(it.x/V9LibraryGeometry.WIDTH,it.y/V9LibraryGeometry.HEIGHT,living.mirrored)}?:V9DirectInteraction.Zone.OTHER
-        val feedback=V9InteractionFeedback.target(prefs.mascotFeedback&&v9.available&&mouse.active,
+        val feedback=V9InteractionFeedback.target(prefs.mascotFeedback&&v9.available&&(mouse.active||directTouch),
             mascotHit!=null&&!options.visible,pressed?.panel===mascot&&isDown&&gestureMoved,living.key=="idle",zone)
         when(feedback){
             V9InteractionFeedback.Target.FACE->glUniform4f(quad["uColor"],1f,.76f,.45f,.95f)

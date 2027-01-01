@@ -815,6 +815,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             when (action) {
                 MotionEvent.ACTION_DOWN -> {
                     touching = true
+                    s.beginDirectTouch()
                     touchX = x; touchY = y
                     aim(s)
                     looking = !s.press()
@@ -825,10 +826,13 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                         lookPitch = (lookPitch + (y - touchY) * MONO_FOV / height).coerceIn(-80f, 80f)
                     }
                     touchX = x; touchY = y
+                    aim(s)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touchX = x; touchY = y
                     aim(s)
                     if (action == MotionEvent.ACTION_CANCEL) s.cancelPress() else s.release()
+                    s.endDirectTouch()
                     touching = false
                     looking = false
                 }
