@@ -33,6 +33,7 @@ class Scene(
         fun openWindow(window: AppWindow)
         fun launchInDesktop(window: AppWindow, app: AppEntry)
         fun launchChatIn(window: AppWindow, app: AppEntry)
+        fun launchSearchIn(window:AppWindow,query:String)
         fun readClipboard(request:Long)
         fun writeClipboard(request:Long,value:String)
         fun closeWindow(window: AppWindow)
@@ -594,6 +595,14 @@ class Scene(
             VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
+            VoiceCommand.Kind.WEB_SEARCH -> {
+                val browser=windows.firstOrNull{!it.closed&&it.launchReady&&ChatBrowser.allowed(it.app.component.substringBefore('/'))}
+                if(browser==null)host.commandFeedback("Abra um navegador no desktop espacial primeiro.")
+                else{
+                    dismissOptions();restoreWindow(browser)
+                    host.launchSearchIn(browser,command.argument)
+                }
+            }
             VoiceCommand.Kind.MEDIA_PLAY,VoiceCommand.Kind.MEDIA_PAUSE,VoiceCommand.Kind.MEDIA_NEXT,VoiceCommand.Kind.MEDIA_PREVIOUS -> host.mediaCommand(command.kind)
             VoiceCommand.Kind.VOLUME_UP -> toast("Volume: " + host.volume(1))
             VoiceCommand.Kind.VOLUME_DOWN -> toast("Volume: " + host.volume(-1))

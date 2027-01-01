@@ -606,6 +606,17 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }
     }
 
+    override fun launchSearchIn(window:AppWindow,query:String){
+        io.execute {
+            if(window.closed||!window.launchReady||window.displayId<0)return@execute
+            val result=runCatching{
+                val service=shell.service?:error("Shizuku indisponível")
+                service.launchSearch(window.displayId,window.app.component.substringBefore('/'),query)
+            }
+            post{it.toast(if(result.isSuccess&&result.getOrNull()==null)"Pesquisa solicitada ao navegador" else "Não foi possível iniciar a pesquisa")}
+        }
+    }
+
     override fun launchChatIn(window: AppWindow, app: AppEntry) {
         io.execute {
             if (window.closed || !window.launchReady || window.displayId < 0) return@execute

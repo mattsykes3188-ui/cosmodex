@@ -23,4 +23,5 @@ interface IShellService {
     String desktopTasks(int displayId) = 11;
     oneway void mouse(int displayId, int action, float x, float y, int buttons, int changed, long downTime) = 12;
     String launchChat(int displayId, String packageName) = 13;
+    String launchSearch(int displayId, String packageName, String query) = 14;
 }

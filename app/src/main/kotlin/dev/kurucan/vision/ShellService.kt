@@ -119,6 +119,13 @@ class ShellService(base: Context) : IShellService.Stub() {
             "-f", "0x10000000", "-p", packageName))
     }
 
+    override fun launchSearch(displayId:Int,packageName:String,query:String):String?{
+        if(!displays.containsKey(displayId))return "Display closed"
+        if(!ChatBrowser.allowed(packageName))return "Browser not supported"
+        val url=V9WebSearch.url(query)?:return "Invalid query"
+        return runLaunch(listOf("am","start","--display",displayId.toString(),"-a","android.intent.action.VIEW","-d",url,"-f","0x10000000","-p",packageName))
+    }
+
     private fun runLaunch(args: List<String>): String? {
         val process = ProcessBuilder(args).redirectErrorStream(true).start()
         // Drain the pipe concurrently so readText cannot defeat the launch timeout.

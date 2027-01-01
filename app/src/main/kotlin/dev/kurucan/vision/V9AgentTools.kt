@@ -6,6 +6,7 @@ object V9AgentTools {
     fun single(raw:String):String? {
         val text=VoiceCommand.normalize(raw)
         val parsed=VoiceCommand.parse(raw)
+        if(parsed.kind==VoiceCommand.Kind.WEB_SEARCH)return raw
         if(parsed.kind in setOf(VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.HEAT_STATUS,VoiceCommand.Kind.BATTERY_STATUS))return raw
         if(text.length>160||Regex("\\b(nao|nunca|como|porque|quando|se|depois|e)\\b").containsMatchIn(text))return null
         if(V9VoiceCommand.parse(raw)!=null)return raw
