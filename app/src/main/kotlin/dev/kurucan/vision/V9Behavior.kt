@@ -91,6 +91,14 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         begin("walk",true,Phase.WALK)
         return true
     }
+    fun socialReady():Boolean=phase==Phase.IDLE&&!manual&&!pendingReply
+    fun reactSocial(event:V9Social.Event,obstacles:List<V9Navigation.Obstacle>):Boolean{
+        if(!socialReady())return false
+        val choices=if(event==V9Social.Event.NEAR)listOf("rc28_aceno","wave") else listOf("shy","wave","think")
+        val id=choices.firstOrNull{it in clips}?:return false
+        wait=maxOf(wait,10000f)
+        return play(id,true,obstacles)
+    }
     fun onAssistantReply(){pendingReply=true}
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false){
         if(!eligible||!dtMs.isFinite())return

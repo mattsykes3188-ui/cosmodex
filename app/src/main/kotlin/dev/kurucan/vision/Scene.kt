@@ -71,6 +71,8 @@ class Scene(
     }
     private val mascotContext=context.applicationContext
     private val v9=V9Library(mascotContext)
+    private val mascotSocial=V9Social()
+    private val mascotSocialPos=FloatArray(3)
     private val mascotAudio=mascotContext.getSystemService(android.media.AudioManager::class.java)
     private var mediaPollAt=0L
     private var mediaActive=false
@@ -2777,6 +2779,7 @@ class Scene(
             },
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
+            (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
     }
@@ -2826,6 +2829,14 @@ class Scene(
                     }
                 }
             }
+            livingWorld.position(living.point,mascotSocialPos)
+            val sx=mascotSocialPos[0]-eye[0];val sy=mascotSocialPos[1]+.35f-eye[1];val sz=mascotSocialPos[2]-eye[2]
+            val socialDistance=hypot(hypot(sx,sy),sz)
+            val alignment=-(sx*headNow[8]+sy*headNow[9]+sz*headNow[10])/socialDistance.coerceAtLeast(.01f)
+            val socialEvent=mascotSocial.tick(dt*1000f,socialDistance,alignment,
+                prefs.mascotSocial&&prefs.mascotRoutine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
+                mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
+            if(socialEvent!=null)living.reactSocial(socialEvent,obstacles)
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
