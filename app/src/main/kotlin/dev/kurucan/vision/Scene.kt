@@ -2900,6 +2900,7 @@ class Scene(
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
         mascotArrival.summon()
+        livingWelcomed=true
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
         mascotRestOnArrival=false;mascotSummon=if(follow)mascotFollowTarget() else mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
         living.resumeRoutine(livingObstacles())
@@ -3063,7 +3064,7 @@ class Scene(
             }
             if(conversationListening||conversationThinking||conversationSpeaking)mediaActive=mediaPresence.sample(now,false,true)
             val obstacles=livingObstacles()
-            if(!livingWelcomed&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
+            if(!livingWelcomed&&mascotSummon==null&&!homeVisible&&!options.visible&&!isDown){livingWelcomed=true;living.play("wave",true,obstacles)}
             if(quiet&&pressed?.panel!==mascot&&now>=mascotFollowAt){
                 mascotFollowAt=now+650L
                 val viewer=livingWorld.local(eye[0],eye[2])
@@ -3108,7 +3109,7 @@ class Scene(
             val socialEvent=mascotSocial.tick(dt*1000f,socialDistance,alignment,
                 prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
-            if(socialEvent!=null)living.reactSocial(socialEvent,obstacles)
+            if(socialEvent!=null&&!conversationListening&&!conversationThinking&&!conversationSpeaking)living.reactSocial(socialEvent,obstacles)
             val conversation=when{
                 !budget.routine||cinema!=null||mascotSummon!=null||!quiet->V9Conversation.State.IDLE
                 conversationListening->V9Conversation.State.LISTENING

@@ -200,7 +200,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             frame=frameFor(conversationElapsed, c.fps.coerceIn(2f,5f), "pingpong")
             return
         }
-        elapsed+=dt
+        elapsed=if(phase==Phase.ACTION)V9AnimationPacing.advance(elapsed,dt,c) else elapsed+dt
         when(phase){
             Phase.IDLE->{
                 frame=frameFor(elapsed,c.fps,"loop")
