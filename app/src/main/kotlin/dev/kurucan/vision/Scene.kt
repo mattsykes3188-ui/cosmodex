@@ -1031,8 +1031,8 @@ class Scene(
     }
     private fun buildMascotDanceMenu(){
         optionRows("MINERVA · Danças",listOf(
-            (if(living.danceLoop)"Parar sequência contínua" else "Todas as danças · loop") to {
-                if(living.danceLoop){living.stopDanceLoop();dismissOptions()}
+            (if(living.danceSequenceActive)"Parar sequência contínua" else "Todas as danças · loop") to {
+                if(living.danceSequenceActive){living.stopDanceLoop();dismissOptions()}
                 else{
                     ensureLivingAnchor();prefs.mascotVisible=true;livingWelcomed=true
                     mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null
@@ -1040,6 +1040,8 @@ class Scene(
                     else toast("Nenhuma dança disponível")
                 }
             },
+            (if(living.danceSequenceActive)"Sequência · ${living.danceSequencePosition}/${living.danceSequenceSize}" else "Sequência · inativa") to {buildMascotDanceMenu()},
+            "Próxima dança" to {if(living.skipDance()){dismissOptions();toast("Próxima dança")}else toast("Inicie uma sequência ativa primeiro")},
             "Loop das danças favoritas" to {
                 ensureLivingAnchor()
                 if(living.startDanceLoop(livingObstacles(),prefs.mascotFavorites())){
@@ -3044,6 +3046,7 @@ class Scene(
         optionRows("MINERVA · Estado atual",listOf(
             "Atividade · $activity" to {buildMascotDisposition()},
             "Animação · $clipTitle" to {buildMascotDisposition()},
+            (if(living.danceSequencePaused)"Playlist · pausada para conversa" else if(living.danceSequenceActive)"Playlist · ${living.danceSequencePosition}/${living.danceSequenceSize}" else "Playlist · inativa") to {buildMascotDanceMenu()},
             "Disposição · $mood" to {buildMascotDisposition()},
             "Energia virtual · ${state.energy.toInt()}%" to {buildMascotDisposition()},
             "Descansar" to {livingRequest("sit_floor")},

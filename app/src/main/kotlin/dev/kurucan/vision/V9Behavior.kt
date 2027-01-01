@@ -44,6 +44,16 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val dancing get()=phase==Phase.ACTION&&(key in dances||key in dancePlaylist)
     private var dialogueRequested=false
     private var playlistPausedForDialogue=false
+    val danceSequenceActive get()=danceLoop||playlistPausedForDialogue
+    val danceSequencePaused get()=playlistPausedForDialogue
+    val danceSequenceSize get()=if(danceSequenceActive)activePlaylist.size else 0
+    val danceSequencePosition get()=if(danceSequenceActive&&activePlaylist.isNotEmpty()&&playlistIndex>0)(playlistIndex-1)%activePlaylist.size+1 else 0
+    fun skipDance():Boolean{
+        if(!danceLoop||activePlaylist.isEmpty())return false
+        if(phase==Phase.ACTION&&key in dancePlaylist)idle()
+        danceClearWait=0f
+        return true
+    }
     private var socialIndex=0
     private var expressionIndex=0
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
