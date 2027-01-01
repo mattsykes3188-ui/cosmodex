@@ -3525,6 +3525,7 @@ class Scene(
     private fun drag() {
         val p = pressed ?: return
         if(p.panel===mascot&&v9.available&&mouse.active){
+            mascotDirect.cancel()
             val origin=mascotDragOrigin?:return
             val dx=angle(rayYaw()-pressYaw);val dy=rayPitch()-pressPitch
             if(!gestureMoved&&hypot(dx,dy)<.35f)return
@@ -3621,7 +3622,8 @@ class Scene(
             if(!gestureMoved&&mouseTap&&mascot.visible){
                 val action=mascotDirect.tap(SystemClock.uptimeMillis(),p.x/V9LibraryGeometry.WIDTH,p.y/V9LibraryGeometry.HEIGHT)
                 if(action==V9DirectInteraction.Action.AFFECTION){
-                    mascotDirect.affection(v9.clips.keys)?.let{livingRequest(it)}
+                    val zone=if(living.key=="idle")mascotDirect.zone(p.x/V9LibraryGeometry.WIDTH,p.y/V9LibraryGeometry.HEIGHT,living.mirrored) else V9DirectInteraction.Zone.OTHER
+                    mascotDirect.reaction(zone,v9.clips.keys)?.let{livingRequest(it)}
                 }
             }else mascotDirect.cancel()
             return
@@ -3829,7 +3831,7 @@ class Scene(
         if(isDown) mascotLastInput=now
         if(v9.available){
             updateLivingV9(dt,now)
-            val action=mascotDirect.tick(now,mascot.visible&&mouse.active&&!options.visible&&!scanning&&!homeVisible&&(!isDown||pressed?.panel===mascot))
+            val action=mascotDirect.tick(now,mascot.visible&&mouse.active&&!options.visible&&!scanning&&!homeVisible&&(!isDown||pressed?.panel===mascot),held=isDown)
             if(action==V9DirectInteraction.Action.MENU&&!isDown)openMascotWheel()
         }else {
         mascot.visible=prefs.mascotVisible && (mascotTextures.isNotEmpty() || animationAvailable) && !scanning && cinema==null && !focusMode && !environment.isCamera
