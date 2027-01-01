@@ -460,6 +460,20 @@ class Scene(
                     }})
                 }
             }
+            VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP -> {
+                val active=windows.filter{!it.closed}
+                val query=command.argument
+                val matches=if(query in listOf("janela","tela","janela atual","tela atual"))listOfNotNull(focused?.takeIf{!it.closed}) else V9AppVoice.matches(query,active.map{it.app.label}).map{active[it]}
+                fun applyWindow(win:AppWindow){
+                    dismissOptions()
+                    if(command.kind==VoiceCommand.Kind.MINIMIZE)minimizeWindow(win) else restoreWindow(win)
+                }
+                when(matches.size){
+                    0->toast("Janela não encontrada: $query")
+                    1->applyWindow(matches.first())
+                    else->{openOptions();optionRows("MINERVA · Qual janela?",matches.map{win->("${win.monitorSlot} · ${win.app.label}") to {applyWindow(win)}})}
+                }
+            }
             VoiceCommand.Kind.HOME -> { setHome(true); show(Tab.APPS) }
             VoiceCommand.Kind.SETTINGS -> { setHome(true); show(Tab.SETTINGS) }
             VoiceCommand.Kind.ENVIRONMENTS -> { setHome(true); show(Tab.ENVIRONMENTS) }
@@ -3037,6 +3051,7 @@ class Scene(
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
+            "Minimize Spotify / restaure Chrome" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
             "Venha aqui / me acompanhe" to {dismissOptions();host.requestVoice()},
             "Dance / sente-se / acene" to {host.requestVoice()},

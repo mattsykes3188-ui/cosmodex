@@ -8,7 +8,7 @@ object V9AgentTools {
         if(V9VoiceCommand.parse(raw)!=null)return raw
         val cmd=VoiceCommand.parse(raw)
         return when(cmd.kind){
-            VoiceCommand.Kind.OPEN,VoiceCommand.Kind.GATHER,VoiceCommand.Kind.RECENTER,
+            VoiceCommand.Kind.OPEN,VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP,VoiceCommand.Kind.GATHER,VoiceCommand.Kind.RECENTER,
             VoiceCommand.Kind.CINEMA_ON,VoiceCommand.Kind.CINEMA_OFF,VoiceCommand.Kind.BIGGER,
             VoiceCommand.Kind.SMALLER,VoiceCommand.Kind.NEARER,VoiceCommand.Kind.FARTHER,
             VoiceCommand.Kind.VOLUME_UP,VoiceCommand.Kind.VOLUME_DOWN,VoiceCommand.Kind.SETTINGS,

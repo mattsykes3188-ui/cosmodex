@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -51,6 +51,11 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)
+            }
+            for((kind,verbs) in listOf(Kind.MINIMIZE to listOf("minimize","minimizar","oculte a janela do"),Kind.FOCUS_APP to listOf("mostre","restaure","restaurar","traga"))){
+                val verb=verbs.firstOrNull{text.startsWith("$it ")}?:continue
+                val arg=text.removePrefix("$verb ").removePrefix("a janela do ").removePrefix("a janela da ").removePrefix("o aplicativo ").removePrefix("o ").removePrefix("a ").trim()
+                if(arg.isNotBlank()&&!Regex("\\b(e|depois|como|quando|se)\\b").containsMatchIn(arg))return VoiceCommand(kind,arg)
             }
             val prefix = listOf("abrir ", "abra ", "abre ", "iniciar ", "inicie ", "executar ", "execute ", "lance ", "coloque ").firstOrNull { text.startsWith(it) }
             if (prefix != null) {
