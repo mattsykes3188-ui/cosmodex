@@ -3099,7 +3099,7 @@ class Scene(
             val initiativeEvent=initiative.tick(now,prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
             if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
-            if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&!expressionAwaitingSpeech&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
+            if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&(!expressionAwaitingSpeech||now>=expressionReadyAt)&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
                 pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;expressionAwaitingSpeech=false;living.express(expression,obstacles)}}
             }
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine&&!dialogueActive,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
