@@ -137,10 +137,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private val assistantExecutor = Executors.newSingleThreadExecutor()
     private var assistantJob: java.util.concurrent.Future<*>? = null
     private var assistantGeneration = 0
-    private fun handlePhrase(phrase: String) {
-        val question = AssistantQuestion.extract(phrase)
+    private fun handlePhrase(phrase: String, askAssistant: Boolean = false) {
+        val question = if (askAssistant) phrase.trim() else AssistantQuestion.extract(phrase)
         if (question == null) { post { it.voiceCommand(phrase) }; return }
-        if (question.isBlank()) { post { it.toast("Diga: pergunte à IA, seguido da pergunta") }; return }
+        if (question.isBlank()) { post { it.toast(if (askAssistant) "Diga sua pergunta" else "Diga: pergunte à IA, seguido da pergunta") }; return }
         val config = AssistantClient.config(this)
         if (config == null) { post { it.showAssistant(question, "IA desativada. Configure o servidor na tela inicial.") }; return }
         if (assistantJob?.isDone == false) { post { it.toast("Já existe uma pergunta em andamento") }; return }
@@ -162,6 +162,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         }
     }
     private var voiceTimeout: Runnable? = null
+    private var assistantVoice = false
     private val voicePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val wasWake = permissionForWake
         permissionForWake = false
@@ -171,7 +172,11 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         } else if (started) post { it.toast("Microfone não autorizado") }
     }
 
-    override fun requestVoice() = runOnUiThread {
+    override fun requestVoice() = requestVoice(false)
+
+    override fun requestAssistantVoice() = requestVoice(true)
+
+    private fun requestVoice(askAssistant: Boolean) = runOnUiThread {
         if (!started || isFinishing) return@runOnUiThread
         speechEpoch++
         speaker.stop()
@@ -180,12 +185,17 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             stopVoice()
             post { it.toast("Escuta encerrada") }
         } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            assistantVoice = askAssistant
             permissionForWake = false
             voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-        } else beginVoice()
+        } else {
+            assistantVoice = askAssistant
+            beginVoice()
+        }
     }
 
     private fun stopVoice() {
+        assistantVoice = false
         voiceTimeout?.let { main.removeCallbacks(it) }
         voiceTimeout = null
         val current = recognizer
@@ -222,6 +232,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== current) return
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    val askAssistant = assistantVoice
                     stopVoice()
                     if (!started) return
                     if (wake) {
@@ -231,7 +242,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                             beginVoice()
                         } else if (wakeArmed) retryWake()
                     } else if (phrase.isNullOrBlank()) post { it.toast("Nenhum comando reconhecido") }
-                    else handlePhrase(phrase)
+                    else handlePhrase(phrase, askAssistant)
                 }
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

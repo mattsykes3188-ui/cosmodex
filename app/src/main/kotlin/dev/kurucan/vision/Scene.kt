@@ -46,6 +46,7 @@ class Scene(
         fun volume(step: Int): String
         fun exit()
         fun requestVoice()
+        fun requestAssistantVoice()
         fun toggleWake()
         fun replayAssistant()
         fun silenceAssistant()
@@ -2506,7 +2507,7 @@ class Scene(
         mascotUntil=if(duration>0L) SystemClock.uptimeMillis()+duration else 0L
         mascot.elements.clear()
         mascot.add(Element(0f,0f,MascotWorld.HEIGHT*MinervaMascot.WIDTH/MinervaMascot.HEIGHT,MascotWorld.HEIGHT,Shaders.IMAGE).apply {
-            tex=mascotTextures[mascotPose]; blocks=false
+            tex=mascotTextures[mascotPose]; onClick=host::requestAssistantVoice
         })
     }
 
@@ -2515,7 +2516,7 @@ class Scene(
         val element=mascot.elements.firstOrNull()
         val w=MascotWorld.HEIGHT*MascotMotion.WIDTH/MascotMotion.HEIGHT
         if(element!=null) { element.tex=tex; element.w=w; element.h=MascotWorld.HEIGHT }
-        else mascot.add(Element(0f,0f,w,MascotWorld.HEIGHT,Shaders.IMAGE).apply { this.tex=tex;blocks=false })
+        else mascot.add(Element(0f,0f,w,MascotWorld.HEIGHT,Shaders.IMAGE).apply { this.tex=tex;onClick=host::requestAssistantVoice })
     }
     private fun playMascot(clip:MascotMotion.Clip,automatic:Boolean=false) {
         if(!MascotAnimationAtlas.supports(mascotContext,clip)) { toast("Importe a biblioteca correspondente");return }
@@ -2640,7 +2641,7 @@ class Scene(
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
                 val e=mascot.elements.firstOrNull()
-                if(e==null)mascot.add(Element(0f,0f,V9LibraryGeometry.WIDTH,V9LibraryGeometry.HEIGHT,Shaders.IMAGE).apply{this.tex=tex;blocks=false})
+                if(e==null)mascot.add(Element(0f,0f,V9LibraryGeometry.WIDTH,V9LibraryGeometry.HEIGHT,Shaders.IMAGE).apply{this.tex=tex;onClick=host::requestAssistantVoice})
                 else{e.tex=tex;e.w=V9LibraryGeometry.WIDTH;e.h=V9LibraryGeometry.HEIGHT}
             }
         }
@@ -3389,7 +3390,6 @@ class Scene(
     private fun pick(): Hit? {
         if (!pointerActive) return null
         for (panel in if(options.visible) listOf(options) else panels()) {
-            if(panel===mascot) continue
             // Visibility may change within the same batch of input events, before the next frame.
             val w=windows.firstOrNull { it.panel===panel }
             if(w!=null && !FocusPolicy.visible(w.minimized,homeVisible,scanning,w.monitorSlot,cinema?.monitorSlot ?: 0,focusMode,focused?.monitorSlot ?: 0)) continue
