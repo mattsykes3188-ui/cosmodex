@@ -8,6 +8,7 @@ local.properties
 *.aab
 
 # Signing secrets
+.signing/
 keystore.properties
 *.jks
 *.keystore
