@@ -793,11 +793,14 @@ class Scene(
         invalidateClipboardMenu()
         clearPalette()
         centerOpen=false; centerReadings.clear()
+        if(!title.startsWith("MINERVA · Galeria"))mascotGallery=emptyList()
         optionsTitle=title; optionsRows=rows; optionsPage=0; optionsBack=back; optionsSelected=-1
         renderOptions()
     }
 
+    private var mascotGallery:List<V9Clip> = emptyList()
     private fun renderOptions() {
+        if(mascotGallery.isNotEmpty()&&optionsTitle.startsWith("MINERVA · Galeria")){renderMascotGallery();return}
         if(optionsTitle=="MINERVA · Roda de ações"){renderMascotWheel();return}
         val count=SpatialStyle.pages(optionsRows.size)
         optionsPage=optionsPage.coerceIn(0,count-1)
@@ -886,9 +889,37 @@ class Scene(
         ),::buildOptions)
     }
     private fun buildMascotWheelGroup(title:String,filter:(V9Clip)->Boolean){
-        optionRows("MINERVA · "+title,v9.clips.values.filter{it.kind!="bust"&&filter(it)}.map{c->
+        mascotGallery=v9.clips.values.filter{it.kind!="bust"&&filter(it)}
+        optionRows("MINERVA · Galeria $title",mascotGallery.map{c->
             c.title to {if(c.mode=="poses")buildLivingPoses(c) else livingRequest(c.id)}
         },::openMascotWheel)
+    }
+    private fun renderMascotGallery(){
+        val count=SpatialStyle.pages(mascotGallery.size)
+        optionsPage=optionsPage.coerceIn(0,count-1)
+        options.rebuild{
+            options.add(Element(0f,0f,1.65f,1.18f,Shaders.SOLID).apply{
+                radius=.08f;color=SpatialStyle.surface();blocks=true
+            })
+            label(options,optionsTitle.removePrefix("MINERVA · "),-.72f,.48f,.045f,650,28f,align=-1f).z=.012f
+            button(options,Glyph.CLOSE,.71f,.48f,.10f){dismissOptions()}
+            SpatialStyle.range(mascotGallery.size,optionsPage).forEachIndexed{i,index->
+                val c=mascotGallery[index]
+                val x=(i%3-1)*.49f;val y=.18f-(i/3)*.40f
+                options.add(Element(x,y,.45f,.37f,Shaders.SOLID).apply{
+                    radius=.045f;color=if(optionsSelected==index)SpatialStyle.selected() else SpatialStyle.control()
+                    onClick=optionsRows[index].second
+                })
+                val tex=v9.thumbnail(c.id)
+                if(tex!=0)options.add(Element(x,y+.035f,.19f,.23f,Shaders.IMAGE).apply{this.tex=tex;z=.01f;blocks=false})
+                label(options,c.title,x,y-.125f,.027f,600,17f).z=.015f
+            }
+            button(options,Glyph.BACK,-.68f,-.50f,.09f){
+                if(optionsPage>0){optionsPage--;optionsSelected=-1;renderOptions()}else openMascotWheel()
+            }
+            label(options,"${optionsPage+1} / $count",0f,-.50f,.029f,600)
+            if(optionsPage+1<count)button(options,Glyph.NEXT,.68f,-.50f,.09f){optionsPage++;optionsSelected=-1;renderOptions()}
+        }
     }
 
     private fun handleMenuKey(code:Int,repeat:Int) {
@@ -3498,6 +3529,7 @@ class Scene(
                 if(e.secondaryChrome && w!=null && !SpatialStyle.chromeVisible(w===focused || w===cinema,isDown && pressed?.panel===panel)) continue
                 if (e.alpha < 0.4f || !(e.interactive || e.blocks)) continue
                 if (abs(x - e.x) <= e.w / 2 + e.hitPad && abs(y - e.y) <= e.h / 2 + e.hitPad) {
+                    if(panel===mascot&&!v9.hit(e.tex,(x-e.x)/e.w+.5f,.5f-(y-e.y)/e.h,living.mirrored))continue
                     if (e.interactive) return Hit(panel, e, x - e.x, y - e.y, t)
                     blocked = true
                 }
@@ -3784,7 +3816,8 @@ class Scene(
         else if(stableFeedback) {
             val f=SpatialStyle.feedback(e.hover,e.press)
             glUniform4f(program["uColor"],SpatialStyle.shade(e.color[0],f),SpatialStyle.shade(e.color[1],f),SpatialStyle.shade(e.color[2],f),e.color[3])
-        } else glUniform4fv(program["uColor"], 1, e.color, 0)
+        } else if(panel===mascot&&v9.available&&mouse.active)glUniform4f(program["uColor"],1f,1f-e.hover*.08f,1f-e.hover*.18f,1f)
+        else glUniform4fv(program["uColor"], 1, e.color, 0)
         val h = hit
         if (h != null && h.element === e) glUniform2f(program["uHit"], h.x, h.y)
         else glUniform2f(program["uHit"],0f,0f)

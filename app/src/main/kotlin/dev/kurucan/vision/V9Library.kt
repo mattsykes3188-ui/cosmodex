@@ -33,6 +33,39 @@ class V9Library(private val context:Context){
     private var loaded=""
     private var extendedPage=""
     private var extendedTextures=intArrayOf()
+    private val masks=mutableMapOf<Int,V9HitMask>()
+    private val thumbnails=linkedMapOf<String,Int>()
+    private fun spriteTexture(cell:Bitmap):Int{
+        val id=Gl.texture(cell)
+        val tiny=Bitmap.createScaledBitmap(cell,48,56,false)
+        try{
+            val pixels=IntArray(48*56)
+            tiny.getPixels(pixels,0,48,0,0,48,56)
+            masks[id]=V9HitMask(48,56,BooleanArray(pixels.size){(pixels[it] ushr 24)>=48})
+        }finally{if(tiny!==cell)tiny.recycle()}
+        return id
+    }
+    private fun releaseSprite(id:Int){masks.remove(id);Gl.delete(id)}
+    fun hit(tex:Int,u:Float,v:Float,mirrored:Boolean):Boolean=
+        masks[tex]?.contains(u,v,mirrored)?:false
+    /** Independent small preview cache: never evicts active character frames. */
+    fun thumbnail(id:String):Int{
+        thumbnails[id]?.let{return it}
+        val clip=clips[id]?:return 0
+        val file=if(clip.timing.isNotEmpty())"$dir/extended/$id/0.webp" else "$dir/atlases/$id.webp"
+        return runCatching{
+            val opts=BitmapFactory.Options().apply{inSampleSize=2}
+            val atlas=context.assets.open(file).use{BitmapFactory.decodeStream(it,null,opts)}?:return 0
+            try{
+                val w=atlas.width/4;val h=atlas.height/2
+                val cell=Bitmap.createBitmap(atlas,w*2,0,w,h)
+                try{
+                    val preview=Bitmap.createScaledBitmap(cell,96,110,true)
+                    try{Gl.texture(preview).also{thumbnails[id]=it}}finally{if(preview!==cell)preview.recycle()}
+                }finally{cell.recycle()}
+            }finally{atlas.recycle()}
+        }.getOrDefault(0)
+    }
     private fun extendedTexture(id:String,frame:Int):Int{
         val count=clips[id]?.timing?.size?:return 0
         val index=frame.coerceIn(0,count-1)
@@ -47,12 +80,12 @@ class V9Library(private val context:Context){
                     require(w==640&&h==736)
                     for(i in 0 until minOf(8,count-page*8)){
                         val cell=Bitmap.createBitmap(bitmap,i%4*w,i/4*h,w,h)
-                        try{next.add(Gl.texture(cell))}finally{cell.recycle()}
+                        try{next.add(spriteTexture(cell))}finally{cell.recycle()}
                     }
                 }finally{bitmap.recycle()}
-                extendedTextures.forEach(Gl::delete)
+                extendedTextures.forEach(::releaseSprite)
                 extendedTextures=next.toIntArray();extendedPage=key
-            }catch(e:Exception){next.forEach(Gl::delete);return 0}
+            }catch(e:Exception){next.forEach(::releaseSprite);return 0}
         }
         return extendedTextures.getOrElse(index%8){0}
     }
@@ -65,11 +98,11 @@ class V9Library(private val context:Context){
                 require(atlas.width==w*4&&atlas.height==h*2)
                 for(i in 0..7){
                     val cell=Bitmap.createBitmap(atlas,i%4*w,i/4*h,w,h)
-                    try{ids.add(Gl.texture(cell))}finally{cell.recycle()}
+                    try{ids.add(spriteTexture(cell))}finally{cell.recycle()}
                 }
             }finally{atlas.recycle()}
             ids.toIntArray()
-        }catch(e:Exception){ids.forEach(Gl::delete);intArrayOf()}
+        }catch(e:Exception){ids.forEach(::releaseSprite);intArrayOf()}
     }
     fun texture(id:String,frame:Int):Int{
         if(!available)return 0
@@ -78,12 +111,12 @@ class V9Library(private val context:Context){
             val tex=extendedTexture(id,frame)
             return if(tex!=0)tex else idle[0]
         }
-        if(extendedTextures.isNotEmpty()){extendedTextures.forEach(Gl::delete);extendedTextures=intArrayOf();extendedPage=""}
+        if(extendedTextures.isNotEmpty()){extendedTextures.forEach(::releaseSprite);extendedTextures=intArrayOf();extendedPage=""}
         if(id=="idle"||id !in clips)return idle[frame.coerceIn(0,7)]
         if(loaded!=id){
             val next=load(id)
             if(next.isEmpty())return idle[frame.coerceIn(0,7)]
-            active.forEach(Gl::delete);active=next;loaded=id
+            active.forEach(::releaseSprite);active=next;loaded=id
         }
         return active.getOrElse(frame.coerceIn(0,7)){idle[0]}
     }
