@@ -24,6 +24,10 @@ class Prefs(context: Context) {
     var mascotMusic by bool("mascotMusic", true)
     var mascotSocial by bool("mascotSocial", true)
     var mascotFeedback by bool("mascotFeedback", true)
+    var mascotBehaviorMemory by bool("mascotBehaviorMemory",false)
+    fun mascotBehaviorCounts():Map<String,Int> = (store.getStringSet("mascot_behavior_counts",emptySet())?:emptySet()).mapNotNull{entry->val parts=entry.split(":",limit=2);val count=parts.getOrNull(1)?.toIntOrNull();if(count!=null&&parts[0].matches(Regex("[a-z0-9_]{1,64}")))parts[0] to count.coerceIn(0,1000) else null}.toMap()
+    fun recordMascotBehavior(id:String){if(mascotBehaviorMemory)store.edit().putStringSet("mascot_behavior_counts",V9BehaviorMemory.record(mascotBehaviorCounts(),id).map{(key,count)->"$key:$count"}.toSet()).apply()}
+    fun clearMascotBehavior(){store.edit().remove("mascot_behavior_counts").apply()}
     var mascotExtendedWake by bool("mascotExtendedWake", false)
     fun mascotPosition(slot:Int):V9SpatialMemory.Saved? =
         V9SpatialMemory.decode(store.getString(V9SpatialMemory.key(environment,slot),null))
