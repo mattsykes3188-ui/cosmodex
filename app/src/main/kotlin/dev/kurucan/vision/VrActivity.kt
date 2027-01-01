@@ -227,7 +227,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     if (answer.success && prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
                         dialogueReply=dialogue.active(SystemClock.uptimeMillis())&&prefs.continuousDialogue
                         dialogueSpoke=false
-                        speaker.speak(answer.text, prefs.speechRate, if(prefs.fishSpeech)config else null)
+                        speaker.speak(answer.text, V9VoiceDelivery.rate(prefs.speechRate,answer.expression,prefs.mascotExpressiveVoice), if(prefs.fishSpeech)config else null)
                     }
                 }
             }

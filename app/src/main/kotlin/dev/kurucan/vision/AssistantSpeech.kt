@@ -75,7 +75,16 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit, 
                     val media=android.media.MediaPlayer();player=media
                     media.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     media.setDataSource(file.absolutePath)
-                    media.setOnPreparedListener{if(player===it&&ticket==generation){try{it.playbackParams=it.playbackParams.setSpeed(ratePercent.coerceIn(75,125)/100f)}catch(_:Exception){};it.start();speaking(true)}}
+                    media.setOnPreparedListener{prepared->
+                        if(player===prepared&&ticket==generation){
+                            val started=runCatching{
+                                runCatching{prepared.playbackParams=prepared.playbackParams.setSpeed(ratePercent.coerceIn(75,125)/100f)}
+                                prepared.start()
+                            }.isSuccess
+                            if(started)speaking(true)
+                            else{releasePlayer();speaking(false);feedback("Falha na reprodução Fish Audio · voz offline");speakOffline(text,ratePercent)}
+                        }
+                    }
                     media.setOnCompletionListener{if(player===it){releasePlayer();speaking(false)}}
                     media.setOnErrorListener{m,_,_->if(player===m){releasePlayer();speaking(false);feedback("Falha na voz Fish Audio");speakOffline(text,ratePercent)};true}
                     media.prepareAsync()

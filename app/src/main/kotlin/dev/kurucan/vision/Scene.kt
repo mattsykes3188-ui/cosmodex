@@ -3253,6 +3253,7 @@ class Scene(
             },
             "Personalidade · "+V9ActivityProfile.from(prefs.mascotActivityProfile).title to {buildMascotActivityProfile()},
             "Memória comportamental" to {buildMascotBehaviorMemory()},
+            (if(prefs.mascotExpressiveVoice)"Ritmo vocal expressivo · ON" else "Ritmo vocal expressivo · OFF") to {prefs.mascotExpressiveVoice=!prefs.mascotExpressiveVoice;buildLivingRoutine()},
             "Retomar rotina / repouso" to {ensureLivingAnchor();living.resumeRoutine(livingObstacles());dismissOptions()},
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
