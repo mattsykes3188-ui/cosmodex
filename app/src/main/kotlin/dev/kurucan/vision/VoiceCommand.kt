@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -72,6 +72,14 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
                 val query=text.removePrefix(search).trim()
                 if(V9WebSearch.url(query)!=null&&!Regex("\\b(e depois|depois|em seguida)\\b").containsMatchIn(query))return VoiceCommand(Kind.WEB_SEARCH,query)
             }
+            val routines=listOf("trabalho","pessoal","producao")
+            for((slot,name) in routines.withIndex()){
+                if(text in listOf("restaure o espaco $name","ative a rotina $name","abra meu espaco $name","restaurar rotina $name"))return VoiceCommand(Kind.RESTORE_ROUTINE,slot.toString())
+                if(text in listOf("salve a rotina $name","salvar rotina $name","salve este espaco como $name"))return VoiceCommand(Kind.SAVE_ROUTINE,slot.toString())
+            }
+            if(text=="vamos trabalhar")return VoiceCommand(Kind.RESTORE_ROUTINE,"0")
+            if(text=="modo pessoal")return VoiceCommand(Kind.RESTORE_ROUTINE,"1")
+            if(text=="vamos produzir")return VoiceCommand(Kind.RESTORE_ROUTINE,"2")
             val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)

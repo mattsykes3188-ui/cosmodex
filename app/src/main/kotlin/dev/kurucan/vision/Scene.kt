@@ -597,6 +597,20 @@ class Scene(
             VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
+            VoiceCommand.Kind.RESTORE_ROUTINE,VoiceCommand.Kind.SAVE_ROUTINE -> {
+                val slot=command.argument.toIntOrNull()
+                if(slot==null||slot !in 0..2){toast("Rotina inválida");return}
+                val name=listOf("Trabalho","Pessoal","Produção")[slot]
+                if(command.kind==VoiceCommand.Kind.SAVE_ROUTINE){
+                    openOptions()
+                    optionRows("MINERVA · Salvar rotina $name?",listOf(
+                        "Confirmar · salvar layout atual" to {dismissOptions();saveWorkspace(slot)},
+                        "Cancelar" to {dismissOptions()}
+                    ))
+                }else if(prefs.workspaceSnapshot(slot)==null){
+                    host.commandFeedback("A rotina $name ainda não foi salva. Organize suas janelas e diga: salve a rotina $name.")
+                }else restoreWorkspace(slot)
+            }
             VoiceCommand.Kind.WEB_SEARCH -> {
                 val browser=windows.firstOrNull{!it.closed&&it.launchReady&&ChatBrowser.allowed(it.app.component.substringBefore('/'))}
                 if(browser==null)host.commandFeedback("Abra um navegador no desktop espacial primeiro.")
@@ -3179,6 +3193,8 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Vamos trabalhar / vamos produzir" to {dismissOptions();host.requestVoice()},
+            "Salve a rotina trabalho / pessoal" to {dismissOptions();host.requestVoice()},
             "Histórico de comandos" to {buildCommandHistory()},
             "Pause a música / próxima música" to {dismissOptions();host.requestVoice()},
             "Retome a música / música anterior" to {dismissOptions();host.requestVoice()},
