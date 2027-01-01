@@ -97,9 +97,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(!destination.x.isFinite()||!destination.z.isFinite()||"walk" !in clips)return false
         if(phase==Phase.STAND)return false
         if(seated||phase==Phase.SIT_DOWN){play("idle",true,obstacles);return false}
-        val route=V9Navigation.route(point,destination,obstacles)?:return false
         if(V9Navigation.distance(point,destination)<.12f)return true
         if(phase==Phase.WALK&&target?.id=="user"&&V9Navigation.distance(target!!.point,destination)<.25f)return true
+        val route=V9Navigation.route(point,destination,obstacles)?:return false
         danceLoop=false;idle();manual=false;watching=false
         target=V9Navigation.Spot("user",destination);path=route.toMutableList()
         begin("walk",true,Phase.WALK)

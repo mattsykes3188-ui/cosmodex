@@ -2878,10 +2878,14 @@ class Scene(
         val a=Math.toRadians(headYawNow().toDouble())
         return V9Navigation.bounded(livingWorld.local(eye[0]-(kotlin.math.sin(a)*1.55).toFloat(),eye[2]-(kotlin.math.cos(a)*1.55).toFloat()))
     }
+    private fun mascotFollowTarget():V9Navigation.Point?{
+        val viewer=livingWorld.local(eye[0],eye[2])
+        return V9CompanionFollow.target(living.point,viewer,mascotNearTarget(),livingObstacles())
+    }
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
-        mascotRestOnArrival=false;mascotSummon=mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
+        mascotRestOnArrival=false;mascotSummon=if(follow)mascotFollowTarget() else mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
         living.resumeRoutine(livingObstacles())
     }
     private fun moveMascotAside(){
@@ -3046,8 +3050,8 @@ class Scene(
                 mascotFollowAt=now+650L
                 val viewer=livingWorld.local(eye[0],eye[2])
                 val previous=mascotFollowEye
-                if(mascotFollow&&previous!=null&&V9Navigation.distance(viewer,previous)>.65f){
-                    mascotFollowEye=viewer;mascotSummon=mascotNearTarget();mascotSummonFailures=0
+                if(mascotFollow&&mascotSummon==null&&budget.routine&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&V9CompanionFollow.needsMove(living.point,viewer,previous)){
+                    mascotFollowEye=viewer;mascotSummon=mascotFollowTarget();mascotSummonFailures=0
                 }
                 mascotSummon?.let{destination->
                     if(V9Navigation.distance(living.point,destination)<.15f){
