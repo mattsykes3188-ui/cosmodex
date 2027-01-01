@@ -179,6 +179,7 @@ class StartActivity : ComponentActivity() {
             val configured = AssistantClient.config(this@StartActivity) != null
             addView(label(if (configured) "Conectado a um servidor configurado. Diga: pergunte à IA..." else "Desativado. Os comandos locais continuam disponíveis.", 15f, 400, 0.8f))
             addView(button("Configurar IA", false) { configureAssistant() }, params(top = 12))
+            addView(button("Memória da Minerva",false){configureMemory()},params(top=8))
             addView(toggle("Ler respostas em voz alta", prefs.speakAnswers) { prefs.speakAnswers = it })
             addView(label("Ativação experimental: no VR, selecione o ícone de ondas ou botão L1. Diga apenas Ei, Link; depois diga o comando. A escuta local dura até 60 segundos e termina ao sair do VR.", 13f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(label("Velocidade da voz: ${prefs.speechRate}%", 15f, 500, 0.85f))
@@ -229,6 +230,17 @@ class StartActivity : ComponentActivity() {
             }else voice.error="Confira a chave e o ID da voz"
         }}
         dialog.show()
+    }
+
+    private fun configureMemory(){
+        MinervaMemory(this).use{memory->
+            val enabled=memory.enabled()
+            android.app.AlertDialog.Builder(this).setTitle("Memória da Minerva")
+                .setMessage("Histórico local: ${memory.count()} conversas. Quando ativa, até 3 interações anteriores resumidas por limite de tamanho são enviadas ao servidor junto com a pergunta. Não registra microfone nem telas.")
+                .setPositiveButton(if(enabled)"Desativar" else "Ativar"){_,_->MinervaMemory(this).use{it.setEnabled(!enabled)};render()}
+                .setNeutralButton("Apagar histórico"){_,_->android.app.AlertDialog.Builder(this).setMessage("Apagar todas as conversas salvas neste celular?").setPositiveButton("Apagar"){_,_->MinervaMemory(this).use{it.clearHistory()};render()}.setNegativeButton("Cancelar",null).show()}
+                .setNegativeButton("Fechar",null).show()
+        }
     }
 
     private fun configureAssistant() {

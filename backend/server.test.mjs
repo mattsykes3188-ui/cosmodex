@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAssistantHandler, createAssistantServer, parseExpression } from './server.mjs';
+import { createAssistantHandler, createAssistantServer, parseExpression, contextualInput } from './server.mjs';
 
 const token = 'a'.repeat(48);
 
@@ -138,4 +138,9 @@ test('expressive client requests receive validated speech and expression',async(
   const handler=createAssistantHandler({COSMODEX_ACCESS_TOKEN:token,XAI_API_KEY:'test'},async()=>Response.json({output:[{type:'message',content:[{type:'output_text',text:'{"answer":"Olá!","expression":"greeting"}'}]}]}));
   await handler({method:'POST',url:'/api/ask',body:{question:'Oi',expressive:true},headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}},{writeHead(status){result={status}},end(body){result.body=JSON.parse(body)}});
   assert.deepEqual(result,{status:200,body:{answer:'Olá!',expression:'greeting'}});
+});
+
+test('conversation history is bounded and malformed items are ignored',()=>{
+  const input=JSON.parse(contextualInput('Atual',[{question:'antiga',answer:'antiga'},{question:'q',answer:'a'.repeat(900)},null,{question:'última',answer:'ok'}]));
+  assert.equal(input.current_question,'Atual');assert.equal(input.prior_conversation.length,2);assert.equal(input.prior_conversation[0].answer.length,400);
 });

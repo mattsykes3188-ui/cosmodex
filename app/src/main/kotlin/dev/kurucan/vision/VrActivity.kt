@@ -149,7 +149,11 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lastAnswer = ""
         post { it.conversationThinking(true);it.showAssistant(question, "Consultando a IA…") }
         assistantJob = assistantExecutor.submit {
-            val answer = AssistantClient.ask(config, question)
+            val answer = MinervaMemory(this).use { memory ->
+                val response=AssistantClient.ask(config,question,memory.recent())
+                if(response.success)memory.record(question,response.text)
+                response
+            }
             main.post {
                 if (started && generation == assistantGeneration) {
                     lastAnswer = if(answer.success)answer.text else ""
