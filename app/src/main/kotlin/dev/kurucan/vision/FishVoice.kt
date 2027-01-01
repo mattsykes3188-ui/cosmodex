@@ -8,18 +8,19 @@ import java.io.File
 
 /** Opt-in personal device configuration. Never embed a shared API key in the APK. */
 object FishVoice {
+    const val DEFAULT_VOICE_ID="ea3bf7f7c7af4b59be4715013e1c4428"
     class Config(val key:String,val voice:String,val model:String)
     private fun prefs(c:Context)=c.getSharedPreferences("minerva_fish_voice",Context.MODE_PRIVATE)
     fun config(c:Context):Config?{
         val p=prefs(c)
         val key=p.getString("key","").orEmpty()
-        val voice=p.getString("voice","").orEmpty()
+        val voice=p.getString("voice",DEFAULT_VOICE_ID).orEmpty().ifBlank{DEFAULT_VOICE_ID}
         val model=p.getString("model","s3-pro-free").orEmpty()
         return if(valid(key,voice,model))Config(key,voice,model) else null
     }
     private fun valid(key:String,voice:String,model:String)=key.length in 16..512&&key.all{it.isLetterOrDigit()||it in "-_."}&&voice.matches(Regex("[a-fA-F0-9]{32}"))&&model in listOf("s3-pro","s3-pro-free")
     fun save(c:Context,key:String,voice:String,model:String):Boolean{
-        val k=key.trim();val v=voice.trim()
+        val k=key.trim();val v=voice.trim().ifBlank{DEFAULT_VOICE_ID}
         if(!valid(k,v,model))return false
         prefs(c).edit().putString("key",k).putString("voice",v).putString("model",model).apply()
         return true

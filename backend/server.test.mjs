@@ -113,3 +113,16 @@ test('speech provider failure exposes only the upstream status', async () => {
   assert.equal(result.status, 502);
   assert.deepEqual(result.body, {error:'speech provider unavailable', providerStatus:402});
 });
+
+
+test('official Minerva voice is selected when no override is configured', async () => {
+  let voice;
+  const handler = createAssistantHandler({COSMODEX_ACCESS_TOKEN:token, XAI_API_KEY:'xai-test', FISH_API_KEY:'fish-test'}, async (url, options) => {
+    voice = JSON.parse(options.body).reference_id;
+    return new Response(Buffer.from([0x49,0x44,0x33,0]), {headers:{'content-type':'audio/mpeg'}});
+  });
+  let status;
+  await handler({method:'POST',url:'/api/speak',body:{text:'Olá'},headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}},{writeHead(s){status=s;},end(){}});
+  assert.equal(status,200);
+  assert.equal(voice,'ea3bf7f7c7af4b59be4715013e1c4428');
+});

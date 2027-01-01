@@ -12,7 +12,7 @@ export function createAssistantHandler(env = process.env, upstreamFetch = fetch)
   const model = provider === 'grok' ? (env.XAI_MODEL || 'grok-4.7') : env.OPENAI_MODEL;
   const fishKey = env.FISH_API_KEY;
   const fishModel = env.FISH_MODEL || 's3-pro';
-  const fishVoice = env.FISH_VOICE_ID;
+  const fishVoice = env.FISH_VOICE_ID?.trim() || 'ea3bf7f7c7af4b59be4715013e1c4428';
   if (!tokenPattern.test(token || '') || !['grok', 'openai'].includes(provider) || !key || !model) {
     throw new Error('Configure COSMODEX_ACCESS_TOKEN and either XAI_API_KEY (Grok) or OPENAI_API_KEY plus OPENAI_MODEL.');
   }

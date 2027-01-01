@@ -10,7 +10,7 @@ Configuração do servidor:
 - `AI_PROVIDER`: opcional, `grok` ou `openai`. Para manter OpenAI, configure `AI_PROVIDER=openai`, `OPENAI_API_KEY` e `OPENAI_MODEL`.
 - `FISH_API_KEY`: habilita a rota `/speak` de síntese de voz.
 - `FISH_MODEL`: padrão `s3-pro`.
-- `FISH_VOICE_ID`: opcional, ID `reference_id` de uma voz da Fish Audio. Sem ele, usa a voz padrão do serviço.
+- `FISH_VOICE_ID`: padrão oficial da Minerva `ea3bf7f7c7af4b59be4715013e1c4428`; pode ser sobrescrito pela configuração do servidor.
 - `PORT`: padrão 8080.
 
 No PC, preencha `backend/.env` com as duas chaves de API. O arquivo local já contém um `COSMODEX_ACCESS_TOKEN` aleatório e está ignorado pelo Git; `backend/.env.example` é apenas um modelo sem segredos. Inicie com `node --env-file=backend/.env backend/server.mjs` na raiz do projeto. O servidor escuta em `127.0.0.1:8080` por padrão.

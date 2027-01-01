@@ -215,7 +215,7 @@ class StartActivity : ComponentActivity() {
             hint="Chave pessoal Fish Audio";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setSingleLine()
             setText(current?.key.orEmpty())
         }
-        val voice=android.widget.EditText(this).apply{hint="ID da voz (32 caracteres)";setSingleLine();setText(current?.voice.orEmpty())}
+        val voice=android.widget.EditText(this).apply{hint="ID da voz (32 caracteres)";setSingleLine();setText(current?.voice ?: FishVoice.DEFAULT_VOICE_ID)}
         val paid=android.widget.CheckBox(this).apply{text="Usar S3 Pro pago";isChecked=current?.model=="s3-pro"}
         content.addView(key);content.addView(voice);content.addView(paid)
         val dialog=android.app.AlertDialog.Builder(this)
