@@ -141,6 +141,22 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         wakeRestart = Runnable { wakeRestart = null; nextWake() }.also { main.postDelayed(it, 1200) }
     }
 
+    override fun mediaCommand(kind:VoiceCommand.Kind) = runOnUiThread {
+        if(!started||isFinishing)return@runOnUiThread
+        val key=when(kind){
+            VoiceCommand.Kind.MEDIA_PLAY->KeyEvent.KEYCODE_MEDIA_PLAY
+            VoiceCommand.Kind.MEDIA_PAUSE->KeyEvent.KEYCODE_MEDIA_PAUSE
+            VoiceCommand.Kind.MEDIA_NEXT->KeyEvent.KEYCODE_MEDIA_NEXT
+            VoiceCommand.Kind.MEDIA_PREVIOUS->KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else->return@runOnUiThread
+        }
+        val result=runCatching{
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,key))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP,key))
+        }
+        post{it.toast(if(result.isSuccess)"Comando de mídia enviado" else "Controle de mídia indisponível")}
+    }
+
     override fun commandFeedback(text:String) = runOnUiThread {
         if(!started||isFinishing)return@runOnUiThread
         post{it.toast(text)}

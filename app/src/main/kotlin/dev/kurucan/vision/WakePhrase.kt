@@ -11,6 +11,6 @@ object WakePhrase {
         if(text.length>240)return null
         val prefix=names.firstOrNull{text.startsWith("$it ")}?:return null
         val tail=raw.trim().replaceFirst(Regex("^"+prefix.replace(" ","[ ,]+")+"[ ,]+",RegexOption.IGNORE_CASE),"").trim()
-        return V9AgentTools.command(tail)
+        return if(V9VoiceSequence.parse(tail)!=null)tail else V9AgentTools.single(VoiceCommand.normalize(tail))
     }
 }

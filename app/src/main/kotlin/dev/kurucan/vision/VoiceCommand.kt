@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,10 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.MEDIA_PLAY to listOf("retome a musica","continue a musica","continue a reproducao","reproduzir musica"),
+            Kind.MEDIA_PAUSE to listOf("pause a musica","pausar musica","pause a reproducao"),
+            Kind.MEDIA_NEXT to listOf("proxima musica","pule a musica","pule essa musica"),
+            Kind.MEDIA_PREVIOUS to listOf("musica anterior","volte a musica anterior"),
             Kind.DEVICE_STATUS to listOf("estado do celular","status do celular","como esta o celular","diagnostico do celular"),
             Kind.BATTERY_STATUS to listOf("quanto de bateria tenho","qual o nivel da bateria","bateria restante","quanto resta de bateria"),
             Kind.HEAT_STATUS to listOf("qual a temperatura do celular","temperatura do celular","o celular esta quente","como esta a temperatura"),

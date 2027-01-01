@@ -44,6 +44,7 @@ class Scene(
         /** Retries if the shell service hasn't started. */
         fun reconnect()
         fun volume(step: Int): String
+        fun mediaCommand(kind:VoiceCommand.Kind)
         fun exit()
         fun requestVoice()
         fun requestAssistantVoice()
@@ -593,6 +594,7 @@ class Scene(
             VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
+            VoiceCommand.Kind.MEDIA_PLAY,VoiceCommand.Kind.MEDIA_PAUSE,VoiceCommand.Kind.MEDIA_NEXT,VoiceCommand.Kind.MEDIA_PREVIOUS -> host.mediaCommand(command.kind)
             VoiceCommand.Kind.VOLUME_UP -> toast("Volume: " + host.volume(1))
             VoiceCommand.Kind.VOLUME_DOWN -> toast("Volume: " + host.volume(-1))
             VoiceCommand.Kind.NEXT -> if (tab == Tab.APPS && homeVisible) goTo(page + 1) else toast("Abra o launcher primeiro")
@@ -3158,6 +3160,8 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Pause a música / próxima música" to {dismissOptions();host.requestVoice()},
+            "Retome a música / música anterior" to {dismissOptions();host.requestVoice()},
             "Temperatura / bateria / estado do celular" to {dismissOptions();host.requestVoice()},
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},

@@ -11,7 +11,7 @@ object V9AgentTools {
         if(V9VoiceCommand.parse(raw)!=null)return raw
         val cmd=VoiceCommand.parse(raw)
         return when(cmd.kind){
-            VoiceCommand.Kind.OPEN,VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.BATTERY_STATUS,VoiceCommand.Kind.HEAT_STATUS,VoiceCommand.Kind.LOCATE_APP,VoiceCommand.Kind.LIST_WINDOWS,VoiceCommand.Kind.RECALL_MONITOR,VoiceCommand.Kind.RECALL_APP,VoiceCommand.Kind.FOCUS_ON,VoiceCommand.Kind.FOCUS_OFF,VoiceCommand.Kind.GROUP_ON,VoiceCommand.Kind.GROUP_OFF,VoiceCommand.Kind.RECALL_DOCK,VoiceCommand.Kind.RECALL_WINDOW,VoiceCommand.Kind.FOCUS_MONITOR,VoiceCommand.Kind.MINIMIZE_MONITOR,VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP,VoiceCommand.Kind.GATHER,VoiceCommand.Kind.RECENTER,
+            VoiceCommand.Kind.OPEN,VoiceCommand.Kind.MEDIA_PLAY,VoiceCommand.Kind.MEDIA_PAUSE,VoiceCommand.Kind.MEDIA_NEXT,VoiceCommand.Kind.MEDIA_PREVIOUS,VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.BATTERY_STATUS,VoiceCommand.Kind.HEAT_STATUS,VoiceCommand.Kind.LOCATE_APP,VoiceCommand.Kind.LIST_WINDOWS,VoiceCommand.Kind.RECALL_MONITOR,VoiceCommand.Kind.RECALL_APP,VoiceCommand.Kind.FOCUS_ON,VoiceCommand.Kind.FOCUS_OFF,VoiceCommand.Kind.GROUP_ON,VoiceCommand.Kind.GROUP_OFF,VoiceCommand.Kind.RECALL_DOCK,VoiceCommand.Kind.RECALL_WINDOW,VoiceCommand.Kind.FOCUS_MONITOR,VoiceCommand.Kind.MINIMIZE_MONITOR,VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP,VoiceCommand.Kind.GATHER,VoiceCommand.Kind.RECENTER,
             VoiceCommand.Kind.CINEMA_ON,VoiceCommand.Kind.CINEMA_OFF,VoiceCommand.Kind.BIGGER,
             VoiceCommand.Kind.SMALLER,VoiceCommand.Kind.NEARER,VoiceCommand.Kind.FARTHER,
             VoiceCommand.Kind.VOLUME_UP,VoiceCommand.Kind.VOLUME_DOWN,VoiceCommand.Kind.SETTINGS,
