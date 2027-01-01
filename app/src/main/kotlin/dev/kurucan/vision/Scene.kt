@@ -460,22 +460,22 @@ class Scene(
                     }})
                 }
             }
-            VoiceCommand.Kind.FOCUS_MONITOR,VoiceCommand.Kind.MINIMIZE_MONITOR -> {
+            VoiceCommand.Kind.FOCUS_MONITOR,VoiceCommand.Kind.MINIMIZE_MONITOR,VoiceCommand.Kind.RECALL_MONITOR -> {
                 val slot=command.argument.toIntOrNull()
                 val win=windows.firstOrNull{!it.closed&&it.monitorSlot==slot}
                 if(win==null)toast("Monitor não encontrado: ${command.argument}")
                 else{
                     dismissOptions()
-                    if(command.kind==VoiceCommand.Kind.MINIMIZE_MONITOR)minimizeWindow(win) else restoreWindow(win)
+                    when(command.kind){VoiceCommand.Kind.MINIMIZE_MONITOR->minimizeWindow(win);VoiceCommand.Kind.RECALL_MONITOR->recallMonitor(win);else->restoreWindow(win)}
                 }
             }
-            VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP -> {
+            VoiceCommand.Kind.MINIMIZE,VoiceCommand.Kind.FOCUS_APP,VoiceCommand.Kind.RECALL_APP -> {
                 val active=windows.filter{!it.closed}
                 val query=command.argument
                 val matches=if(query in listOf("janela","tela","janela atual","tela atual"))listOfNotNull(focused?.takeIf{!it.closed}) else V9AppVoice.matches(query,active.map{it.app.label}).map{active[it]}
                 fun applyWindow(win:AppWindow){
                     dismissOptions()
-                    if(command.kind==VoiceCommand.Kind.MINIMIZE)minimizeWindow(win) else restoreWindow(win)
+                    when(command.kind){VoiceCommand.Kind.MINIMIZE->minimizeWindow(win);VoiceCommand.Kind.RECALL_APP->recallMonitor(win);else->restoreWindow(win)}
                 }
                 when(matches.size){
                     0->toast("Janela não encontrada: $query")
