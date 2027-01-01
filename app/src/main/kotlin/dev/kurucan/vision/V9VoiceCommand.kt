@@ -2,8 +2,13 @@ package dev.kurucan.vision
 
 /** Explicit companion commands; never intercept general app or window commands. */
 object V9VoiceCommand {
-    enum class Action { COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
+    enum class Action { DANCE_ALL, DANCE_FAVORITES, DANCE_NEXT, MUSIC_ON, MUSIC_OFF, COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
     private val phrases=mapOf(
+        Action.DANCE_ALL to listOf("dance todas as dancas","inicie a sequencia de dancas","dance em loop"),
+        Action.DANCE_FAVORITES to listOf("dance minhas favoritas","dance as favoritas","inicie as dancas favoritas"),
+        Action.DANCE_NEXT to listOf("proxima danca","pule essa danca","troque de danca"),
+        Action.MUSIC_ON to listOf("dance com a musica","ative a danca automatica","dancar com musica"),
+        Action.MUSIC_OFF to listOf("desative a danca automatica","pare de dancar com a musica"),
         Action.COME to listOf("venha aqui","vem aqui","venha ate mim","vem pra perto","chegue mais perto"),
         Action.FOLLOW to listOf("me acompanhe","me siga","fique comigo"),
         Action.STAY to listOf("fique aqui","fica aqui"),

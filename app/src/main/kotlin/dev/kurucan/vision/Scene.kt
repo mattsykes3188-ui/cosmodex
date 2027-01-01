@@ -402,6 +402,21 @@ class Scene(
             if(!v9.available){toast("Personagem indisponível");return}
             if(environment.isCamera&&action!=V9VoiceCommand.Action.HIDE&&action!=V9VoiceCommand.Action.HELP){toast("Selecione um ambiente virtual primeiro");return}
             when(action){
+                V9VoiceCommand.Action.DANCE_ALL,V9VoiceCommand.Action.DANCE_FAVORITES->{
+                    ensureLivingAnchor()
+                    val favorites=if(action==V9VoiceCommand.Action.DANCE_FAVORITES)prefs.mascotFavorites() else null
+                    if(living.startDanceLoop(livingObstacles(),favorites)){
+                        mascotArrival.cancel();mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null
+                        prefs.mascotVisible=true;livingWelcomed=true;dismissOptions()
+                        toast(if(favorites==null)"Sequência de todas as danças" else "Sequência de danças favoritas")
+                    }else host.commandFeedback("Nenhuma dança disponível nessa seleção.")
+                }
+                V9VoiceCommand.Action.DANCE_NEXT->{
+                    if(living.skipDance()){dismissOptions();toast("Próxima dança")}
+                    else host.commandFeedback("Inicie uma sequência de danças primeiro.")
+                }
+                V9VoiceCommand.Action.MUSIC_ON->{prefs.mascotMusic=true;prefs.mascotVisible=true;ensureLivingAnchor();dismissOptions();host.commandFeedback("Dança automática ativada.")}
+                V9VoiceCommand.Action.MUSIC_OFF->{prefs.mascotMusic=false;host.commandFeedback("Dança automática desativada.")}
                 V9VoiceCommand.Action.COME->summonMascot(false)
                 V9VoiceCommand.Action.FOLLOW->summonMascot(true)
                 V9VoiceCommand.Action.STAY->{mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();ensureLivingAnchor();living.resumeRoutine(livingObstacles())}
@@ -3101,7 +3116,9 @@ class Scene(
             "Minimize Spotify / restaure Chrome" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
             "Venha aqui / me acompanhe" to {dismissOptions();host.requestVoice()},
-            "Dance / sente-se / acene" to {host.requestVoice()},
+            "Dance em loop / dance minhas favoritas" to {dismissOptions();host.requestVoice()},
+            "Próxima dança / dance com a música" to {dismissOptions();host.requestVoice()},
+            "Dance / sente-se / acene" to {dismissOptions();host.requestVoice()},
             "Me abrace / mande um beijo" to {host.requestVoice()},
             "Pare / fique aqui" to {host.requestVoice()},
             "Vá para posição um, dois ou três" to {host.requestVoice()},
