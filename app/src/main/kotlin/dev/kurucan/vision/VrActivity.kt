@@ -88,6 +88,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var wakeArmed = false
     private var wakeUntil = 0L
     private var wakeExtended=false
+    private var wakeAwaitingCommand=false
     private var wakeAttempts = 0
     private var wakeRestart: Runnable? = null
     private var wakeDeadline: Runnable? = null
@@ -118,6 +119,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     private fun endWake(message: String = "") {
         wakeArmed = false
+        wakeAwaitingCommand=false
         wakeRestart?.let { main.removeCallbacks(it) }
         wakeDeadline?.let { main.removeCallbacks(it) }
         wakeRestart = null
@@ -294,7 +296,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 override fun onError(error: Int) {
                     if (recognizer !== current) return
                     stopVoice()
-                    if (wake && wakeArmed && error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) retryWake()
+                    if (wake && wakeArmed && error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {wakeAwaitingCommand=false;retryWake()}
                     else if (wake) endWake("Ativação indisponível ($error)")
                     else if (started) {endDialogue();post { it.toast("Voz indisponível ou não reconhecida. Tente novamente ($error)") }}
                 }
@@ -305,16 +307,17 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     stopVoice()
                     if (!started) return
                     if (wake) {
-                        val direct=WakePhrase.command(phrase.orEmpty())
+                        val addressed=WakePhrase.command(phrase.orEmpty())
+                        val direct=if(wakeAwaitingCommand)addressed?:V9AgentTools.command(phrase.orEmpty()) else addressed
+                        wakeAwaitingCommand=false
                         if(wakeArmed&&direct!=null){
                             if(wakeExtended){post{it.voiceCommand(direct)};retryWake()}
                             else{endWake();post{it.voiceCommand(direct)}}
-                        }else if(wakeArmed&&VoiceCommand.normalize(phrase.orEmpty()) in listOf("minerva pare de ouvir","minerva encerre a escuta")){
+                        }else if(wakeArmed&&WakePhrase.stops(phrase.orEmpty())){
                             endWake("Escuta encerrada")
                         }else if (wakeArmed && WakePhrase.matches(phrase.orEmpty())) {
-                            endWake()
-                            post { it.toast("Minerva ativada. Diga seu comando") }
-                            beginVoice()
+                            if(wakeExtended){wakeAwaitingCommand=true;post{it.toast("Estou ouvindo. Diga seu comando")};retryWake()}
+                            else{endWake();post { it.toast("Minerva ativada. Diga seu comando") };beginVoice()}
                         } else if (wakeArmed) retryWake()
                     } else if (phrase.isNullOrBlank()) {endDialogue();post { it.toast("Nenhum comando reconhecido") }}
                     else handlePhrase(phrase,askAssistant)
@@ -329,7 +332,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             voiceTimeout = Runnable {
                 if (recognizer === current) {
                     stopVoice()
-                    if (wake && wakeArmed) retryWake()
+                    if (wake && wakeArmed) {wakeAwaitingCommand=false;retryWake()}
                     else if (started) {endDialogue();post { it.toast("Tempo de escuta encerrado") }}
                 }
             }.also { main.postDelayed(it, 12000) }
