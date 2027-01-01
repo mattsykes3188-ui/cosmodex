@@ -87,6 +87,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
     private var wakeArmed = false
     private var wakeUntil = 0L
+    private var wakeExtended=false
     private var wakeAttempts = 0
     private var wakeRestart: Runnable? = null
     private var wakeDeadline: Runnable? = null
@@ -106,10 +107,11 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         speaker.stop()
         stopVoice()
         wakeArmed = true
-        wakeUntil = SystemClock.uptimeMillis() + WakePhrase.SESSION_MS
+        wakeExtended=prefs.mascotExtendedWake
+        wakeUntil = SystemClock.uptimeMillis() + WakePhrase.sessionMs(wakeExtended)
         wakeAttempts = 0
         wakeDeadline = Runnable { if (wakeArmed) endWake("Sessão de ativação encerrada") }.also {
-            main.postDelayed(it, WakePhrase.SESSION_MS)
+            main.postDelayed(it, WakePhrase.sessionMs(wakeExtended))
         }
         nextWake()
     }
@@ -127,7 +129,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private fun nextWake() {
         if (!wakeArmed) return
         if (!started || isFinishing || level >= ThermalGuard.Level.HOT ||
-            SystemClock.uptimeMillis() >= wakeUntil || wakeAttempts >= WakePhrase.MAX_ATTEMPTS) {
+            SystemClock.uptimeMillis() >= wakeUntil || wakeAttempts >= WakePhrase.maxAttempts(wakeExtended)) {
             endWake("Sessão de ativação encerrada"); return
         }
         wakeAttempts++
@@ -305,7 +307,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                     if (wake) {
                         val direct=WakePhrase.command(phrase.orEmpty())
                         if(wakeArmed&&direct!=null){
-                            endWake();post{it.voiceCommand(direct)}
+                            if(wakeExtended){post{it.voiceCommand(direct)};retryWake()}
+                            else{endWake();post{it.voiceCommand(direct)}}
+                        }else if(wakeArmed&&VoiceCommand.normalize(phrase.orEmpty()) in listOf("minerva pare de ouvir","minerva encerre a escuta")){
+                            endWake("Escuta encerrada")
                         }else if (wakeArmed && WakePhrase.matches(phrase.orEmpty())) {
                             endWake()
                             post { it.toast("Minerva ativada. Diga seu comando") }

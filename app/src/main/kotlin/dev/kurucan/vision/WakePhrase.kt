@@ -4,6 +4,8 @@ package dev.kurucan.vision
 object WakePhrase {
     const val SESSION_MS = 60_000L
     const val MAX_ATTEMPTS = 4
+    fun sessionMs(extended:Boolean)=if(extended)180_000L else SESSION_MS
+    fun maxAttempts(extended:Boolean)=if(extended)12 else MAX_ATTEMPTS
     private val names=listOf("ei minerva","oi minerva","hey minerva","minerva","ei link","hey link")
     fun matches(raw:String):Boolean=VoiceCommand.normalize(raw) in names
     fun command(raw:String):String?{

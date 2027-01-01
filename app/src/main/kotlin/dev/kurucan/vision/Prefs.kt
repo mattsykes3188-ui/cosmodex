@@ -24,6 +24,7 @@ class Prefs(context: Context) {
     var mascotMusic by bool("mascotMusic", true)
     var mascotSocial by bool("mascotSocial", true)
     var mascotFeedback by bool("mascotFeedback", true)
+    var mascotExtendedWake by bool("mascotExtendedWake", false)
     fun mascotPosition(slot:Int):V9SpatialMemory.Saved? =
         V9SpatialMemory.decode(store.getString(V9SpatialMemory.key(environment,slot),null))
     fun saveMascotPosition(slot:Int,saved:V9SpatialMemory.Saved):Boolean {

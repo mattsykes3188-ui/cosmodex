@@ -3199,6 +3199,7 @@ class Scene(
             "Pause a música / próxima música" to {dismissOptions();host.requestVoice()},
             "Retome a música / música anterior" to {dismissOptions();host.requestVoice()},
             "Temperatura / bateria / estado do celular" to {dismissOptions();host.requestVoice()},
+            (if(prefs.mascotExtendedWake)"Escuta consecutiva · ON" else "Escuta consecutiva · OFF") to {prefs.mascotExtendedWake=!prefs.mascotExtendedWake;buildMascotVoiceHelp()},
             "Ativar escuta · Ei, Minerva" to {dismissOptions();host.toggleWake()},
             "Abrir Spotify / YouTube / Chrome" to {dismissOptions();host.requestVoice()},
             "Abrir ChatGPT / Netflix / WhatsApp" to {dismissOptions();host.requestVoice()},
