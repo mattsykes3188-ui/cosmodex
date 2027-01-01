@@ -156,6 +156,7 @@ class StartActivity : ComponentActivity() {
             }
             addView(toggle("Mostrar mascote",prefs.mascotVisible) { prefs.mascotVisible=it })
             addView(toggle("Rotina espontânea",prefs.mascotRoutine) { prefs.mascotRoutine=it })
+            addView(toggle("Comentários espontâneos da Minerva",prefs.mascotInitiative){prefs.mascotInitiative=it})
         }
 
         card {

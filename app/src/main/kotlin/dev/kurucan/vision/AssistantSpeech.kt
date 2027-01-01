@@ -48,6 +48,12 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit, 
         }.getOrElse { initializationFailed = true; null }
     }
 
+    fun speakLocal(raw:String,ratePercent:Int){
+        if(closed)return
+        stop()
+        val text=raw.trim().take(minOf(2200,TextToSpeech.getMaxSpeechInputLength()))
+        if(text.isNotEmpty())speakOffline(text,ratePercent)
+    }
     fun speak(raw: String, ratePercent: Int, fishServer:AssistantClient.Config?=null) {
         if(closed)return
         stop()

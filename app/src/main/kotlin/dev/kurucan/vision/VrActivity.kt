@@ -123,6 +123,13 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         wakeRestart = Runnable { wakeRestart = null; nextWake() }.also { main.postDelayed(it, 1200) }
     }
 
+    override fun companionComment(text:String) = runOnUiThread {
+        if(!started||isFinishing||!prefs.mascotInitiative||recognizer!=null||wakeArmed||assistantJob?.isDone==false)return@runOnUiThread
+        post{it.toast(text)}
+        // Spontaneous comments use offline TTS only: no additional provider requests or credits.
+        if(prefs.speakAnswers&&level==ThermalGuard.Level.COOL)speaker.speakLocal(text,prefs.speechRate)
+    }
+
     override fun replayAssistant() = runOnUiThread {
         if (!started || isFinishing) return@runOnUiThread
         if (recognizer != null || wakeArmed) { post { it.toast("Encerre a escuta antes de reproduzir") }; return@runOnUiThread }

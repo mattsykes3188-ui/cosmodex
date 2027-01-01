@@ -47,6 +47,7 @@ class Scene(
         fun exit()
         fun requestVoice()
         fun requestAssistantVoice()
+        fun companionComment(text:String)
         fun toggleWake()
         fun replayAssistant()
         fun silenceAssistant()
@@ -194,6 +195,7 @@ class Scene(
     private var pageCount = 1
     private var statusText = ""
     private var voiceStatus = ""
+    private val initiative=V9Initiative()
     private var conversationThinking=false
     private var pendingExpression:String?=null
     private var expressionUntil=0L
@@ -3041,6 +3043,9 @@ class Scene(
                 else->V9Conversation.State.IDLE
             }
             living.conversation(conversation,obstacles)
+            val initiativeEligible=quiet&&budget.routine&&!homeVisible&&cinema==null&&mascotSummon==null&&!living.manual&&!living.danceLoop&&!conversationListening&&!conversationThinking&&!conversationSpeaking&&hit?.element?.window==null
+            val initiativeEvent=initiative.tick(now,prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
+            if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
             if(conversation==V9Conversation.State.IDLE&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
                 pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;living.express(expression,obstacles)}}
