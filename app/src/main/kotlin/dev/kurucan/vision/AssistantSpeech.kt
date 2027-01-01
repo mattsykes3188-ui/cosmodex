@@ -5,16 +5,20 @@ import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /** Foreground-only playback. Uses only voices advertised as offline by the installed TTS engine.
  * All public methods are called on the main thread. */
-class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) {
+class AssistantSpeech(context: Context, private val feedback: (String) -> Unit, private val speaking: (Boolean) -> Unit = {}) {
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var ready = false
     private var closed = false
     private var initializationFailed = false
+    private var serial=0L
+    private var activeId:String?=null
+    private fun event(id:String?,active:Boolean){main.post{if(!closed&&id!=null&&id==activeId){if(!active)activeId=null;speaking(active)}}}
 
     init {
         engine = runCatching {
@@ -23,6 +27,12 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
                     if (!closed) {
                         ready = status == TextToSpeech.SUCCESS
                         initializationFailed = !ready
+                        if(ready)engine?.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
+                            override fun onStart(utteranceId:String?)=event(utteranceId,true)
+                            override fun onDone(utteranceId:String?)=event(utteranceId,false)
+                            override fun onError(utteranceId:String?)=event(utteranceId,false)
+                            override fun onStop(utteranceId:String?,interrupted:Boolean)=event(utteranceId,false)
+                        })
                         if (ready) engine?.setAudioAttributes(AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -52,14 +62,17 @@ class AssistantSpeech(context: Context, private val feedback: (String) -> Unit) 
                 return
             }
             tts.setSpeechRate(ratePercent.coerceIn(75, 125) / 100f)
-            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cosmodex-answer") == TextToSpeech.ERROR)
-                feedback("Não foi possível reproduzir a resposta")
+            val id="cosmodex-answer-"+(++serial)
+            activeId=id;speaking(false)
+            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR){
+                activeId=null;feedback("Não foi possível reproduzir a resposta")
+            }
         } catch (_: Exception) {
             feedback("Voz indisponível. Confira os ajustes de síntese de voz")
         }
     }
 
-    fun stop() { runCatching { engine?.stop() } }
+    fun stop() { activeId=null;speaking(false);runCatching { engine?.stop() } }
     fun close() {
         closed = true
         stop()

@@ -147,13 +147,13 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val generation = ++assistantGeneration
         val answerSpeechEpoch = speechEpoch
         lastAnswer = ""
-        post { it.showAssistant(question, "Consultando a IA…") }
+        post { it.conversationThinking(true);it.showAssistant(question, "Consultando a IA…") }
         assistantJob = assistantExecutor.submit {
             val answer = AssistantClient.ask(config, question)
             main.post {
                 if (started && generation == assistantGeneration) {
                     lastAnswer = answer
-                    post { it.showAssistant(question, answer, false) }
+                    post { it.conversationThinking(false);it.showAssistant(question, answer, false) }
                     if (prefs.speakAnswers && recognizer == null && !wakeArmed && speechEpoch == answerSpeechEpoch) {
                         speaker.speak(answer, prefs.speechRate)
                     }
@@ -277,7 +277,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = Prefs(this)
-        speaker = AssistantSpeech(this) { message -> if (started) post { it.toast(message) } }
+        speaker = AssistantSpeech(this, { message -> if (started) post { it.toast(message) } }, { active -> if(started)post { it.conversationSpeech(active) } })
         stereo = prefs.stereo
         head = HeadTracker(this)
         audio = getSystemService(AudioManager::class.java)

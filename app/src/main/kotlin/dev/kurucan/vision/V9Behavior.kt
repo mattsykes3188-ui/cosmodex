@@ -24,6 +24,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var watching=false
     private var cinemaApproach=false
     private var pendingReply=false
+    private var conversationClip:String?=null
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
     private var pose=0
     private var queued:Request?=null
@@ -41,7 +42,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
         manual=false;wait=18000f;routineIndex=0;personality.reset();disposition.reset();danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
-    private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
+    private fun idle(){conversationClip=null;phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
         key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
     }
@@ -49,6 +50,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun play(id:String,auto:Boolean,obstacles:List<V9Navigation.Obstacle>,selectedPose:Int=0):Boolean{
         val c=clips[id]?:return false
         if(c.kind=="bust")return false
+        conversationClip=null
         manual=!auto;if(!auto){wait=18000f;manualGrace=12000f}
         val req=Request(id,auto,selectedPose.coerceIn(0,7))
         if(phase==Phase.STAND){queued=req;automatic=auto;return true}
@@ -102,6 +104,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         return play(id,true,obstacles)
     }
     fun onAssistantReply(){pendingReply=true}
+    fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
+        val desired=V9Conversation.clip(state)
+        if(conversationClip!=null&&conversationClip!=desired)idle()
+        if(desired==null||manual||phase!=Phase.IDLE||desired !in clips)return
+        if(play(desired,true,obstacles))conversationClip=desired
+    }
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
@@ -216,7 +224,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 }
                 if(c.mode=="poses"){if(automatic&&elapsed>=3500f){idle();return};frame=pose;return}
                 if(c.mode=="loop"||c.mode=="pingpong"){
-                    if(automatic&&elapsed>=step*(if(c.mode=="pingpong")14 else 8)){idle();return}
+                    if(automatic&&conversationClip!=key&&elapsed>=step*(if(c.mode=="pingpong")14 else 8)){idle();return}
                     frame=frameFor(elapsed,c.fps,c.mode);return
                 }
                 val forward=step*8;val reverse=key in listOf("sit","sit_alt","sit_alt2","sleep")

@@ -193,6 +193,11 @@ class Scene(
     private var pageCount = 1
     private var statusText = ""
     private var voiceStatus = ""
+    private var conversationThinking=false
+    private var conversationSpeaking=false
+    private var conversationListening=false
+    fun conversationThinking(active:Boolean){conversationThinking=active}
+    fun conversationSpeech(active:Boolean){conversationSpeaking=active}
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
     private var performanceText = "Aguardando medição"
@@ -541,7 +546,7 @@ class Scene(
         assistantQuestion = question.take(240)
         assistantText = answer.take(2400)
         assistantPage = 0
-        if(answer.isNotBlank()&&v9.available&&prefs.mascotVisible)living.onAssistantReply()
+        // Speech animation follows actual TTS callbacks, not answer text.
         if (openPanel) {
             setHome(true)
             show(Tab.ASSISTANT)
@@ -1576,6 +1581,7 @@ class Scene(
 
     fun voiceIndicator(message: String, armed: Boolean) {
         voiceStatus = message
+        conversationListening=message.isNotEmpty()&&!armed
         if (wakeArmed != armed) { wakeArmed = armed; buildTabs(); dockDirty = true }
         statusText = ""
         refreshStatus()
@@ -2984,7 +2990,15 @@ class Scene(
                 prefs.mascotSocial&&prefs.mascotRoutine&&budget.routine&&quiet&&!homeVisible&&cinema==null&&!mediaActive&&
                 mascotSummon==null&&living.socialReady()&&hit?.element?.window==null)
             if(socialEvent!=null)living.reactSocial(socialEvent,obstacles)
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
+            val conversation=when{
+                !budget.routine||cinema!=null||mascotSummon!=null||!quiet->V9Conversation.State.IDLE
+                conversationListening->V9Conversation.State.LISTENING
+                conversationSpeaking->V9Conversation.State.SPEAKING
+                conversationThinking->V9Conversation.State.THINKING
+                else->V9Conversation.State.IDLE
+            }
+            living.conversation(conversation,obstacles)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
             if(!budget.dissolve)mascotTransition.clear()
             mascotTransition.tick(dt*1000f)
             if(!mascotTransition.active)v9.clearRetainedSprite()
