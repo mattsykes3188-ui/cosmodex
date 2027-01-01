@@ -17,7 +17,7 @@ No PC, preencha `backend/.env` com as duas chaves de API. O arquivo local já co
 
 ## Hospedagem na Vercel
 
-Importe o repositório como projeto Vercel sem framework, com a **raiz do repositório** como Root Directory. `vercel.json` mapeia `/ask` e `/speak` para as funções Node em `api/`. Configure no projeto, para Production, `COSMODEX_ACCESS_TOKEN`, `XAI_API_KEY` e `FISH_API_KEY`; configure `FISH_VOICE_ID` se desejar uma voz específica. O token deve ser exatamente o mesmo salvo no app, mas não coloque as chaves Grok/Fish no Android. A URL no app será `https://<seu-projeto>.vercel.app/ask`.
+Importe o repositório como projeto Vercel sem framework, com **`backend`** como Root Directory. `backend/vercel.json` mapeia `/ask` e `/speak` para as funções Node em `backend/api/`. Configure no projeto, para Production, `COSMODEX_ACCESS_TOKEN`, `XAI_API_KEY` e `FISH_API_KEY`; configure `FISH_VOICE_ID` se desejar uma voz específica. O token deve ser exatamente o mesmo salvo no app, mas não coloque as chaves Grok/Fish no Android. A URL no app será `https://<seu-projeto>.vercel.app/ask`.
 
 Cada instância de função tem seus próprios contadores em memória; os limites de 50 chamadas por dia do servidor local **não são um limite global na Vercel**. Antes de uso contínuo, configure limites de gasto no Grok e na Fish Audio e um limitador persistente ou regra de rate limit no endpoint. O áudio é limitado a 4 MiB no backend para ficar abaixo do limite de resposta de 4,5 MB da Vercel; uma fala maior retorna erro e o app tenta a voz offline. As funções aguardam até 45 segundos pelo provedor; confirme o tempo máximo de execução do plano Vercel antes do uso real.
 
