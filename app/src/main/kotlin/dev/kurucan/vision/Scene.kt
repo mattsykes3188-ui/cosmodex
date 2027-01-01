@@ -2900,7 +2900,7 @@ class Scene(
     private fun mascotFollowTarget():V9Navigation.Point?{
         val viewer=livingWorld.local(eye[0],eye[2])
         val forward=mascotNearTarget()
-        val target=V9CompanionFollow.target(living.point,viewer,forward,livingObstacles(),mascotFollowSide,V9CompanionFollow.Distance.from(prefs.mascotFollowDistance))
+        val target=V9CompanionFollow.target(living.point,viewer,forward,livingObstacles(),V9CompanionFollow.preferredSide(V9CompanionFollow.Side.from(prefs.mascotFollowSidePreference),mascotFollowSide),V9CompanionFollow.Distance.from(prefs.mascotFollowDistance))
         if(target!=null)mascotFollowSide=V9CompanionFollow.side(viewer,forward,target)
         return target
     }
@@ -2929,6 +2929,7 @@ class Scene(
             "Venha até mim" to {summonMascot(false)},
             (if(mascotFollow)"Me acompanhar · ON" else "Me acompanhar") to {summonMascot(true)},
             ("Distância · "+V9CompanionFollow.Distance.from(prefs.mascotFollowDistance).title) to {buildMascotFollowDistance()},
+            ("Lado · "+V9CompanionFollow.Side.from(prefs.mascotFollowSidePreference).title) to {buildMascotFollowSide()},
             "Liberar visão dos monitores" to {moveMascotAside()},
             "Destinos no ambiente" to {buildMascotWaypoints()},
             "Posições favoritas" to {buildMascotSavedPositions()},
@@ -2936,6 +2937,16 @@ class Scene(
             "Posicionar com mouse" to {mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles());dismissOptions();toast("Segure Minerva e use a roda do mouse")},
             "Explorar livremente" to {mascotFollow=false;mascotStay=false;mascotRestOnArrival=false;mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles());buildLivingMovement()}
         ),::buildLivingOptions)
+    }
+    private fun buildMascotFollowSide(){
+        optionRows("MINERVA · Lado de acompanhamento",V9CompanionFollow.Side.values().map{side->
+            (side.title+if(prefs.mascotFollowSidePreference==side.ordinal)" · ATIVO" else "") to {
+                prefs.mascotFollowSidePreference=side.ordinal
+                mascotFollowSide=0
+                if(mascotFollow){mascotFollowEye=null;mascotFollowRetry.reset();mascotSummon=null;mascotArrival.cancel();living.resumeRoutine(livingObstacles())}
+                dismissOptions()
+            }
+        },::buildMascotPosition)
     }
     private fun buildMascotFollowDistance(){
         optionRows("MINERVA · Distância de acompanhamento",V9CompanionFollow.Distance.values().map{spacing->

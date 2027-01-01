@@ -2,6 +2,11 @@ package dev.kurucan.vision
 
 /** Stable side-by-side follow targets in session-local floor coordinates. */
 object V9CompanionFollow {
+    enum class Side(val title:String,val sign:Int){
+        AUTO("Automático",0), LEFT("Esquerda",-1), RIGHT("Direita",1);
+        companion object {fun from(value:Int)=values()[value.coerceIn(0,2)]}
+    }
+    fun preferredSide(setting:Side,remembered:Int)=if(setting==Side.AUTO)remembered else setting.sign
     enum class Distance(val title:String,val offset:Float,val minimum:Float,val maximum:Float){
         CLOSE("Perto",.95f,.70f,2.1f), NORMAL("Normal",1.35f,.95f,2.8f), FAR("Afastada",2.05f,1.35f,3.5f);
         companion object {fun from(value:Int)=values()[value.coerceIn(0,2)]}
