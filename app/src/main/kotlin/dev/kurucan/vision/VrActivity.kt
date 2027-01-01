@@ -162,7 +162,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             }
         }
     }
-    private fun submitAssistant(config:AssistantClient.Config,question:String,generation:Int,answerSpeechEpoch:Long,spatial:org.json.JSONObject?){
+    private fun submitAssistant(config:AssistantClient.Config,question:String,generation:Int,answerSpeechEpoch:Int,spatial:org.json.JSONObject?){
         assistantJob = assistantExecutor.submit {
             val answer = MinervaMemory(this).use { memory ->
                 val response=AssistantClient.ask(config,question,memory.recent(),spatial)
