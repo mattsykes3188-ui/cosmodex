@@ -28,7 +28,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(selected.isEmpty())return false
         resumeRoutine(obstacles);activePlaylist=selected;playlistIndex=0;danceLoop=true;return true
     }
-    fun stopDanceLoop(){if(danceLoop){danceLoop=false;if(automatic&&key in dancePlaylist)idle()}}
+    fun stopDanceLoop(){playlistPausedForDialogue=false;if(danceLoop){danceLoop=false;if(automatic&&key in dancePlaylist)idle()}}
     private var musicWait=0f
     private var danceClearWait=0f
     private var manualGrace=0f
@@ -43,6 +43,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val recoveringEnergy get()=autonomousRest&&(phase==Phase.HOLD||phase==Phase.SIT_DOWN)
     val dancing get()=phase==Phase.ACTION&&(key in dances||key in dancePlaylist)
     private var dialogueRequested=false
+    private var playlistPausedForDialogue=false
     private var socialIndex=0
     private var expressionIndex=0
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
@@ -59,6 +60,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var replanDelay=0f
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
+        playlistPausedForDialogue=false;danceLoop=false
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
         manual=false;restPolicy.cancel();autonomousRest=false;dialogueRequested=false;virtualClock=0L;wait=18000f;routineIndex=0;personality.reset();disposition.reset();socialIndex=0;expressionIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
@@ -66,12 +68,12 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
         key=id;phase=newPhase;automatic=auto;elapsed=0f;frame=newFrame;mirrored=false
     }
-    fun resumeRoutine(obstacles:List<V9Navigation.Obstacle>){restPolicy.cancel();autonomousRest=false;danceLoop=false;wait=18000f;routineIndex=0;play("idle",true,obstacles)}
+    fun resumeRoutine(obstacles:List<V9Navigation.Obstacle>){playlistPausedForDialogue=false;restPolicy.cancel();autonomousRest=false;danceLoop=false;wait=18000f;routineIndex=0;play("idle",true,obstacles)}
     fun play(id:String,auto:Boolean,obstacles:List<V9Navigation.Obstacle>,selectedPose:Int=0):Boolean{
         val c=clips[id]?:return false
         if(c.kind=="bust")return false
         conversationClip=null
-        manual=!auto;if(!auto){restPolicy.cancel();autonomousRest=false;danceLoop=false;wait=18000f;manualGrace=12000f}
+        manual=!auto;if(!auto){playlistPausedForDialogue=false;restPolicy.cancel();autonomousRest=false;danceLoop=false;wait=18000f;manualGrace=12000f}
         val req=Request(id,auto,selectedPose.coerceIn(0,7))
         if(phase==Phase.STAND){queued=req;automatic=auto;return true}
         if(seated||phase==Phase.SIT_DOWN){
@@ -97,7 +99,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(!destination.x.isFinite()||!destination.z.isFinite())return false
         if(!V9Navigation.clear(point,destination,obstacles))return false
         if(V9Navigation.distance(point,destination)<.001f)return true
-        danceLoop=false;idle();point=destination;lastSpot=null;watching=false
+        playlistPausedForDialogue=false;danceLoop=false;idle();point=destination;lastSpot=null;watching=false
         manual=true;manualGrace=3000f;wait=8000f
         return true
     }
@@ -109,7 +111,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         if(V9Navigation.distance(point,destination)<.12f)return true
         if(phase==Phase.WALK&&target?.id=="user"&&V9Navigation.distance(target!!.point,destination)<.25f)return true
         val route=V9Navigation.route(point,destination,obstacles)?:return false
-        danceLoop=false;idle();manual=false;watching=false
+        playlistPausedForDialogue=false;danceLoop=false;idle();manual=false;watching=false
         target=V9Navigation.Spot("user",destination);path=route.toMutableList()
         begin("walk",true,Phase.WALK)
         return true
@@ -143,6 +145,11 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
         val desired=V9Conversation.clip(state)
         dialogueRequested=desired!=null
+        if(desired!=null&&danceLoop&&!manual){
+            playlistPausedForDialogue=true;danceLoop=false
+            if(phase==Phase.ACTION&&key in dancePlaylist)idle()
+        }
+        if(desired==null&&playlistPausedForDialogue){playlistPausedForDialogue=false;danceLoop=true}
         if(conversationClip!=null&&conversationClip!=desired)idle()
         if(desired==null||danceLoop||manual||desired !in clips)return
         // Stand naturally before speaking; never replace a manually selected seated pose.
