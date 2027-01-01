@@ -16,6 +16,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var elapsed=0f
     private var wait=18000f
     private var routineIndex=0
+    private val personality=V9Personality()
     private var danceIndex=0
     private var musicWait=0f
     private var manualGrace=0f
@@ -37,7 +38,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
-        manual=false;wait=18000f;routineIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
+        manual=false;wait=18000f;routineIndex=0;personality.reset();danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
     private fun idle(){phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
@@ -91,7 +92,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         return true
     }
     fun onAssistantReply(){pendingReply=true}
-    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false){
+    fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
         musicWait=(musicWait-dt).coerceAtLeast(0f)
@@ -140,10 +141,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                 frame=frameFor(elapsed,c.fps,"loop")
                 if(!routine||manual||!quiet||cinema)return
                 wait=(wait-dt).coerceAtLeast(0f);if(wait>0f)return
-                val actions=listOf("walk","stretch","think","sit_floor","rc28_aceno","sleep").filter{it in clips&&(!stay||it!="walk")}
-                if(actions.isEmpty()){wait=8000f;return}
-                val id=actions[routineIndex++%actions.size];wait=22000f+(routineIndex%3)*5000f
-                if(!play(id,true,obstacles)&&id=="walk")play("stretch",true,obstacles)
+                val choice=personality.choose(clips.keys,stay,busy)?:run{wait=8000f;return}
+                val id=choice.id;wait=choice.nextDelay
+                if(!play(id,true,obstacles,if(clips[id]?.mode=="poses")(routineIndex++%8) else 0)&&id=="walk")play("stretch",true,obstacles)
             }
             Phase.WALK->{
                 // Accelerate and brake in floor coordinates; animation follows distance, not wall time.
@@ -201,7 +201,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                     frame=timedFrame(elapsed,c.timing)
                     return
                 }
-                if(c.mode=="poses"){frame=pose;return}
+                if(c.mode=="poses"){if(automatic&&elapsed>=3500f){idle();return};frame=pose;return}
                 if(c.mode=="loop"||c.mode=="pingpong"){
                     if(automatic&&elapsed>=step*(if(c.mode=="pingpong")14 else 8)){idle();return}
                     frame=frameFor(elapsed,c.fps,c.mode);return

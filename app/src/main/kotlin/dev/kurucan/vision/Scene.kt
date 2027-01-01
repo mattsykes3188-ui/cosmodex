@@ -2826,7 +2826,7 @@ class Scene(
                     }
                 }
             }
-            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow)
+            living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine,obstacles,prefs.mascotMusic&&mediaActive,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L)
             val tex=v9.texture(living.key,living.frame)
             if(tex==0){mascot.visible=false;mascot.elements.clear()}
             else{
