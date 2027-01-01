@@ -145,6 +145,10 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private var assistantJob: java.util.concurrent.Future<*>? = null
     private var assistantGeneration = 0
     private fun handlePhrase(phrase: String, askAssistant:Boolean=false) {
+        if(askAssistant){
+            val command=V9AgentTools.command(phrase)
+            if(command!=null){post{it.voiceCommand(command)};return}
+        }
         val question = if(askAssistant)phrase.trim() else AssistantQuestion.extract(phrase)
         if (question == null) { post { it.voiceCommand(phrase) }; return }
         if (question.isBlank()) { post { it.toast("Diga: pergunte à IA, seguido da pergunta") }; return }

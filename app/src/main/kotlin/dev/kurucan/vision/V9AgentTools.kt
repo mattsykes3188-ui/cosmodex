@@ -1,0 +1,20 @@
+package dev.kurucan.vision
+
+/** Local tools run only for explicit user commands; model output never executes tools. */
+object V9AgentTools {
+    fun command(raw:String):String? {
+        val text=VoiceCommand.normalize(raw)
+        if(text.length>160||Regex("\\b(nao|nunca|como|porque|quando|se|depois|e)\\b").containsMatchIn(text))return null
+        if(V9VoiceCommand.parse(raw)!=null)return raw
+        val cmd=VoiceCommand.parse(raw)
+        return when(cmd.kind){
+            VoiceCommand.Kind.OPEN,VoiceCommand.Kind.GATHER,VoiceCommand.Kind.RECENTER,
+            VoiceCommand.Kind.CINEMA_ON,VoiceCommand.Kind.CINEMA_OFF,VoiceCommand.Kind.BIGGER,
+            VoiceCommand.Kind.SMALLER,VoiceCommand.Kind.NEARER,VoiceCommand.Kind.FARTHER,
+            VoiceCommand.Kind.VOLUME_UP,VoiceCommand.Kind.VOLUME_DOWN,VoiceCommand.Kind.SETTINGS,
+            VoiceCommand.Kind.HOME->raw
+            VoiceCommand.Kind.ENVIRONMENT->if(cmd.argument in listOf("praia","cinema"))raw else null
+            else->null
+        }
+    }
+}
