@@ -19,6 +19,7 @@ class V9Disposition {
         }
     }
     fun greet(){enthusiasm=(enthusiasm+.3f).coerceAtMost(1f)}
+    fun respond(expression:String){enthusiasm=(enthusiasm+when(expression){"happy","greeting"->.22f;"concerned"->-.12f;else->0f}).coerceIn(0f,1f)}
     fun weight(id:String):Int=when(mood){
         Mood.RESTING->when(id){"walk","wave","rc28_aceno"->1;"sit_floor","sleep"->5;else->2}
         Mood.PLAYFUL->when(id){"wave","rc28_aceno","stretch","confident"->4;"sleep"->1;else->2}

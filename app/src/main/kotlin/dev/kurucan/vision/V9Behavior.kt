@@ -34,6 +34,8 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var pendingReply=false
     private var conversationClip:String?=null
     private var conversationElapsed=0f
+    private var socialIndex=0
+    private var expressionIndex=0
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
     private var pose=0
     private var queued:Request?=null
@@ -49,7 +51,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
-        manual=false;wait=18000f;routineIndex=0;personality.reset();disposition.reset();danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
+        manual=false;wait=18000f;routineIndex=0;personality.reset();disposition.reset();socialIndex=0;expressionIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
     private fun idle(){conversationClip=null;phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
@@ -106,16 +108,19 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun socialReady():Boolean=phase==Phase.IDLE&&!manual&&!pendingReply
     fun reactSocial(event:V9Social.Event,obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(!socialReady())return false
-        val choices=if(event==V9Social.Event.NEAR)listOf("rc28_aceno","wave") else listOf("shy","wave","think")
-        val id=choices.firstOrNull{it in clips}?:return false
+        val choices=(if(event==V9Social.Event.NEAR)listOf("rc28_aceno","wave","greeting") else listOf("shy","wave","think","heart")).filter{it in clips}
+        if(choices.isEmpty())return false
+        val id=choices[socialIndex++%choices.size]
         wait=maxOf(wait,10000f)
         disposition.greet()
         return play(id,true,obstacles)
     }
     fun express(expression:String,obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(!socialReady()||danceLoop)return false
-        val choices=V9Conversation.gesture(expression)
-        val id=choices.firstOrNull{it in clips}?:return false
+        val choices=V9Conversation.gesture(expression).filter{it in clips}
+        if(choices.isEmpty())return false
+        val id=choices[expressionIndex++%choices.size]
+        disposition.respond(expression)
         return play(id,true,obstacles)
     }
     fun onAssistantReply(){pendingReply=true}
