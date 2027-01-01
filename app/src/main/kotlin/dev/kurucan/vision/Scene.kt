@@ -242,6 +242,7 @@ class Scene(
     private var mascotSummonFailures=0
     private var mascotScrollDepth=0f
     private var mascotFollowEye:V9Navigation.Point?=null
+    private var mascotFollowSide=0
     private var mascotDragDepth=3f
     private var mascotDragWorldYaw=0f
     private var isDown = false
@@ -2898,12 +2899,16 @@ class Scene(
     }
     private fun mascotFollowTarget():V9Navigation.Point?{
         val viewer=livingWorld.local(eye[0],eye[2])
-        return V9CompanionFollow.target(living.point,viewer,mascotNearTarget(),livingObstacles())
+        val forward=mascotNearTarget()
+        val target=V9CompanionFollow.target(living.point,viewer,forward,livingObstacles(),mascotFollowSide)
+        if(target!=null)mascotFollowSide=V9CompanionFollow.side(viewer,forward,target)
+        return target
     }
     private fun summonMascot(follow:Boolean){
         dismissOptions();prefs.mascotVisible=true;ensureLivingAnchor()
         mascotArrival.summon()
         mascotFollowRetry.reset()
+        mascotFollowSide=0
         livingWelcomed=true
         mascotFollow=follow;mascotStay=!follow;mascotFollowEye=livingWorld.local(eye[0],eye[2])
         mascotRestOnArrival=false;mascotSummon=if(follow)mascotFollowTarget() else mascotNearTarget();mascotFollowAt=0L;mascotSummonFailures=0
