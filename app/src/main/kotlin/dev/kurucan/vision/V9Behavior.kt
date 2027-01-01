@@ -113,14 +113,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     }
     fun express(expression:String,obstacles:List<V9Navigation.Obstacle>):Boolean{
         if(!socialReady()||danceLoop)return false
-        val choices=when(expression){
-            "happy"->listOf("success","heart","wave")
-            "curious"->listOf("think")
-            "shy"->listOf("shy")
-            "concerned"->listOf("think")
-            "greeting"->listOf("wave","rc28_aceno")
-            else->emptyList()
-        }
+        val choices=V9Conversation.gesture(expression)
         val id=choices.firstOrNull{it in clips}?:return false
         return play(id,true,obstacles)
     }
@@ -128,7 +121,10 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun conversation(state:V9Conversation.State,obstacles:List<V9Navigation.Obstacle>){
         val desired=V9Conversation.clip(state)
         if(conversationClip!=null&&conversationClip!=desired)idle()
-        if(desired==null||danceLoop||manual||phase!=Phase.IDLE||desired !in clips)return
+        if(desired==null||danceLoop||manual||desired !in clips)return
+        // Spoken dialogue takes priority over an automatic standing gesture, never manual poses or locomotion.
+        if(phase==Phase.ACTION&&automatic&&conversationClip==null)idle()
+        if(phase!=Phase.IDLE)return
         if(play(desired,true,obstacles))conversationClip=desired
     }
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true){

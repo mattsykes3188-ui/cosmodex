@@ -199,11 +199,13 @@ class Scene(
     private var conversationThinking=false
     private var pendingExpression:String?=null
     private var expressionUntil=0L
-    fun conversationExpression(value:String){pendingExpression=value;expressionUntil=SystemClock.uptimeMillis()+15000L}
+    private var expressionAwaitingSpeech=false
+    private var expressionReadyAt=0L
+    fun conversationExpression(value:String){pendingExpression=value;val now=SystemClock.uptimeMillis();expressionUntil=now+75000L;expressionAwaitingSpeech=prefs.speakAnswers;expressionReadyAt=now+if(expressionAwaitingSpeech)6000L else 0L}
     private var conversationSpeaking=false
     private var conversationListening=false
-    fun conversationThinking(active:Boolean){conversationThinking=active;if(active)pendingExpression=null}
-    fun conversationSpeech(active:Boolean){conversationSpeaking=active}
+    fun conversationThinking(active:Boolean){conversationThinking=active;if(active){pendingExpression=null;expressionAwaitingSpeech=false}}
+    fun conversationSpeech(active:Boolean){conversationSpeaking=active;if(pendingExpression!=null){if(active)expressionAwaitingSpeech=true else {expressionAwaitingSpeech=false;expressionReadyAt=SystemClock.uptimeMillis()+250L}}}
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
     private var performanceText = "Aguardando medição"
@@ -3047,8 +3049,8 @@ class Scene(
             val initiativeEvent=initiative.tick(now,prefs.mascotInitiative&&prefs.mascotRoutine,initiativeEligible,mediaActive,now-mascotLastInput>12000L)
             if(initiativeEvent!=null)host.companionComment(V9Initiative.text(initiativeEvent))
             if(now>expressionUntil)pendingExpression=null
-            if(conversation==V9Conversation.State.IDLE&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
-                pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;living.express(expression,obstacles)}}
+            if(conversation==V9Conversation.State.IDLE&&!conversationThinking&&!conversationListening&&!conversationSpeaking&&now>=expressionReadyAt&&quiet&&budget.routine&&cinema==null&&!mediaActive&&mascotSummon==null&&!living.danceLoop){
+                pendingExpression?.let{expression->if(living.socialReady()){pendingExpression=null;expressionAwaitingSpeech=false;living.express(expression,obstacles)}}
             }
             living.tick(dt*1000f,pressed?.panel!==mascot,quiet&&mascotSummon==null,prefs.mascotRoutine&&budget.routine,obstacles,prefs.mascotMusic&&mediaActive&&budget.dance&&conversation==V9Conversation.State.IDLE,cinema=cinema!=null,stay=mascotStay||mascotFollow,busy=now-mascotLastInput<12000L,allowAutoDance=budget.dance)
             if(!budget.dissolve)mascotTransition.clear()
