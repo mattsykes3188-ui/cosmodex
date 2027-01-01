@@ -990,25 +990,30 @@ class Scene(
     /** Five large targets arranged as a radial action selector, using the native VR pointer. */
     private fun renderMascotWheel(){
         options.rebuild {
-            options.add(Element(0f,0f,1.46f,1.28f,Shaders.SOLID).apply {
-                radius=.26f;color=SpatialStyle.surface();blocks=true
+            val lime=floatArrayOf(.72f,.96f,.28f,1f)
+            val rose=floatArrayOf(1f,.46f,.49f,1f)
+            val gold=floatArrayOf(1f,.83f,.28f,1f)
+            val ink=floatArrayOf(.045f,.055f,.048f,.98f)
+            options.add(Element(0f,0f,1.66f,1.30f,Shaders.SOLID).apply {
+                radius=.23f;color=ink;blocks=true
             })
-            val names=listOf("Danças","Gestos","Poses","Movimento","Configurações","Favoritos")
-            for(i in names.indices){
-                val a=Math.PI/2-i*2*Math.PI/names.size
-                val x=(.52*kotlin.math.cos(a)).toFloat()
-                val y=(.43*kotlin.math.sin(a)).toFloat()
-                options.add(Element(x,y,.39f,.17f,Shaders.SOLID).apply{
-                    radius=.055f;color=if(optionsSelected==i)SpatialStyle.selected() else SpatialStyle.control()
-                    onClick=optionsRows.getOrNull(i)?.second
+            val slots=V9Wheel.slots(optionsRows.size)
+            optionsRows.forEachIndexed{i,row->
+                val slot=slots[i]
+                val tint=when(row.first){"Danças"->gold;"Conversar"->lime;"Gestos"->rose;else->lime}
+                options.add(Element(slot.x,slot.y,.35f,.155f,Shaders.SOLID).apply{
+                    radius=.045f;color=if(optionsSelected==i)tint else floatArrayOf(.13f,.17f,.11f,1f)
+                    onClick=row.second
                 })
-                label(options,names[i],x,y,.032f,650,14f).z=.012f
+                label(options,row.first,slot.x,slot.y,.030f,650,15f).apply{
+                    color=if(optionsSelected==i)ink else tint;z=.012f;blocks=false
+                }
             }
             options.add(Element(0f,0f,.34f,.34f,Shaders.SOLID).apply{
-                radius=.17f;color=SpatialStyle.inset();onClick={dismissOptions()}
+                radius=.17f;color=rose;onClick={dismissOptions()}
             })
-            label(options,"MINERVA",0f,.025f,.036f,700,10f).z=.015f
-            label(options,"Fechar",0f,-.045f,.025f,500,10f).z=.015f
+            label(options,"MINERVA",0f,.025f,.036f,750,10f).apply{color=ink;z=.015f;blocks=false}
+            label(options,"Fechar",0f,-.045f,.025f,600,10f).apply{color=ink;z=.015f;blocks=false}
         }
     }
     private fun openMascotWheel(){
@@ -1016,7 +1021,7 @@ class Scene(
         openOptions()
         optionRows("MINERVA · Roda de ações",listOf(
             "Danças" to {buildMascotDanceMenu()},
-            "Conversar ou dar comando" to {dismissOptions();host.requestAssistantVoice()},
+            "Conversar" to {dismissOptions();host.requestAssistantVoice()},
             "Gestos" to {buildMascotGestureMenu()},
             "Poses" to {buildMascotWheelGroup("Poses"){it.mode=="poses"||it.kind=="seated"||it.category=="Românticas"}},
             "Movimento" to {buildMascotPosition()},
@@ -2861,6 +2866,7 @@ class Scene(
     }
     private fun livingRequest(id:String,pose:Int=0) {
         ensureLivingAnchor();prefs.mascotVisible=true;livingWelcomed=true
+        mascotArrival.cancel();mascotFollow=false;mascotStay=true
         mascotRestOnArrival=false;mascotSummon=null;mascotSummonFailures=0
         dismissOptions()
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
