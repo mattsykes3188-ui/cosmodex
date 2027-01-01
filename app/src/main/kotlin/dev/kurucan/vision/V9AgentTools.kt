@@ -2,7 +2,8 @@ package dev.kurucan.vision
 
 /** Local tools run only for explicit user commands; model output never executes tools. */
 object V9AgentTools {
-    fun command(raw:String):String? {
+    fun command(raw:String):String? = if(V9VoiceSequence.parse(raw)!=null)raw else single(raw)
+    fun single(raw:String):String? {
         val text=VoiceCommand.normalize(raw)
         val parsed=VoiceCommand.parse(raw)
         if(parsed.kind in setOf(VoiceCommand.Kind.DEVICE_STATUS,VoiceCommand.Kind.HEAT_STATUS,VoiceCommand.Kind.BATTERY_STATUS))return raw

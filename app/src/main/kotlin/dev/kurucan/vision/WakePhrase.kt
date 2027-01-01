@@ -8,9 +8,9 @@ object WakePhrase {
     fun matches(raw:String):Boolean=VoiceCommand.normalize(raw) in names
     fun command(raw:String):String?{
         val text=VoiceCommand.normalize(raw)
-        if(text.length>160)return null
+        if(text.length>240)return null
         val prefix=names.firstOrNull{text.startsWith("$it ")}?:return null
-        val tail=text.removePrefix("$prefix ").trim()
+        val tail=raw.trim().replaceFirst(Regex("^"+prefix.replace(" ","[ ,]+")+"[ ,]+",RegexOption.IGNORE_CASE),"").trim()
         return V9AgentTools.command(tail)
     }
 }

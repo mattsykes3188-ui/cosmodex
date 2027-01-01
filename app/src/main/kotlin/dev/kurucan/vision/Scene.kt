@@ -398,6 +398,23 @@ class Scene(
 
     fun voiceCommand(raw: String) {
         if (scanning) { toast("Conclua o mapeamento primeiro"); return }
+        V9VoiceSequence.parse(raw)?.let{sequence->
+            val requests=sequence.map{VoiceCommand.parse(it)}
+            val selected=mutableListOf<AppEntry>()
+            for(request in requests.filter{it.kind==VoiceCommand.Kind.OPEN}){
+                val matches=V9AppVoice.matches(request.argument,apps.map{it.label})
+                if(matches.size!=1){host.commandFeedback("Sequência não iniciada. Aplicativo ausente ou ambíguo: "+request.argument);return}
+                selected.add(apps[matches.single()])
+            }
+            dismissOptions()
+            selected.distinctBy{it.component}.forEach{app->
+                val existing=windows.firstOrNull{!it.closed&&it.app.component==app.component}
+                if(existing!=null)restoreWindow(existing) else open(app)
+            }
+            if(requests.last().kind==VoiceCommand.Kind.GATHER&&windows.isNotEmpty())gather()
+            toast("Minerva · sequência solicitada")
+            return
+        }
         V9VoiceCommand.parse(raw)?.let { action ->
             if(!v9.available){toast("Personagem indisponível");return}
             if(environment.isCamera&&action!=V9VoiceCommand.Action.HIDE&&action!=V9VoiceCommand.Action.HELP){toast("Selecione um ambiente virtual primeiro");return}
