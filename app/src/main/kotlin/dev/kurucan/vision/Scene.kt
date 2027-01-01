@@ -358,6 +358,35 @@ class Scene(
 
     fun voiceCommand(raw: String) {
         if (scanning) { toast("Conclua o mapeamento primeiro"); return }
+        V9VoiceCommand.parse(raw)?.let { action ->
+            if(!v9.available){toast("Personagem indisponível");return}
+            if(environment.isCamera&&action!=V9VoiceCommand.Action.HIDE&&action!=V9VoiceCommand.Action.HELP){toast("Selecione um ambiente virtual primeiro");return}
+            when(action){
+                V9VoiceCommand.Action.COME->summonMascot(false)
+                V9VoiceCommand.Action.FOLLOW->summonMascot(true)
+                V9VoiceCommand.Action.STAY->{mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null;ensureLivingAnchor();living.resumeRoutine(livingObstacles())}
+                V9VoiceCommand.Action.DANCE->{
+                    val dance=listOf("rc28_pop_groove","rc28_samba","rc28_jamal").firstOrNull{it in v9.clips}
+                    if(dance!=null)livingRequest(dance) else toast("Dança indisponível")
+                }
+                V9VoiceCommand.Action.SIT->livingRequest("sit_floor")
+                V9VoiceCommand.Action.WAVE->livingRequest("wave")
+                V9VoiceCommand.Action.HEART->livingRequest("heart")
+                V9VoiceCommand.Action.HUG->livingRequest("hug")
+                V9VoiceCommand.Action.KISS->livingRequest("kiss")
+                V9VoiceCommand.Action.STOP->{mascotFollow=false;mascotStay=true;livingRequest("idle")}
+                V9VoiceCommand.Action.SHOW->{prefs.mascotVisible=true;ensureLivingAnchor()}
+                V9VoiceCommand.Action.HIDE->{prefs.mascotVisible=false;mascotFollow=false;mascotStay=true;mascotRestOnArrival=false;mascotSummon=null}
+                V9VoiceCommand.Action.ASIDE->moveMascotAside()
+                V9VoiceCommand.Action.SLOT1,V9VoiceCommand.Action.SLOT2,V9VoiceCommand.Action.SLOT3->{
+                    val slot=when(action){V9VoiceCommand.Action.SLOT1->0;V9VoiceCommand.Action.SLOT2->1;else->2}
+                    val saved=prefs.mascotPosition(slot)
+                    if(saved==null)toast("Posição ainda não salva") else goToMascotDestination(V9Waypoints.Destination("Favorita",saved.point,saved.rest))
+                }
+                V9VoiceCommand.Action.HELP->{openOptions();buildMascotVoiceHelp()}
+            }
+            return
+        }
         val command = VoiceCommand.parse(raw)
         fun withWindow(action: (AppWindow) -> Unit) {
             val win = focused
@@ -2763,6 +2792,7 @@ class Scene(
             "Colocar Minerva no ambiente" to {dismissOptions();prefs.mascotVisible=true;prefs.mascotRoutine=true;ensureLivingAnchor();living.resumeRoutine(livingObstacles())},
             "Comportamento e rotina" to {buildLivingRoutine()},
             "Posição e distância" to {buildMascotPosition()},
+            "Comandos de voz" to {buildMascotVoiceHelp()},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
         ),::buildOptions)
     }
@@ -2838,6 +2868,16 @@ class Scene(
             ),{buildMascotSavedSlot(slot)})
         })
         optionRows("MINERVA · Posição ${slot+1}",rows,::buildMascotSavedPositions)
+    }
+    private fun buildMascotVoiceHelp(){
+        optionRows("MINERVA · Comandos de voz",listOf(
+            "Venha aqui / me acompanhe" to {host.requestVoice()},
+            "Dance / sente-se / acene" to {host.requestVoice()},
+            "Me abrace / mande um beijo" to {host.requestVoice()},
+            "Pare / fique aqui" to {host.requestVoice()},
+            "Vá para posição um, dois ou três" to {host.requestVoice()},
+            "Libere os monitores" to {host.requestVoice()}
+        ),::buildLivingOptions)
     }
     private fun buildLivingMovement(){
         optionRows("MINERVA · Movimento",listOf(
