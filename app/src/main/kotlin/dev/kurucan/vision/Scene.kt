@@ -402,6 +402,26 @@ class Scene(
             if(!v9.available){toast("Personagem indisponível");return}
             if(environment.isCamera&&action!=V9VoiceCommand.Action.HIDE&&action!=V9VoiceCommand.Action.HELP){toast("Selecione um ambiente virtual primeiro");return}
             when(action){
+                V9VoiceCommand.Action.FOLLOW_LEFT,V9VoiceCommand.Action.FOLLOW_RIGHT,V9VoiceCommand.Action.FOLLOW_AUTO->{
+                    val side=when(action){
+                        V9VoiceCommand.Action.FOLLOW_LEFT->V9CompanionFollow.Side.LEFT
+                        V9VoiceCommand.Action.FOLLOW_RIGHT->V9CompanionFollow.Side.RIGHT
+                        else->V9CompanionFollow.Side.AUTO
+                    }
+                    prefs.mascotFollowSidePreference=side.ordinal
+                    summonMascot(true)
+                    toast("Minerva · "+side.title)
+                }
+                V9VoiceCommand.Action.FOLLOW_CLOSE,V9VoiceCommand.Action.FOLLOW_NORMAL,V9VoiceCommand.Action.FOLLOW_FAR->{
+                    val spacing=when(action){
+                        V9VoiceCommand.Action.FOLLOW_CLOSE->V9CompanionFollow.Distance.CLOSE
+                        V9VoiceCommand.Action.FOLLOW_FAR->V9CompanionFollow.Distance.FAR
+                        else->V9CompanionFollow.Distance.NORMAL
+                    }
+                    prefs.mascotFollowDistance=spacing.ordinal
+                    summonMascot(true)
+                    toast("Minerva · "+spacing.title)
+                }
                 V9VoiceCommand.Action.DANCE_ALL,V9VoiceCommand.Action.DANCE_FAVORITES->{
                     ensureLivingAnchor()
                     val favorites=if(action==V9VoiceCommand.Action.DANCE_FAVORITES)prefs.mascotFavorites() else null
@@ -3115,6 +3135,8 @@ class Scene(
             "Mostre monitor dois / minimize tela três" to {dismissOptions();host.requestVoice()},
             "Minimize Spotify / restaure Chrome" to {dismissOptions();host.requestVoice()},
             "Organizar janelas / aumentar volume" to {dismissOptions();host.requestVoice()},
+            "Me acompanhe pela direita / esquerda" to {dismissOptions();host.requestVoice()},
+            "Me acompanhe de perto / de longe" to {dismissOptions();host.requestVoice()},
             "Venha aqui / me acompanhe" to {dismissOptions();host.requestVoice()},
             "Dance em loop / dance minhas favoritas" to {dismissOptions();host.requestVoice()},
             "Próxima dança / dance com a música" to {dismissOptions();host.requestVoice()},

@@ -2,8 +2,14 @@ package dev.kurucan.vision
 
 /** Explicit companion commands; never intercept general app or window commands. */
 object V9VoiceCommand {
-    enum class Action { DANCE_ALL, DANCE_FAVORITES, DANCE_NEXT, MUSIC_ON, MUSIC_OFF, COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
+    enum class Action { FOLLOW_LEFT, FOLLOW_RIGHT, FOLLOW_AUTO, FOLLOW_CLOSE, FOLLOW_NORMAL, FOLLOW_FAR, DANCE_ALL, DANCE_FAVORITES, DANCE_NEXT, MUSIC_ON, MUSIC_OFF, COME, FOLLOW, STAY, DANCE, SIT, WAVE, HEART, HUG, KISS, STOP, SHOW, HIDE, ASIDE, SLOT1, SLOT2, SLOT3, HELP }
     private val phrases=mapOf(
+        Action.FOLLOW_LEFT to listOf("fique a minha esquerda","me acompanhe pela esquerda","fique do meu lado esquerdo"),
+        Action.FOLLOW_RIGHT to listOf("fique a minha direita","me acompanhe pela direita","fique do meu lado direito"),
+        Action.FOLLOW_AUTO to listOf("escolha o lado","acompanhe do lado automatico"),
+        Action.FOLLOW_CLOSE to listOf("me acompanhe de perto","fique mais perto de mim"),
+        Action.FOLLOW_NORMAL to listOf("acompanhe na distancia normal","distancia normal"),
+        Action.FOLLOW_FAR to listOf("me acompanhe de longe","fique mais afastada"),
         Action.DANCE_ALL to listOf("dance todas as dancas","inicie a sequencia de dancas","dance em loop"),
         Action.DANCE_FAVORITES to listOf("dance minhas favoritas","dance as favoritas","inicie as dancas favoritas"),
         Action.DANCE_NEXT to listOf("proxima danca","pule essa danca","troque de danca"),
