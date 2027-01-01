@@ -2795,6 +2795,7 @@ class Scene(
             (if(prefs.mascotMusic)"Dançar com música · ON" else "Dançar com música · OFF") to {prefs.mascotMusic=!prefs.mascotMusic;buildLivingRoutine()},
             (if(prefs.mascotSocial)"Reagir à presença · ON" else "Reagir à presença · OFF") to {prefs.mascotSocial=!prefs.mascotSocial;buildLivingRoutine()},
             "Estado da Minerva" to {buildMascotDisposition()},
+            (if(prefs.mascotFeedback)"Indicadores do mouse · ON" else "Indicadores do mouse · OFF") to {prefs.mascotFeedback=!prefs.mascotFeedback;buildLivingRoutine()},
             "Parar animação" to {livingRequest("idle")}
         ),::buildLivingOptions)
     }
@@ -3985,7 +3986,7 @@ class Scene(
         else if(stableFeedback) {
             val f=SpatialStyle.feedback(e.hover,e.press)
             glUniform4f(program["uColor"],SpatialStyle.shade(e.color[0],f),SpatialStyle.shade(e.color[1],f),SpatialStyle.shade(e.color[2],f),e.color[3])
-        } else if(panel===mascot&&v9.available&&mouse.active)glUniform4f(program["uColor"],1f,1f-e.hover*.08f,1f-e.hover*.18f,1f)
+        } else if(panel===mascot&&v9.available&&mouse.active)glUniform4f(program["uColor"],1f,1f,1f,1f)
         else glUniform4fv(program["uColor"], 1, e.color, 0)
         val h = hit
         if (h != null && h.element === e) glUniform2f(program["uHit"], h.x, h.y)
@@ -4030,14 +4031,36 @@ class Scene(
         glUniform1f(quad["uPad"], 0.004f)
         glUniform1f(quad["uHover"], 0f)
         glUniform1f(quad["uAlpha"], 1f)
+        val mascotHit=hit?.takeIf{it.panel===mascot}
+        val zone=mascotHit?.let{mascotDirect.zone(it.x/V9LibraryGeometry.WIDTH,it.y/V9LibraryGeometry.HEIGHT,living.mirrored)}?:V9DirectInteraction.Zone.OTHER
+        val feedback=V9InteractionFeedback.target(prefs.mascotFeedback&&v9.available&&mouse.active,
+            mascotHit!=null&&!options.visible,pressed?.panel===mascot&&isDown&&gestureMoved,living.key=="idle",zone)
+        when(feedback){
+            V9InteractionFeedback.Target.FACE->glUniform4f(quad["uColor"],1f,.76f,.45f,.95f)
+            V9InteractionFeedback.Target.HAND->glUniform4f(quad["uColor"],.48f,.88f,.80f,.95f)
+            V9InteractionFeedback.Target.AFFECTION->glUniform4f(quad["uColor"],1f,.60f,.76f,.95f)
+            V9InteractionFeedback.Target.MOVE->glUniform4f(quad["uColor"],.40f,.85f,1f,.96f)
+            V9InteractionFeedback.Target.MENU->glUniform4f(quad["uColor"],.82f,.91f,1f,.95f)
+            V9InteractionFeedback.Target.NONE->{
         if (isDown && gestureMoved) glUniform4f(quad["uColor"], 0.40f, 0.85f, 1f, 0.96f)
         else if (recovery.active && !mouse.active) glUniform4f(quad["uColor"], 1f, 0.76f, 0.35f, 0.95f)
         else glUniform4f(quad["uColor"], 1f, 1f, 1f, 0.85f)
-        val size = t * if (mouse.active) .013f else if (isDown) .009f else .013f
+            }
+        }
+        val size = t * if(feedback!=V9InteractionFeedback.Target.NONE) .017f else if (mouse.active) .013f else if (isDown) .009f else .013f
         glUniform1i(quad["uMode"], Shaders.SOLID)
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
+        if(feedback!=V9InteractionFeedback.Target.NONE){
+            glUniform1i(quad["uMode"],Shaders.RING)
+            val radius=t*if(feedback==V9InteractionFeedback.Target.MOVE).055f else .038f
+            glUniform2f(quad["uSize"],radius,radius)
+            glUniform1f(quad["uParam"],1f)
+            glUniform1f(quad["uAlpha"],.72f)
+            drawUnit()
+            glUniform1f(quad["uAlpha"],1f)
+        }
         val ring = if (mouse.active || mousePresent) 0f else if (recovery.active) dwell else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
