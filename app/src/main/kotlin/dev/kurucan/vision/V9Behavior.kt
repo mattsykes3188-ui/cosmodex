@@ -37,6 +37,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     private var pendingReply=false
     private var conversationClip:String?=null
     private var conversationElapsed=0f
+    private val restPolicy=V9RestPolicy()
+    private var virtualClock=0L
+    private var autonomousRest=false
     private var socialIndex=0
     private var expressionIndex=0
     private val dances=listOf("rc28_pop_groove","rc28_samba","rc28_jamal","rc28_diva_pop","rc28_danca_divertida")
@@ -54,7 +57,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     val seated get()=phase==Phase.HOLD||phase==Phase.SEATED
     fun reset(left:Boolean){
         point=V9Navigation.spots[if(left)1 else 0].point;lastSpot=V9Navigation.spots[if(left)1 else 0].id
-        manual=false;wait=18000f;routineIndex=0;personality.reset();disposition.reset();socialIndex=0;expressionIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
+        manual=false;restPolicy.cancel();autonomousRest=false;virtualClock=0L;wait=18000f;routineIndex=0;personality.reset();disposition.reset();socialIndex=0;expressionIndex=0;danceIndex=0;musicWait=0f;manualGrace=0f;watching=false;cinemaApproach=false;pendingReply=false;idle()
     }
     private fun idle(){conversationClip=null;phase=Phase.IDLE;key="idle";frame=0;elapsed=0f;mirrored=false;automatic=false;queued=null;seatNext=null;path.clear();target=null;restAfterWalk=false;cinemaApproach=false;walkSpeed=0f;walkDistance=0f;replanDelay=0f}
     private fun begin(id:String,auto:Boolean,newPhase:Phase,newFrame:Int=0){
@@ -65,7 +68,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
         val c=clips[id]?:return false
         if(c.kind=="bust")return false
         conversationClip=null
-        manual=!auto;if(!auto){danceLoop=false;wait=18000f;manualGrace=12000f}
+        manual=!auto;if(!auto){restPolicy.cancel();autonomousRest=false;danceLoop=false;wait=18000f;manualGrace=12000f}
         val req=Request(id,auto,selectedPose.coerceIn(0,7))
         if(phase==Phase.STAND){queued=req;automatic=auto;return true}
         if(seated||phase==Phase.SIT_DOWN){
@@ -145,6 +148,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
     fun tick(dtMs:Float,eligible:Boolean,quiet:Boolean,routine:Boolean,obstacles:List<V9Navigation.Obstacle>,music:Boolean=false,cinema:Boolean=false,stay:Boolean=false,busy:Boolean=false,allowAutoDance:Boolean=true,routineScale:Float=1f){
         if(!eligible||!dtMs.isFinite())return
         val dt=dtMs.coerceIn(0f,100f)
+        virtualClock+=dt.toLong()
         danceClearWait=(danceClearWait-dt).coerceAtLeast(0f)
         if(automatic&&phase==Phase.ACTION&&(key in dances||key in dancePlaylist)&&(!allowAutoDance||(!music&&!danceLoop))){idle();return}
         if(danceLoop&&allowAutoDance&&quiet&&!manual&&phase==Phase.IDLE&&danceClearWait==0f){
@@ -153,6 +157,9 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
             return
         }
         disposition.tick(dt,phase==Phase.WALK||key in dances||key in dancePlaylist,phase==Phase.HOLD||phase==Phase.SEATED||key=="sleep",music)
+        val restNow=restPolicy.update(virtualClock,disposition.energy,routine&&quiet&&!manual&&!music&&!danceLoop&&!cinema&&conversationClip==null&&"sit_floor" in clips)
+        if(restNow&&phase==Phase.IDLE){autonomousRest=play("sit_floor",true,obstacles)}
+        if(!restNow&&autonomousRest){autonomousRest=false;if(phase==Phase.HOLD||phase==Phase.SIT_DOWN)play("idle",true,obstacles)}
         musicWait=(musicWait-dt).coerceAtLeast(0f)
         if(phase==Phase.IDLE&&manual){
             manualGrace=(manualGrace-dt).coerceAtLeast(0f)
@@ -252,7 +259,7 @@ class V9Behavior(private val clips:Map<String,V9Clip>){
                     else begin("sit_floor",automatic,Phase.HOLD,7)
                 }
             }
-            Phase.HOLD->if(!(cinema&&!music&&routine&&automatic)&&elapsed>=if(automatic)14500f else 7000f){
+            Phase.HOLD->if(!autonomousRest&&!(cinema&&!music&&routine&&automatic)&&elapsed>=if(automatic)14500f else 7000f){
                 standFrom=7;queued=null;begin("sit_floor",automatic,Phase.STAND,7)
             }
             Phase.STAND->{
