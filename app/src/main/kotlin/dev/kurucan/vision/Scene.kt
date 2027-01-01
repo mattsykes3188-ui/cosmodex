@@ -188,6 +188,9 @@ class Scene(
     private var assistantText = "Diga: pergunte à IA, seguido da sua pergunta."
     private var assistantPage = 0
     private var assistantQuestion = ""
+    private val assistantHistory=V9ChatHistory()
+    private var assistantTurn=-1
+    private fun refreshAssistantChat(){if(homeVisible&&tab==Tab.ASSISTANT)buildHome()}
     private var launcherFilter = LauncherModel.Filter.ALL
     private var editingPins = false
     private var pins: Set<String> = emptySet()
@@ -204,8 +207,8 @@ class Scene(
     fun conversationExpression(value:String){pendingExpression=value;val now=SystemClock.uptimeMillis();expressionUntil=now+75000L;expressionAwaitingSpeech=prefs.speakAnswers;expressionReadyAt=now+if(expressionAwaitingSpeech)6000L else 0L}
     private var conversationSpeaking=false
     private var conversationListening=false
-    fun conversationThinking(active:Boolean){conversationThinking=active;if(active){pendingExpression=null;expressionAwaitingSpeech=false}}
-    fun conversationSpeech(active:Boolean){conversationSpeaking=active;if(pendingExpression!=null){if(active)expressionAwaitingSpeech=true else {expressionAwaitingSpeech=false;expressionReadyAt=SystemClock.uptimeMillis()+250L}}}
+    fun conversationThinking(active:Boolean){val changed=conversationThinking!=active;conversationThinking=active;if(active){pendingExpression=null;expressionAwaitingSpeech=false};if(changed)refreshAssistantChat()}
+    fun conversationSpeech(active:Boolean){val changed=conversationSpeaking!=active;conversationSpeaking=active;if(pendingExpression!=null){if(active)expressionAwaitingSpeech=true else {expressionAwaitingSpeech=false;expressionReadyAt=SystemClock.uptimeMillis()+250L}};if(changed)refreshAssistantChat()}
     private var wakeArmed = false
     private val thumbnails = IntArray(6)
     private var performanceText = "Aguardando medição"
@@ -558,6 +561,8 @@ class Scene(
         assistantQuestion = question.take(240)
         assistantText = answer.take(2400)
         assistantPage = 0
+        assistantTurn=-1
+        if(!conversationThinking)assistantHistory.add(assistantQuestion,assistantText)
         // Speech animation follows actual TTS callbacks, not answer text.
         if (openPanel) {
             setHome(true)
@@ -586,18 +591,20 @@ class Scene(
             home.add(Element(x-.078f,-.477f,.043f,.043f,Shaders.IMAGE).apply{tex=text.glyph(glyph).id;color=tint;z=.027f;blocks=false})
             caption(name,x+.025f,-.477f,.026f,tint,650,8f)
         }
-        val pages=AssistantQuestion.wrap(assistantText,42).chunked(6)
+        val selectedTurn=assistantHistory.get(assistantTurn)
+        val pages=AssistantQuestion.wrap(selectedTurn?.answer?:assistantText,42).chunked(6)
         assistantPage=assistantPage.coerceIn(0,pages.lastIndex)
         plate(0f,-.035f,1.52f,1.10f,.065f,ink,0f)
         plate(-.62f,.432f,.12f,.12f,.041f,rose)
         caption("M",-.62f,.432f,.057f,ink,750)
         caption("MINERVA",-.525f,.453f,.061f,lime,750,15f,-1f)
         caption("COMPANHEIRA ESPACIAL",-.52f,.395f,.025f,gold,600,29f,-1f)
-        caption("CHAT",.62f,.45f,.028f,lime,700)
+        val chatState=when{conversationListening->"OUVINDO";conversationThinking->"PENSANDO";conversationSpeaking->"FALANDO";else->"CHAT"}
+        caption(chatState,.59f,.45f,.026f,if(conversationThinking)gold else lime,700,12f)
         plate(0f,.347f,1.37f,.005f,.002f,lime)
         plate(0f,.245f,1.36f,.165f,.035f,question)
         caption("VOCÊ",-.62f,.291f,.027f,rose,750,10f,-1f)
-        val q=AssistantQuestion.wrap(assistantQuestion.ifBlank{"Converse comigo. Estou por aqui!"},43)
+        val q=AssistantQuestion.wrap((selectedTurn?.question?:assistantQuestion).ifBlank{"Converse comigo. Estou por aqui!"},43)
         q.take(2).forEachIndexed{i,line->caption(if(i==1&&q.size>2)line.take(40)+"…" else line,-.62f,.244f-i*.047f,.034f,floatArrayOf(1f,.92f,.94f,1f),550,44f,-1f)}
         plate(0f,-.10f,1.36f,.49f,.038f,response)
         plate(-.666f,-.10f,.012f,.40f,.006f,lime,.014f)
@@ -610,8 +617,14 @@ class Scene(
         caption("${assistantPage+1} / ${pages.size}",-.35f,-.382f,.032f,lime,600)
         plate(-.17f,-.382f,.12f,.075f,.025f,controls,.018f){if(assistantPage<pages.lastIndex){assistantPage++;buildHome()}}
         caption("›",-.17f,-.382f,.043f,lime,700)
-        caption("FISH AUDIO",.46f,-.382f,.025f,gold,650)
-        control(Glyph.SPEAKER,"Ouvir",-.49f,lime){host.replayAssistant()}
+        plate(.14f,-.382f,.105f,.075f,.025f,controls,.018f){
+            if(assistantHistory.size>0){assistantTurn=if(assistantTurn<0)(assistantHistory.size-2).coerceAtLeast(0) else (assistantTurn-1).coerceAtLeast(0);assistantPage=0;buildHome()}
+        }
+        caption("‹",.14f,-.382f,.035f,gold,700)
+        caption(if(assistantTurn<0)"RECENTE" else "${assistantTurn+1}/${assistantHistory.size}",.36f,-.382f,.025f,gold,650,12f)
+        plate(.59f,-.382f,.105f,.075f,.025f,controls,.018f){if(assistantTurn>=0){assistantTurn=if(assistantTurn+1>=assistantHistory.size-1)-1 else assistantTurn+1;assistantPage=0;buildHome()}}
+        caption("›",.59f,-.382f,.035f,gold,700)
+        control(Glyph.SPEAKER,"Ouvir",-.49f,lime){if(assistantTurn<0)host.replayAssistant() else toast("Reprodução disponível na resposta recente") }
         control(Glyph.SILENCE,"Silenciar",-.22f,rose){host.silenceAssistant()}
         plate(.325f,-.477f,.61f,.105f,.035f,lime,.018f){host.requestAssistantVoice()}
         home.add(Element(.095f,-.477f,.046f,.046f,Shaders.IMAGE).apply{tex=text.glyph(Glyph.MIC).id;color=ink;z=.027f;blocks=false})
@@ -1638,7 +1651,9 @@ class Scene(
 
     fun voiceIndicator(message: String, armed: Boolean) {
         voiceStatus = message
+        val wasListening=conversationListening
         conversationListening=message.isNotEmpty()&&!armed
+        if(wasListening!=conversationListening)refreshAssistantChat()
         if (wakeArmed != armed) { wakeArmed = armed; buildTabs(); dockDirty = true }
         statusText = ""
         refreshStatus()
