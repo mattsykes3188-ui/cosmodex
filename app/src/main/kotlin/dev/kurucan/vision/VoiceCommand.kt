@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, APP_GUIDANCE, SUGGEST_LAYOUT, SMART_LAYOUT, SAVE_CHECKPOINT, RESTORE_CHECKPOINT, APPLY_PRESET, UNDO_PRESET, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, AUTOMATION, APP_GUIDANCE, SUGGEST_LAYOUT, SMART_LAYOUT, SAVE_CHECKPOINT, RESTORE_CHECKPOINT, APPLY_PRESET, UNDO_PRESET, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -78,6 +78,8 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
                 val query=text.removePrefix(search).trim()
                 if(V9WebSearch.url(query)!=null&&!Regex("\\b(e depois|depois|em seguida)\\b").containsMatchIn(query))return VoiceCommand(Kind.WEB_SEARCH,query)
             }
+            val automation=mapOf("prepare meu trabalho" to "WORK","prepare meu momento pessoal" to "PERSONAL","prepare minha producao" to "CREATE")
+            automation[text]?.let{return VoiceCommand(Kind.AUTOMATION,it)}
             val presets=mapOf(
                 "programacao" to "CODE","producao" to "PRODUCTION","leitura" to "READING","entretenimento" to "MEDIA"
             )

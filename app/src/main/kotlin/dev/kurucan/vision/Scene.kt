@@ -616,6 +616,24 @@ class Scene(
                 if(prefs.workspaceSnapshot(3)==null)host.commandFeedback("Nenhuma sessão salva. Diga: salve minha sessão.")
                 else restoreWorkspace(3)
             }
+            VoiceCommand.Kind.AUTOMATION -> {
+                val mode=V9Automation.resolve(command.argument)
+                if(mode==null){toast("Automação desconhecida");return}
+                val snapshot=prefs.workspaceSnapshot(mode.slot)
+                val available=apps.map{it.component}.toMutableSet()
+                if(DesktopProfile.supported(android.os.Build.VERSION.SDK_INT))available.add(DesktopProfile.COMPONENT)
+                if(snapshot==null){host.commandFeedback("Salve a rotina correspondente antes de usar esta automação.");return}
+                if(room.active||environment.isCamera||shell.service==null||!snapshot.canRestore(available,windows.filterNot{it.closed}.map{it.app.component}.toSet())){
+                    host.commandFeedback("Automação não iniciada. Verifique o ambiente, Shizuku e espaço para as janelas.");return
+                }
+                if(snapshot.monitors.none{!it.placement.minimized}){
+                    host.commandFeedback("Salve a rotina com pelo menos uma janela visível.");return
+                }
+                restoreWorkspace(mode.slot)
+                applyPreset(mode.preset)
+                prefs.mascotActivityProfile=mode.profile.ordinal
+                toast("Minerva · rotina preparada")
+            }
             VoiceCommand.Kind.APP_GUIDANCE -> {
                 val active=focused?.takeIf{!it.closed&&!it.minimized}
                 if(active==null)host.commandFeedback("Selecione uma janela primeiro.")
@@ -3245,6 +3263,8 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Prepare meu trabalho / minha produção" to {dismissOptions();host.requestVoice()},
+            "Prepare meu momento pessoal" to {dismissOptions();host.requestVoice()},
             "Ajuda com este aplicativo" to {dismissOptions();host.requestVoice()},
             "Sugira um layout / layout inteligente" to {dismissOptions();host.requestVoice()},
             "Salve minha sessão / continue de onde paramos" to {dismissOptions();host.requestVoice()},
