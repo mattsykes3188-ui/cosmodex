@@ -18,7 +18,7 @@ object V9AgentTools {
             VoiceCommand.Kind.SMALLER,VoiceCommand.Kind.NEARER,VoiceCommand.Kind.FARTHER,
             VoiceCommand.Kind.VOLUME_UP,VoiceCommand.Kind.VOLUME_DOWN,VoiceCommand.Kind.SETTINGS,
             VoiceCommand.Kind.HOME->raw
-            VoiceCommand.Kind.ENVIRONMENT->if(cmd.argument in listOf("praia","cinema"))raw else null
+            VoiceCommand.Kind.ENVIRONMENT->if(cmd.argument in listOf("praia","cinema","loft"))raw else null
             else->null
         }
     }

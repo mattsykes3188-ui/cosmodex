@@ -391,6 +391,11 @@ vec3 interior(vec3 d, bool theater){
     float ends=rectMask(p.xz,vec2(-5.0,-6.5),vec2(5.0,3.9));
     c+=line*ends*(theater?vec3(0.24,0.16,0.07):vec3(0.26,0.24,0.19));
     c*=0.85+0.15*noise(p*0.9);
+    if(!theater){
+      float skylight=rectMask(p.xz,vec2(-1.9,-5.7),vec2(1.9,-1.8));
+      float beam=1.0-smoothstep(0.035,0.08,abs(p.x));
+      c=mix(c,mix(vec3(0.46,0.65,0.77),vec3(0.14,0.12,0.10),beam),skylight);
+    }
   } else {
     float u=side?p.z:p.x;
     vec2 uv=vec2(u,p.y);
@@ -407,11 +412,11 @@ vec3 interior(vec3 d, bool theater){
         c=mix(c,vec3(0.075,0.084,0.10),inset);
       }
     } else {
-      c=vec3(0.60,0.63,0.62)*(0.78+0.22*lower*upper);
+      c=vec3(0.64,0.57,0.49)*(0.78+0.22*lower*upper);
       c*=0.96+0.04*noise(p*13.0);
-      if(front || (side && d.x<0.0)){
-        float window=rectMask(uv,vec2(-4.5,0.68),vec2(3.9,3.12));
-        vec3 landscape=lakeLand(normalize(vec3(u*0.15,(p.y-1.15)*0.12,-1.0)));
+      if(front || side){
+        float window=rectMask(uv,vec2(-4.7,0.42),vec2(4.4,3.25));
+        vec3 landscape=beach(normalize(vec3(d.x,(p.y-1.55)*0.13,d.z)));
         landscape=mix(landscape,vec3(0.78,0.82,0.82),0.20);
         float mullion=1.0-smoothstep(0.016,0.055,abs(fract((u+4.5)/2.1)-0.5)*2.1);
         float crossbar=1.0-smoothstep(0.02,0.06,abs(p.y-1.82));
@@ -430,7 +435,7 @@ void main(){
   vec3 d;
   if(uThumb==1) d=normalize(vec3(vP.x*0.9,0.14-vP.y*0.62,-1.0));
   else { float az=vP.x*PI, el=vP.y*PI*0.5; d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)); }
-  vec3 c = uKind==5?interior(d,true):beach(d);
+  vec3 c = uKind==5?interior(d,true):uKind==4?interior(d,false):beach(d);
   c = c/(1.0+max(c-0.85,0.0)); // soften highlights
   c += (hash(vec3(gl_FragCoord.xy,3.0))-0.5)/170.0; // break up color banding
   o = vec4(clamp(c*(uKind==1?1.0:0.86),0.0,1.0),1.0);

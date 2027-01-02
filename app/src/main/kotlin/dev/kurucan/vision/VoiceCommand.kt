@@ -94,7 +94,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
             if(text=="vamos trabalhar")return VoiceCommand(Kind.RESTORE_ROUTINE,"0")
             if(text=="modo pessoal")return VoiceCommand(Kind.RESTORE_ROUTINE,"1")
             if(text=="vamos produzir")return VoiceCommand(Kind.RESTORE_ROUTINE,"2")
-            val envs = mapOf("praia" to "praia", "cinema" to "cinema", "mundo real" to "mundo real")
+            val envs = mapOf("praia" to "praia", "cinema" to "cinema", "loft" to "loft", "mundo real" to "mundo real")
             for ((name, arg) in envs) {
                 if (text in listOf("mudar para $name", "mudar para o $name", "mudar para a $name", "ir para $name", "selecionar $name", "ambiente $name", "trocar ambiente para $name")) return VoiceCommand(Kind.ENVIRONMENT, arg)
             }

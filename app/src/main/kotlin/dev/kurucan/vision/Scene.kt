@@ -697,7 +697,7 @@ class Scene(
             VoiceCommand.Kind.NEARER -> withWindow { exitCinema(true); push(it, 1 / 1.4f) }
             VoiceCommand.Kind.FARTHER -> withWindow { exitCinema(true); push(it, 1.4f) }
             VoiceCommand.Kind.ENVIRONMENT -> {
-                val id = mapOf("praia" to WorldCatalog.BEACH, "cinema" to WorldCatalog.CINEMA, "mundo real" to WorldCatalog.CAMERA)[command.argument]
+                val id = mapOf("praia" to WorldCatalog.BEACH, "cinema" to WorldCatalog.CINEMA, "loft" to WorldCatalog.LOFT, "mundo real" to WorldCatalog.CAMERA)[command.argument]
                 if (id != null) selectEnvironment(id) else toast("Ambiente não reconhecido")
             }
             VoiceCommand.Kind.HELP -> toast("Diga: abrir Chrome, aumentar janela, reunir ou ajustes")
@@ -808,7 +808,7 @@ class Scene(
     }
 
     fun assistantSpatialContext():V9SpatialContext? {
-        if(!prefs.assistantSpatialContext || environment.isCamera)return null
+        if(!prefs.assistantSpatialContext || environment.isCamera || prefs.environment==WorldCatalog.LOFT)return null
         return V9SpatialContext(if(prefs.environment==WorldCatalog.CINEMA)"cinema" else "beach",windows.count{!it.closed&&!it.minimized},cinema!=null,mediaActive)
     }
     fun showAssistant(question: String, answer: String, openPanel: Boolean = true) {
@@ -1813,17 +1813,17 @@ class Scene(
             buildHome()
         }
         for ((index, id) in WorldCatalog.virtual.withIndex()) {
-            val x = if (index == 0) -0.40f else 0.40f
+            val x = (index-1)*.53f
             if (thumbnails[id] == 0) thumbnails[id] = environment.thumbnail(id)
             val selected=prefs.environment==id
-            home.add(Element(x,.15f,.75f,.51f,Shaders.SOLID).apply {
+            home.add(Element(x,.15f,.50f,.51f,Shaders.SOLID).apply {
                 radius=.043f; color=if(selected) SpatialStyle.selected() else SpatialStyle.control(); onClick={select(id)}
             })
-            home.add(Element(x,.215f,.707f,.335f,Shaders.IMAGE).apply {
+            home.add(Element(x,.215f,.466f,.335f,Shaders.IMAGE).apply {
                 radius=.027f; tex=thumbnails[id]; z=.008f
             })
-            label(home,if(index==0) "Praia" else "Cinema",x,-.005f,.038f,650).z=.01f
-            label(home,if(selected) "Em uso" else if(index==0) "Ambiente aberto" else "Ambiente escuro",x,-.061f,.025f,550,17f,alpha=.85f).z=.01f
+            label(home,when(id){WorldCatalog.BEACH->"Praia";WorldCatalog.CINEMA->"Cinema";else->"Loft"},x,-.005f,.038f,650).z=.01f
+            label(home,if(selected) "Em uso" else when(id){WorldCatalog.BEACH->"Ao ar livre";WorldCatalog.CINEMA->"Cinema";else->"Residencial"},x,-.061f,.025f,550,17f,alpha=.85f).z=.01f
         }
         launcherChip("Câmera · mundo real", 0f, -0.19f, 0.74f, prefs.environment == Environment.CAMERA) { select(Environment.CAMERA) }
         val y = -0.40f
