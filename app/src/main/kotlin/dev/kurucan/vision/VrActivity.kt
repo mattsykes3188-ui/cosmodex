@@ -655,6 +655,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     /** Closes a window left empty after the user backs out of its app. */
     private var lastMemoryRead=0L
+    @Volatile private var renderMemoryLow=false
     private fun watchWindows() {
         if (!started) return
         val clock=SystemClock.uptimeMillis()
@@ -664,6 +665,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
                 val info=android.app.ActivityManager.MemoryInfo()
                 getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
                 val snapshot=DeviceMemory(info.availMem,info.totalMem,info.lowMemory)
+                renderMemoryLow=snapshot.low
                 post { it.updateMemory(snapshot) }
             }
         }
@@ -980,6 +982,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lastFrame = now
         val mode = prefs.renderMode
         renderPolicy.tune(prefs.s24Profile)
+        renderPolicy.memory(renderMemoryLow)
         renderPolicy.constrain(mode, level.ordinal)
         if (statSince == 0L || raw > 1f) { statSince = now; statFrames = 0; statWorst = 0f }
         statFrames++
