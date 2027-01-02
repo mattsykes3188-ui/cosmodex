@@ -33,6 +33,8 @@ class Environment(private val drawQuad: () -> Unit) {
     /** Cinema: the surroundings dim (0..1). */
     var dim = 0f
     private var dimNow = 0f
+    var atmosphere=V9Atmosphere.DAY
+    private val atmosphereNow=floatArrayOf(1f,1f,1f,1f)
     var brightness = 1f
     private var brightnessNow = 1f
     private val blendPainter = runCatching { Program(Shaders.SCREEN_V, Shaders.BLEND_F) }.getOrNull()
@@ -110,6 +112,12 @@ class Environment(private val drawQuad: () -> Unit) {
         if (immersionNow < 0.002f && immersion == 0f) immersionNow = 0f
         dimNow += (dim - dimNow) * (1f - kotlin.math.exp(-dt * 3f))
         brightnessNow += (brightness.coerceIn(0.4f, 1f) - brightnessNow) * (1f - kotlin.math.exp(-dt * 3f))
+        val target=if(shown==WorldCatalog.BEACH)atmosphere else V9Atmosphere.DAY
+        val blend=(1f-kotlin.math.exp(-dt*1.6f)).coerceIn(0f,1f)
+        atmosphereNow[0]+=(target.red-atmosphereNow[0])*blend
+        atmosphereNow[1]+=(target.green-atmosphereNow[1])*blend
+        atmosphereNow[2]+=(target.blue-atmosphereNow[2])*blend
+        atmosphereNow[3]+=(target.shade-atmosphereNow[3])*blend
     }
 
     /** Generates one tile of the environment; true when all are done. */
@@ -296,6 +304,7 @@ class Environment(private val drawQuad: () -> Unit) {
         val saturation=when(shown) { WorldCatalog.BEACH -> VisualHarmony.BEACH_SATURATION; WorldCatalog.CINEMA -> VisualHarmony.CINEMA_SATURATION; else -> 1f }
         val highlight=when(shown) { WorldCatalog.BEACH -> VisualHarmony.BEACH_HIGHLIGHT; WorldCatalog.CINEMA -> VisualHarmony.CINEMA_HIGHLIGHT; else -> 0f }
         glUniform2f(sky["uHarmony"],saturation,highlight)
+        if(shown==WorldCatalog.BEACH)glUniform4fv(sky["uAtmosphere"],1,atmosphereNow,0) else glUniform4f(sky["uAtmosphere"],1f,1f,1f,1f)
         glUniform1i(sky["uCamera"], if (isCamera) 1 else if (realWorld) 2 else 0)
         glUniform2f(sky["uCamTan"], CAM_TAN_X, CAM_TAN_Y)
         drawQuad()

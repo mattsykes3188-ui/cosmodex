@@ -17,6 +17,7 @@ precision highp float;
 in vec2 vP; out vec4 o;
 uniform sampler2D uEnv; uniform mat4 uHead; uniform vec4 uTan; uniform float uFade; uniform int uCamera; uniform vec2 uCamTan;
 uniform vec2 uHarmony;
+uniform vec4 uAtmosphere;
 $EQUIRECT
 void main(){
   vec2 t = mix(uTan.xy, uTan.zw, vP*0.5+0.5);
@@ -37,6 +38,7 @@ void main(){
       float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
       c.rgb=mix(vec3(l),c.rgb,uHarmony.x);
       c.rgb*=1.0-uHarmony.y*smoothstep(0.48,1.0,l);
+      c.rgb=clamp(c.rgb*uAtmosphere.rgb*uAtmosphere.a,0.0,1.0);
     }
     o = vec4(c.rgb*uFade, 1.0);
   }

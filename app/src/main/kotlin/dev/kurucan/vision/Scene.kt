@@ -3136,11 +3136,17 @@ class Scene(
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
         else {prefs.recordMascotBehavior(id);refreshMascotPreferences()}
     }
+    private fun buildBeachAtmosphere(){
+        optionRows("AMBIENTE · Atmosfera da praia",V9Atmosphere.values().map{mode->
+            (mode.title+if(prefs.beachAtmosphere==mode.ordinal)" · ATIVO" else "") to {prefs.beachAtmosphere=mode.ordinal;dismissOptions();toast("Praia · "+mode.title)}
+        },::buildLivingOptions)
+    }
     private fun buildLivingOptions() {
         optionRows("MINERVA · Central da personagem",listOf(
             "Animações e poses · ${v9.clips.values.count{it.kind!="bust"}}" to {buildLivingCategories()},
             "Colocar Minerva no ambiente" to {dismissOptions();prefs.mascotVisible=true;prefs.mascotRoutine=true;ensureLivingAnchor();living.resumeRoutine(livingObstacles())},
             "Comportamento e rotina" to {buildLivingRoutine()},
+            "Atmosfera da praia" to {buildBeachAtmosphere()},
             "Posição e distância" to {buildMascotPosition()},
             "Comandos de voz" to {buildMascotVoiceHelp()},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
@@ -4423,6 +4429,7 @@ class Scene(
         if(!FocusPolicy.keepFocus(focusMode,windows.count { !it.closed && !it.minimized })) leaveFocusMode()
         environment.dim=FocusPolicy.dim(cinema!=null,focusMode,!environment.isCamera,homeVisible,scanning)
         environment.brightness = prefs.ambientLevel / 100f
+        environment.atmosphere=V9Atmosphere.from(prefs.beachAtmosphere)
         environment.update(dt)
         if (now - lastStatusAt >= 500L) { lastStatusAt = now; refreshStatus() }
         if (toast.visible && now > toastUntil) toast.visible = false
