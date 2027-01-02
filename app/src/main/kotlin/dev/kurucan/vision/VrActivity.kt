@@ -1001,7 +1001,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
             val worst = (statWorst * 1000).toInt()
             val p95=frameStats.percentile95()
             renderPolicy.sample(fps, worst, mode, level.ordinal,p95)
-            s.renderStats(fps, worst, if (stereo) renderPolicy.scale else 1f)
+            s.renderStats(fps, worst, if (stereo) renderPolicy.scale else 1f,p95)
             android.util.Log.i("Minerva", "frame: $fps/s worst=${worst}ms p95=${p95}ms heat=$level scale=${renderPolicy.scale}")
             statFrames = 0
             statWorst = 0f

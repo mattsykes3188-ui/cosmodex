@@ -1070,7 +1070,10 @@ class Scene(
     var batterySaving=false
     fun updateMemory(snapshot:DeviceMemory) { deviceMemory=snapshot }
 
-    fun renderStats(fps: Int, worstMs: Int, scale: Float) {
+    private var measuredFps=0
+    private var measuredP95=0
+    fun renderStats(fps: Int, worstMs: Int, scale: Float,p95:Int=worstMs) {
+        measuredFps=fps;measuredP95=p95
         performanceText = "${fps} FPS · pico ${worstMs} ms · ${(scale * 100).toInt()}%"
         performanceLabel?.let { element ->
             val t = text.text(performanceText, 600, 35f)
@@ -3697,7 +3700,9 @@ class Scene(
         val connected=if(shell.service!=null) "Conectado" else "Desconectado"
         val ready=windows.count { it.acceptsInput }
         optionRows("DIAGNÓSTICO · Sessão",listOf(
+            V9SessionHealth.advice(thermal.level.ordinal,deviceMemory.low,batterySaving,shell.service!=null,measuredFps,measuredP95) to {buildSessionDiagnostics()},
             performanceText to { buildSessionDiagnostics() },
+            ("P95 · "+if(measuredFps>0)"$measuredP95 ms" else "Aguardando") to {buildSessionDiagnostics()},
             ("Fila · "+inputResets+" cancelamentos") to { buildSessionDiagnostics() },
             ("Telas prontas · "+ready+"/"+windows.size) to { buildSessionDiagnostics() },
             ("Shizuku · "+connected) to { buildSessionDiagnostics() },
