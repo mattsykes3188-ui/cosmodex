@@ -18,12 +18,12 @@ class RenderPolicy {
     private fun cap(mode: Int, heat: Int): Int =
         minOf(if (mode == 2) 1 else if (tuned && mode == 0) 2 else 3, when { heat >= 2 -> 0; heat == 1 -> 1; else -> 3 },if(memoryPressure)0 else 3)
     fun constrain(mode: Int, heat: Int) { val next=index.coerceAtMost(cap(mode, heat));if(next!=index){index=next;good=0;bad=0} }
-    fun sample(fps: Int, worstMs: Int, mode: Int, heat: Int) {
+    fun sample(fps: Int, worstMs: Int, mode: Int, heat: Int, p95Ms:Int=worstMs) {
         constrain(mode, heat)
         val ceiling = cap(mode, heat)
         if(index>=ceiling){good=0}
-        if (fps < 52 || worstMs > 55) { bad++; good = 0 }
-        else if (fps >= 58 && worstMs <= 27) { if(index<ceiling)good++; bad = 0 }
+        if (fps < 52 || p95Ms > 35) { bad++; good = 0 }
+        else if (fps >= 58 && p95Ms <= 27 && worstMs <= 100) { if(index<ceiling)good++; bad = 0 }
         else { good = 0; bad = 0 }
         if (bad >= (if (tuned && fps < 45) 1 else 2)) { index = (index - 1).coerceAtLeast(0); bad = 0 }
         else if (good >= (if (mode == 1) 3 else if (tuned) 8 else 5)) { index = (index + 1).coerceAtMost(ceiling); good = 0 }

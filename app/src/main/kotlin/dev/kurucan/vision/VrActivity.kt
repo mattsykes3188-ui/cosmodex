@@ -56,6 +56,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     @Volatile private var mouseAttached = false
     private var statFrames = 0
     private var statWorst = 0f
+    private val frameStats=V9FrameStats()
     private var statSince = 0L
     /** Restart times when ARCore stalls; if it happens often, fall back to simple mode. */
     private val roomRestarts = ArrayDeque<Long>()
@@ -431,7 +432,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun onStart() {
         super.onStart()
-        view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f }
+        view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f; frameStats.clear() }
         resumedAt = SystemClock.uptimeMillis()
         started = true
         main.removeCallbacks(ambientTick);main.post(ambientTick)
@@ -989,17 +990,22 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         renderPolicy.tune(prefs.s24Profile)
         renderPolicy.memory(renderMemoryLow)
         renderPolicy.constrain(mode, level.ordinal)
-        if (statSince == 0L || raw > 1f) { statSince = now; statFrames = 0; statWorst = 0f }
-        statFrames++
-        statWorst = max(statWorst, raw)
+        if (statSince == 0L || raw > 1f) { statSince = now; statFrames = 0; statWorst = 0f; frameStats.clear() }
+        else {
+            statFrames++
+            statWorst = max(statWorst, raw)
+            frameStats.add((raw*1000f).toInt())
+        }
         if (now - statSince > 2_000_000_000L) {
             val fps = (statFrames * 1_000_000_000L / (now - statSince)).toInt()
             val worst = (statWorst * 1000).toInt()
-            renderPolicy.sample(fps, worst, mode, level.ordinal)
+            val p95=frameStats.percentile95()
+            renderPolicy.sample(fps, worst, mode, level.ordinal,p95)
             s.renderStats(fps, worst, if (stereo) renderPolicy.scale else 1f)
-            android.util.Log.i("Minerva", "frame: $fps/s worst=${worst}ms heat=$level scale=${renderPolicy.scale}")
+            android.util.Log.i("Minerva", "frame: $fps/s worst=${worst}ms p95=${p95}ms heat=$level scale=${renderPolicy.scale}")
             statFrames = 0
             statWorst = 0f
+            frameStats.clear()
             statSince = now
         }
         if (activeRenderScale != renderPolicy.scale) {
