@@ -21,11 +21,11 @@ class RenderPolicy {
     fun sample(fps: Int, worstMs: Int, mode: Int, heat: Int) {
         constrain(mode, heat)
         val ceiling = cap(mode, heat)
-        if(index>=ceiling)good=0
+        if(index>=ceiling){good=0}
         if (fps < 52 || worstMs > 55) { bad++; good = 0 }
-        else if (fps >= 58 && worstMs <= 27) { good++; bad = 0 }
+        else if (fps >= 58 && worstMs <= 27) { if(index<ceiling)good++; bad = 0 }
         else { good = 0; bad = 0 }
         if (bad >= (if (tuned && fps < 45) 1 else 2)) { index = (index - 1).coerceAtLeast(0); bad = 0 }
-        else if (good >= (if (tuned) 8 else if (mode == 1) 3 else 5)) { index = (index + 1).coerceAtMost(ceiling); good = 0 }
+        else if (good >= (if (mode == 1) 3 else if (tuned) 8 else 5)) { index = (index + 1).coerceAtMost(ceiling); good = 0 }
     }
 }

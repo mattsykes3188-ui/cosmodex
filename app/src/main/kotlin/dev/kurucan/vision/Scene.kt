@@ -3516,6 +3516,7 @@ class Scene(
                 }
                 mascotVisualKey=living.key
             }
+            v9.constrain(thermal.level.ordinal,deviceMemory.low)
             val tex=v9.texture(living.key,living.frame)
             mascotVisualMirror=living.mirrored
             if(tex==0){mascot.visible=false;mascot.elements.clear()}

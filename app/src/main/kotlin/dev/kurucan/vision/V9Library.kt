@@ -32,6 +32,11 @@ class V9Library(private val context:Context){
     private var active=intArrayOf()
     private var loaded=""
     private var extendedPage=""
+    var extendedSample=1
+        private set
+    fun constrain(heat:Int,lowMemory:Boolean){
+        extendedSample=V9SpriteBudget.sample(heat,lowMemory)
+    }
     private var extendedTextures=intArrayOf()
     private val masks=mutableMapOf<Int,V9HitMask>()
     private val thumbnails=linkedMapOf<String,Int>()
@@ -117,16 +122,18 @@ class V9Library(private val context:Context){
         val count=clips[id]?.timing?.size?:return 0
         val index=frame.coerceIn(0,count-1)
         val page=index/8
-        val key="$id/$page"
+        val sample=extendedSample
+        val key=V9SpriteBudget.pageKey(id,page,sample)
         if(extendedPage!=key){
             val guardKey="hd/$key"
             if(!decodeGuard.allowed(guardKey,now()))return 0
             val next=mutableListOf<Int>()
             try{
-                val bitmap=context.assets.open("$dir/extended/$id/$page.webp").use{BitmapFactory.decodeStream(it)}?:throw IllegalStateException("Unreadable sprite atlas")
+                val opts=BitmapFactory.Options().apply{inSampleSize=sample}
+                val bitmap=context.assets.open("$dir/extended/$id/$page.webp").use{BitmapFactory.decodeStream(it,null,opts)}?:throw IllegalStateException("Unreadable sprite atlas")
                 try{
                     val w=bitmap.width/4;val h=bitmap.height/2
-                    require(w==640&&h==736)
+                    require(w==640/sample&&h==736/sample)
                     for(i in 0 until minOf(8,count-page*8)){
                         val cell=Bitmap.createBitmap(bitmap,i%4*w,i/4*h,w,h)
                         try{next.add(spriteTexture(cell))}finally{cell.recycle()}

@@ -14,7 +14,9 @@ class S24ProfileTest {
         assertEquals(.85f,p.scale,.001f)
         p.constrain(0,2)
         assertEquals(.70f,p.scale,.001f)
-        repeat(5) { p.sample(60,16,0,0) }
+        repeat(7) { p.sample(60,16,0,0) }
+        assertEquals(.70f,p.scale,.001f)
+        p.sample(60,16,0,0)
         assertEquals(.85f,p.scale,.001f)
     }
     @Test fun qualityAndEconomy() {
