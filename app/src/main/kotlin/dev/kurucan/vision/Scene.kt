@@ -1197,21 +1197,22 @@ class Scene(
         optionsPage=optionsPage.coerceIn(0,count-1)
         val indices=SpatialStyle.range(optionsRows.size,optionsPage)
         val height=.92f
+        val companion=SpatialStyle.companionMenu(optionsTitle)
         options.rebuild {
             options.add(Element(0f,0f,1.18f,height,Shaders.SOLID).apply {
-                radius=.065f; color=SpatialStyle.surface(); blocks=true
+                radius=.065f; color=SpatialStyle.menuSurface(companion); blocks=true
             })
             options.add(Element(-.53f,.35f,.012f,.095f,Shaders.SOLID).apply {
-                radius=.006f; color=SpatialStyle.accent()
+                radius=.006f; color=SpatialStyle.menuAccent(companion)
             })
-            label(options,"MINERVA",-.485f,.402f,.024f,650,20f,align=-1f,alpha=.76f).z=.008f
+            label(options,if(companion)"MINERVA · PERSONAGEM" else "MINERVA · SPATIAL OS",-.485f,.402f,.024f,650,30f,align=-1f,alpha=.9f).apply{z=.008f;color=SpatialStyle.menuAccent(companion)}
             label(options,optionsTitle.removePrefix("MINERVA · "),-.485f,.335f,SpatialTypography.MENU_TITLE,650,SpatialTypography.maxEm(.87f,SpatialTypography.MENU_TITLE),align=-1f).z=.008f
             button(options,Glyph.CLOSE,.48f,.355f,.105f) { dismissOptions() }
             indices.forEachIndexed { i,index ->
                 val row=optionsRows[index]
                 val y=.197f-i*.112f
                 options.add(Element(0f,y,1.055f,.098f,Shaders.SOLID).apply {
-                    radius=.027f; color=if(index==optionsSelected) SpatialStyle.selected() else SpatialStyle.control(); onClick=row.second
+                    radius=.027f; color=SpatialStyle.menuControl(companion,index==optionsSelected); onClick=row.second
                 })
                 val glyph=when(row.first) {
                     "Minerva · Personagem" -> Glyph.CHAT
@@ -1225,9 +1226,9 @@ class Scene(
                     "Sistema e aplicativos","Configurações","Central de controle" -> Glyph.SETTINGS
                     else -> null
                 }
-                if(glyph!=null) options.add(Element(-.455f,y,.052f,.052f,Shaders.IMAGE).apply { tex=text.glyph(glyph).id; z=.009f; color=floatArrayOf(.72f,.86f,.94f,1f) })
+                if(glyph!=null) options.add(Element(-.455f,y,.052f,.052f,Shaders.IMAGE).apply { tex=text.glyph(glyph).id; z=.009f; color=SpatialStyle.menuAccent(companion) })
                 label(options,row.first,if(glyph!=null) -.400f else -.475f,y,SpatialTypography.MENU_BODY,600,SpatialTypography.maxEm(if(glyph!=null) .83f else .905f,SpatialTypography.MENU_BODY),align=-1f).z=.01f
-                label(options,"›",.475f,y,.040f,500,2f,alpha=.65f).z=.01f
+                label(options,"›",.475f,y,.040f,500,2f,alpha=.85f).apply{z=.01f;color=SpatialStyle.menuAccent(companion)}
             }
             if(count>1) {
                 button(options,Glyph.BACK,-.39f,-.392f,.095f) {

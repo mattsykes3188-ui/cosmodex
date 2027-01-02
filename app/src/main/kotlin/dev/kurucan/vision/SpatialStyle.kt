@@ -9,6 +9,10 @@ object SpatialStyle {
     fun control()=floatArrayOf(.095f,.122f,.150f,.97f)
     fun selected()=floatArrayOf(.115f,.285f,.37f,1f)
     fun accent()=floatArrayOf(.35f,.76f,.96f,1f)
+    fun companionMenu(title:String)=title.startsWith("MINERVA · ")
+    fun menuSurface(companion:Boolean)=if(companion)floatArrayOf(.049f,.065f,.046f,.985f) else surface()
+    fun menuControl(companion:Boolean,active:Boolean)=if(!companion){if(active)selected() else control()}else if(active)floatArrayOf(.19f,.32f,.095f,1f) else floatArrayOf(.105f,.14f,.088f,.98f)
+    fun menuAccent(companion:Boolean)=if(companion)floatArrayOf(.72f,.96f,.28f,1f) else accent()
     fun muted()=floatArrayOf(.43f,.53f,.62f,.9f)
     /** Uniform color feedback: no pointer-relative hotspot or geometry change. */
     fun feedback(hover:Float,press:Float)=
