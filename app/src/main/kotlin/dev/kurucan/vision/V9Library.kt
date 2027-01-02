@@ -68,6 +68,13 @@ class V9Library(private val context:Context){
         if(id==retained){retired=true;return}
         masks.remove(id);Gl.delete(id)
     }
+    /** Called only while the actor is invisible and its outgoing transition is cleared. */
+    fun trimWorldSprites(){
+        clearRetainedSprite()
+        active.forEach(::releaseSprite);active=intArrayOf();loaded=""
+        extendedTextures.forEach(::releaseSprite);extendedTextures=intArrayOf();extendedPage=""
+        // Keep the eight small idle frames for a cheap wake-up.
+    }
     fun hit(tex:Int,u:Float,v:Float,mirrored:Boolean):Boolean=
         masks[tex]?.contains(u,v,mirrored)?:false
     /** Independent small preview cache: never evicts active character frames. */

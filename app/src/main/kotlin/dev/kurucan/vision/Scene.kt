@@ -77,6 +77,7 @@ class Scene(
     private val mascotContext=context.applicationContext
     private val v9=V9Library(mascotContext)
     private val mascotTransition=V9Transition()
+    private val mascotIdleBudget=V9SpriteIdleBudget()
     private val mascotDirect=V9DirectInteraction()
     private var directTouch=false
     fun beginDirectTouch(){directTouch=true}
@@ -3527,6 +3528,7 @@ class Scene(
             }
         }
         if(!mascot.visible){mascotTransition.clear();v9.clearRetainedSprite();mascotVisualKey=""}
+        if(mascotIdleBudget.tick(now,mascot.visible,deviceMemory.low))v9.trimWorldSprites()
         if(livingWorld.initialized){
             livingWorld.position(living.point,mascot.targetPos)
             mascot.targetYaw=deg(atan2(eye[0]-mascot.targetPos[0],eye[2]-mascot.targetPos[2]))
