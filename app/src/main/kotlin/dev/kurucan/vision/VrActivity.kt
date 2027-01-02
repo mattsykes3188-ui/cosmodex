@@ -48,6 +48,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     /** Peak rotation speed, decaying slowly; camera frames arrive late. */
     private var motion = 0f
     private val renderPolicy = RenderPolicy()
+    @Volatile private var batterySaving=false
+    @Volatile private var systemSaver=false
     private var activeRenderScale = 1.2f
     private var eyesDirty = true
     private var uploadedCameraSerial = -1L
@@ -65,7 +67,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val ambientSound=V9AmbientSound.Player()
-    private val ambientTick=object:Runnable{override fun run(){if(!started)return;ambientSound.update(V9AmbientSound.mode(prefs.ambientSound,prefs.environment,prefs.beachRain,level.ordinal,recognizer!=null||wakeArmed||assistantJob?.isDone==false),prefs.ambientSoundVolume);main.postDelayed(this,1000L)}}
+    private val ambientTick=object:Runnable{override fun run(){if(!started)return;ambientSound.update(V9AmbientSound.mode(prefs.ambientSound&&!batterySaving,prefs.environment,prefs.beachRain,level.ordinal,recognizer!=null||wakeArmed||assistantJob?.isDone==false),prefs.ambientSoundVolume);main.postDelayed(this,1000L)}}
     private var recognizer: SpeechRecognizer? = null
     private lateinit var speaker: AssistantSpeech
     private var lastAnswer = ""
@@ -661,6 +663,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val clock=SystemClock.uptimeMillis()
         if(clock-lastMemoryRead>=2000L) {
             lastMemoryRead=clock
+            systemSaver=getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
             runCatching {
                 val info=android.app.ActivityManager.MemoryInfo()
                 getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
@@ -980,7 +983,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         val raw = if (lastFrame == 0L) 1f / 60f else (now - lastFrame) * 1e-9f
         val dt = raw.coerceIn(0.001f, 0.05f)
         lastFrame = now
-        val mode = prefs.renderMode
+        batterySaving=V9BatteryPolicy.active(prefs.adaptiveBattery,thermal.batteryPercent,thermal.charging,systemSaver,batterySaving)
+        s.batterySaving=batterySaving
+        val mode = V9BatteryPolicy.renderMode(prefs.renderMode,batterySaving)
         renderPolicy.tune(prefs.s24Profile)
         renderPolicy.memory(renderMemoryLow)
         renderPolicy.constrain(mode, level.ordinal)

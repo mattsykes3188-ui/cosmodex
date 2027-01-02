@@ -1067,6 +1067,7 @@ class Scene(
         toast("Layout restaurado · apps existentes preservados")
     }
 
+    var batterySaving=false
     fun updateMemory(snapshot:DeviceMemory) { deviceMemory=snapshot }
 
     fun renderStats(fps: Int, worstMs: Int, scale: Float) {
@@ -3684,6 +3685,7 @@ class Scene(
         rows.add((if(prefs.adaptiveMonitors) "Economia por monitor: SIM" else "Economia por monitor: NÃO") to {
             prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildPerformanceOptions()
         })
+        rows.add((if(!prefs.adaptiveBattery)"Bateria automática · OFF" else if(batterySaving)"Bateria automática · ATIVA" else "Bateria automática · ON") to {prefs.adaptiveBattery=!prefs.adaptiveBattery;buildPerformanceOptions()})
         rows.add("Diagnóstico de sessão" to { buildSessionDiagnostics() })
         rows.add("Atualizar leituras" to { buildPerformanceOptions() })
         rows.add("Voltar" to { buildSystemOptions() })
@@ -4449,7 +4451,7 @@ class Scene(
         environment.dim=FocusPolicy.dim(cinema!=null,focusMode,!environment.isCamera,homeVisible,scanning)
         environment.brightness = prefs.ambientLevel / 100f
         environment.atmosphere=V9Atmosphere.from(prefs.beachAtmosphere)
-        environment.rain=V9Rain.intensity(prefs.beachRain,thermal.level.ordinal,deviceMemory.low)
+        environment.rain=V9BatteryPolicy.rain(V9Rain.intensity(prefs.beachRain,thermal.level.ordinal,deviceMemory.low),batterySaving)
         environment.update(dt)
         if (now - lastStatusAt >= 500L) { lastStatusAt = now; refreshStatus() }
         if (toast.visible && now > toastUntil) toast.visible = false
@@ -4540,7 +4542,7 @@ class Scene(
             val chromeEase=MotionPolicy.ease(dt,MotionPolicy.CHROME_RATE)
             for(e in w.panel.elements) if(e.secondaryChrome) e.alpha=MotionPolicy.opacity(e.alpha,showChrome,chromeEase)
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
-            val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
+            val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors||batterySaving,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
             w.updateTexture(now,interval)
             w.panel.elements.firstOrNull { it.window != null }?.let {
                 it.alpha=MotionPolicy.opacity(it.alpha,w.hasFrame && w.hadContent,MotionPolicy.ease(dt,MotionPolicy.CONTENT_RATE))

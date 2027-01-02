@@ -64,6 +64,7 @@ class Prefs(context: Context) {
         s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true; adaptiveMonitors = true
     }
     var adaptiveMonitors by bool("adaptiveMonitors", isS24Fe)
+    var adaptiveBattery by bool("adaptiveBattery",true)
     var showDiagnostics by bool("showDiagnostics", false)
     var visualMode by int("visualMode", 0, 0..2)
     var visualBrightness by int("visualBrightness", 100, 65..100)

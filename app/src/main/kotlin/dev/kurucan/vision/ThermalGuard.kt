@@ -16,6 +16,7 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
 
     @Volatile var batteryTemp = 0f; private set
     @Volatile var batteryPercent = -1; private set
+    @Volatile var charging=false; private set
     @Volatile var level = Level.COOL; private set
     val temperatureLabel: String get() = if (batteryTemp > 0f) String.format(java.util.Locale.US, "%.1f°C", batteryTemp) else "--°C"
 
@@ -36,7 +37,10 @@ class ThermalGuard(private val context: Context, private val onChange: (Level) -
 
     private fun readBattery(i: Intent) {
         batteryTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
-        batteryPercent = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val raw=i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)
+        val scale=i.getIntExtra(BatteryManager.EXTRA_SCALE,-1)
+        batteryPercent=if(raw>=0&&scale>0)(raw*100/scale).coerceIn(0,100) else -1
+        charging=i.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0
         evaluate()
     }
 
