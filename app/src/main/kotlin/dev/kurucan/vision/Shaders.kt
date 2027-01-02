@@ -19,6 +19,7 @@ uniform sampler2D uEnv; uniform mat4 uHead; uniform vec4 uTan; uniform float uFa
 uniform vec2 uHarmony;
 uniform vec4 uAtmosphere;
 uniform vec2 uSkyMood;
+uniform vec2 uRain;
 $EQUIRECT
 void main(){
   vec2 t = mix(uTan.xy, uTan.zw, vP*0.5+0.5);
@@ -49,6 +50,21 @@ void main(){
         // Preserve silhouettes and some cloud detail from the original panorama.
         float skyMask=smoothstep(0.045,0.24,d.y)*smoothstep(0.08,0.32,l);
         c.rgb=mix(c.rgb,skyColor*(0.74+0.26*l),skyMask*uSkyMood.x);
+      }
+      if(uRain.x>0.005){
+        // World-direction rain on an implicit spherical layer, not a head-locked overlay.
+        vec2 uv=equirect(d);
+        vec2 q=vec2(uv.x*180.0+uv.y*19.0,uv.y*42.0+uRain.y*18.0);
+        vec2 cell=floor(q);
+        float seed=fract(sin(dot(cell,vec2(12.9898,78.233)))*43758.5453);
+        vec2 f=fract(q);
+        float streak=(1.0-smoothstep(0.025,0.11,abs(f.x-(0.2+seed*0.6))))*
+          smoothstep(0.05,0.22,f.y)*(1.0-smoothstep(0.62,0.95,f.y));
+        streak*=step(0.72-uRain.x*0.24,seed);
+        float mist=exp(-abs(d.y)*7.0)*uRain.x*0.18;
+        c.rgb=mix(c.rgb,vec3(0.30,0.39,0.46),mist);
+        c.rgb=mix(c.rgb,c.rgb*0.76+vec3(0.06,0.07,0.08),uRain.x*0.50);
+        c.rgb=mix(c.rgb,vec3(0.65,0.77,0.86),streak*uRain.x*0.24);
       }
     }
     o = vec4(c.rgb*uFade, 1.0);

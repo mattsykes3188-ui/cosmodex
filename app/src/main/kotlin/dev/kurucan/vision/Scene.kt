@@ -3136,6 +3136,12 @@ class Scene(
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
         else {prefs.recordMascotBehavior(id);refreshMascotPreferences()}
     }
+    private fun buildBeachRain(){
+        val labels=listOf("Sem chuva","Chuva leve","Chuva intensa")
+        optionRows("AMBIENTE · Chuva",labels.mapIndexed{index,title->
+            (title+if(prefs.beachRain==index)" · ATIVO" else "") to {prefs.beachRain=index;dismissOptions();toast("Praia · "+title)}
+        },::buildLivingOptions)
+    }
     private fun buildBeachAtmosphere(){
         optionRows("AMBIENTE · Atmosfera da praia",V9Atmosphere.values().map{mode->
             (mode.title+if(prefs.beachAtmosphere==mode.ordinal)" · ATIVO" else "") to {prefs.beachAtmosphere=mode.ordinal;dismissOptions();toast("Praia · "+mode.title)}
@@ -3147,6 +3153,7 @@ class Scene(
             "Colocar Minerva no ambiente" to {dismissOptions();prefs.mascotVisible=true;prefs.mascotRoutine=true;ensureLivingAnchor();living.resumeRoutine(livingObstacles())},
             "Comportamento e rotina" to {buildLivingRoutine()},
             "Atmosfera da praia" to {buildBeachAtmosphere()},
+            "Chuva na praia" to {buildBeachRain()},
             "Posição e distância" to {buildMascotPosition()},
             "Comandos de voz" to {buildMascotVoiceHelp()},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
@@ -4430,6 +4437,7 @@ class Scene(
         environment.dim=FocusPolicy.dim(cinema!=null,focusMode,!environment.isCamera,homeVisible,scanning)
         environment.brightness = prefs.ambientLevel / 100f
         environment.atmosphere=V9Atmosphere.from(prefs.beachAtmosphere)
+        environment.rain=V9Rain.intensity(prefs.beachRain,thermal.level.ordinal,deviceMemory.low)
         environment.update(dt)
         if (now - lastStatusAt >= 500L) { lastStatusAt = now; refreshStatus() }
         if (toast.visible && now > toastUntil) toast.visible = false

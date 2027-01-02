@@ -86,6 +86,7 @@ class Prefs(context: Context) {
     }
     var ambientLevel by int("ambientLevel", 100, 40..100)
     var beachAtmosphere by int("beachAtmosphere",0,0..2)
+    var beachRain by int("beachRain",0,0..2)
     /** Small menu that opens when the palm faces the user. */
     var wristMenu by bool("wristMenu", true)
     /** When on, a flat (undistorted) demo video is recorded during the VR session. */
