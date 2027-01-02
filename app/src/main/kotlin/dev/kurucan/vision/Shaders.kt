@@ -18,6 +18,7 @@ in vec2 vP; out vec4 o;
 uniform sampler2D uEnv; uniform mat4 uHead; uniform vec4 uTan; uniform float uFade; uniform int uCamera; uniform vec2 uCamTan;
 uniform vec2 uHarmony;
 uniform vec4 uAtmosphere;
+uniform vec2 uSkyMood;
 $EQUIRECT
 void main(){
   vec2 t = mix(uTan.xy, uTan.zw, vP*0.5+0.5);
@@ -39,6 +40,16 @@ void main(){
       c.rgb=mix(vec3(l),c.rgb,uHarmony.x);
       c.rgb*=1.0-uHarmony.y*smoothstep(0.48,1.0,l);
       c.rgb=clamp(c.rgb*uAtmosphere.rgb*uAtmosphere.a,0.0,1.0);
+      if(uSkyMood.x>0.001){
+        float elevation=max(d.y,0.0);
+        float horizon=exp(-elevation*5.0);
+        vec3 night=mix(vec3(0.012,0.026,0.075),vec3(0.075,0.13,0.23),horizon);
+        vec3 sunset=mix(vec3(0.19,0.27,0.48),vec3(0.92,0.40,0.18),horizon);
+        vec3 skyColor=mix(night,sunset,uSkyMood.y);
+        // Preserve silhouettes and some cloud detail from the original panorama.
+        float skyMask=smoothstep(0.045,0.24,d.y)*smoothstep(0.08,0.32,l);
+        c.rgb=mix(c.rgb,skyColor*(0.74+0.26*l),skyMask*uSkyMood.x);
+      }
     }
     o = vec4(c.rgb*uFade, 1.0);
   }

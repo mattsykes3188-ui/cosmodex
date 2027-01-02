@@ -35,6 +35,8 @@ class Environment(private val drawQuad: () -> Unit) {
     private var dimNow = 0f
     var atmosphere=V9Atmosphere.DAY
     private val atmosphereNow=floatArrayOf(1f,1f,1f,1f)
+    private var skyBlendNow=0f
+    private var skyWarmthNow=0f
     var brightness = 1f
     private var brightnessNow = 1f
     private val blendPainter = runCatching { Program(Shaders.SCREEN_V, Shaders.BLEND_F) }.getOrNull()
@@ -118,6 +120,8 @@ class Environment(private val drawQuad: () -> Unit) {
         atmosphereNow[1]+=(target.green-atmosphereNow[1])*blend
         atmosphereNow[2]+=(target.blue-atmosphereNow[2])*blend
         atmosphereNow[3]+=(target.shade-atmosphereNow[3])*blend
+        skyBlendNow+=(target.skyBlend-skyBlendNow)*blend
+        skyWarmthNow+=(target.skyWarmth-skyWarmthNow)*blend
     }
 
     /** Generates one tile of the environment; true when all are done. */
@@ -305,6 +309,7 @@ class Environment(private val drawQuad: () -> Unit) {
         val highlight=when(shown) { WorldCatalog.BEACH -> VisualHarmony.BEACH_HIGHLIGHT; WorldCatalog.CINEMA -> VisualHarmony.CINEMA_HIGHLIGHT; else -> 0f }
         glUniform2f(sky["uHarmony"],saturation,highlight)
         if(shown==WorldCatalog.BEACH)glUniform4fv(sky["uAtmosphere"],1,atmosphereNow,0) else glUniform4f(sky["uAtmosphere"],1f,1f,1f,1f)
+        glUniform2f(sky["uSkyMood"],if(shown==WorldCatalog.BEACH)skyBlendNow else 0f,skyWarmthNow)
         glUniform1i(sky["uCamera"], if (isCamera) 1 else if (realWorld) 2 else 0)
         glUniform2f(sky["uCamTan"], CAM_TAN_X, CAM_TAN_Y)
         drawQuad()
