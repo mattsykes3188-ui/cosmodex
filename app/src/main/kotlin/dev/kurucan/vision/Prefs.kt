@@ -59,6 +59,10 @@ class Prefs(context: Context) {
         set(value) { worldId = WorldCatalog.normalize(value) }
     val isS24Fe = android.os.Build.MANUFACTURER.equals("samsung",true) && android.os.Build.MODEL.startsWith("SM-S721",true)
     var s24Profile by bool("s24Profile", isS24Fe)
+    fun applySetup(mode:V9Setup.Mode){
+        store.edit().putBoolean("stereo",mode.stereo).putBoolean("hands",mode.hands)
+            .putBoolean("dwell",mode.dwell).putBoolean("relativeMouse",false).apply()
+    }
     var renderMode by int("renderMode", 0, 0..2)
     fun applyS24Profile() {
         s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true; adaptiveMonitors = true; adaptiveBattery = true

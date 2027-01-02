@@ -1427,8 +1427,28 @@ class Scene(
         optionRows("MINERVA · Menu rápido",DesktopMenu.root.map(::desktopRow))
     }
 
+    private fun buildQuickSetup(){
+        val recommended=V9Setup.recommended(mousePresent||mouse.active,prefs.stereo)
+        val rows=V9Setup.Mode.values().map{mode->
+            (mode.title+if(mode==recommended)" · sugerido" else "") to {
+                optionRows("CONFIGURAR · "+mode.title,listOf(
+                    "Aplicar modo de interação" to {
+                        dismissOptions();cancelPress();prefs.applySetup(mode);host.settingsChanged();toast("Configuração aplicada · "+mode.title)
+                    },
+                    "Cancelar" to {buildQuickSetup()}
+                ),::buildQuickSetup)
+            }
+        }+listOf("Perfil térmico S24 FE" to {
+            optionRows("CONFIGURAR · S24 FE",listOf(
+                "Aplicar perfil econômico adaptativo" to {prefs.applyS24Profile();host.settingsChanged();dismissOptions();toast("Perfil S24 FE aplicado")},
+                "Cancelar" to {buildQuickSetup()}
+            ),::buildQuickSetup)
+        })
+        optionRows("CONFIGURAÇÃO RÁPIDA",rows,::buildSystemOptions)
+    }
+
     private fun buildSystemOptions() {
-        optionRows("SISTEMA",DesktopMenu.system.map(::desktopRow),::buildOptions)
+        optionRows("SISTEMA",listOf("Configuração rápida" to {buildQuickSetup()})+DesktopMenu.system.map(::desktopRow),::buildOptions)
     }
 
     private fun buildOrganizeOptions() {
