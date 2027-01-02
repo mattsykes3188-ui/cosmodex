@@ -3686,6 +3686,7 @@ class Scene(
             prefs.adaptiveMonitors=!prefs.adaptiveMonitors; buildPerformanceOptions()
         })
         rows.add((if(!prefs.adaptiveBattery)"Bateria automática · OFF" else if(batterySaving)"Bateria automática · ATIVA" else "Bateria automática · ON") to {prefs.adaptiveBattery=!prefs.adaptiveBattery;buildPerformanceOptions()})
+        rows.add((if(prefs.s24Profile)"Perfil S24 FE · ATIVO" else "Perfil S24 FE · OFF") to {prefs.s24Profile=!prefs.s24Profile;host.settingsChanged();buildPerformanceOptions()})
         rows.add("Diagnóstico de sessão" to { buildSessionDiagnostics() })
         rows.add("Atualizar leituras" to { buildPerformanceOptions() })
         rows.add("Voltar" to { buildSystemOptions() })
@@ -4542,7 +4543,8 @@ class Scene(
             val chromeEase=MotionPolicy.ease(dt,MotionPolicy.CHROME_RATE)
             for(e in w.panel.elements) if(e.secondaryChrome) e.alpha=MotionPolicy.opacity(e.alpha,showChrome,chromeEase)
             val priority = w.panel.visible && (w===focused || w===cinema || hit?.element?.window===w || pressed?.panel===w.panel)
-            val interval=MonitorBudget.intervalMs(prefs.adaptiveMonitors||batterySaving,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
+            val baseInterval=MonitorBudget.intervalMs(prefs.adaptiveMonitors||batterySaving,w.panel.visible,priority,thermal.level.ordinal,deviceMemory.low)
+            val interval=V9S24Budget.interval(baseInterval,prefs.s24Profile,w.panel.visible,priority,thermal.level.ordinal,batterySaving)
             w.updateTexture(now,interval)
             w.panel.elements.firstOrNull { it.window != null }?.let {
                 it.alpha=MotionPolicy.opacity(it.alpha,w.hasFrame && w.hadContent,MotionPolicy.ease(dt,MotionPolicy.CONTENT_RATE))

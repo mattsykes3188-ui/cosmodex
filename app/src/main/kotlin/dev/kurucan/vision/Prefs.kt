@@ -61,7 +61,7 @@ class Prefs(context: Context) {
     var s24Profile by bool("s24Profile", isS24Fe)
     var renderMode by int("renderMode", 0, 0..2)
     fun applyS24Profile() {
-        s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true; adaptiveMonitors = true
+        s24Profile = true; renderMode = 0; room = false; demo = false; showDiagnostics = true; adaptiveMonitors = true; adaptiveBattery = true
     }
     var adaptiveMonitors by bool("adaptiveMonitors", isS24Fe)
     var adaptiveBattery by bool("adaptiveBattery",true)
