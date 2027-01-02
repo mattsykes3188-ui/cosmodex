@@ -64,6 +64,8 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     @Volatile private var scanWanted = true
     private val io = Executors.newSingleThreadScheduledExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private val ambientSound=V9AmbientSound.Player()
+    private val ambientTick=object:Runnable{override fun run(){if(!started)return;ambientSound.update(V9AmbientSound.mode(prefs.ambientSound,prefs.environment,prefs.beachRain,level.ordinal,recognizer!=null||wakeArmed||assistantJob?.isDone==false),prefs.ambientSoundVolume);main.postDelayed(this,1000L)}}
     private var recognizer: SpeechRecognizer? = null
     private lateinit var speaker: AssistantSpeech
     private var lastAnswer = ""
@@ -430,6 +432,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         view.queueEvent { lastFrame = 0L; statSince = 0L; statFrames = 0; statWorst = 0f }
         resumedAt = SystemClock.uptimeMillis()
         started = true
+        main.removeCallbacks(ambientTick);main.post(ambientTick)
         reportMousePresence()
         head.start()
         thermal.start()
@@ -451,6 +454,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     override fun onStop() {
         started = false
+        main.removeCallbacks(ambientTick);ambientSound.stop()
         endWake()
         speechEpoch++
         speaker.stop()
@@ -471,6 +475,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(ambientTick);ambientSound.stop()
         endWake()
         speaker.close()
         assistantExecutor.shutdownNow()

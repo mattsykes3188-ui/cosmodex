@@ -3136,6 +3136,13 @@ class Scene(
         if(!living.play(id,false,livingObstacles(),pose))toast("Trajeto ocupado ou animação indisponível")
         else {prefs.recordMascotBehavior(id);refreshMascotPreferences()}
     }
+    private fun buildAmbientSound(){
+        optionRows("AMBIENTE · Áudio",listOf(
+            (if(prefs.ambientSound)"Som ambiental · ON" else "Som ambiental · OFF") to {prefs.ambientSound=!prefs.ambientSound;buildAmbientSound()},
+            "Volume − · ${prefs.ambientSoundVolume}%" to {prefs.ambientSoundVolume=(prefs.ambientSoundVolume-10).coerceAtLeast(0);buildAmbientSound()},
+            "Volume + · ${prefs.ambientSoundVolume}%" to {prefs.ambientSoundVolume=(prefs.ambientSoundVolume+10).coerceAtMost(100);buildAmbientSound()}
+        ),::buildLivingOptions)
+    }
     private fun buildBeachRain(){
         val labels=listOf("Sem chuva","Chuva leve","Chuva intensa")
         optionRows("AMBIENTE · Chuva",labels.mapIndexed{index,title->
@@ -3154,6 +3161,7 @@ class Scene(
             "Comportamento e rotina" to {buildLivingRoutine()},
             "Atmosfera da praia" to {buildBeachAtmosphere()},
             "Chuva na praia" to {buildBeachRain()},
+            "Áudio ambiental" to {buildAmbientSound()},
             "Posição e distância" to {buildMascotPosition()},
             "Comandos de voz" to {buildMascotVoiceHelp()},
             (if(prefs.mascotVisible)"Ocultar Minerva" else "Mostrar Minerva") to {prefs.mascotVisible=!prefs.mascotVisible;buildLivingOptions()}
@@ -3423,7 +3431,7 @@ class Scene(
             val profile=V9ActivityProfile.from(prefs.mascotActivityProfile)
             if(now>=mediaPollAt){
                 mediaPollAt=now+budget.mediaPollMs
-                val active=runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
+                val active=!prefs.ambientSound&&runCatching{mascotAudio?.isMusicActive==true}.getOrDefault(false)
                 mediaActive=mediaPresence.sample(now,active,conversationListening||conversationThinking||conversationSpeaking)
             }
             if(conversationListening||conversationThinking||conversationSpeaking)mediaActive=mediaPresence.sample(now,false,true)
