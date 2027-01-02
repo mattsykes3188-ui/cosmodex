@@ -9,8 +9,8 @@ class WorkspacePerformanceTest {
         assertTrue(WorkspacePlan.canRestore(listOf(w),setOf("a/A"),emptySet()))
         assertFalse(WorkspacePlan.canRestore(listOf(w),setOf("a/A"),setOf("b/B","c/C","d/D")))
         assertFalse(WorkspacePlan.canRestore(listOf(w.copy(distance=Float.NaN)),setOf("a/A"),emptySet()))
-        assertEquals(listOf(0,5),WorldCatalog.virtual)
-        assertEquals(0,WorldCatalog.normalize(4))
+        assertEquals(listOf(0,5,4),WorldCatalog.virtual)
+        assertEquals(WorldCatalog.LOFT,WorldCatalog.normalize(4))
         assertEquals(3,WorldCatalog.normalize(3))
     }
     @Test fun adaptiveResolutionHasHysteresis() {

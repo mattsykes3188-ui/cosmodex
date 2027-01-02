@@ -3236,7 +3236,8 @@ class Scene(
         living.resumeRoutine(obstacles);dismissOptions()
     }
     private fun buildMascotWaypoints(){
-        optionRows("MINERVA · Destinos",V9Waypoints.destinations.map{destination->
+        val destinations=if(prefs.environment==WorldCatalog.LOFT)V9LoftFurniture.destinations+V9Waypoints.destinations else V9Waypoints.destinations
+        optionRows("MINERVA · Destinos",destinations.map{destination->
             destination.title to {goToMascotDestination(destination)}
         },::buildMascotPosition)
     }

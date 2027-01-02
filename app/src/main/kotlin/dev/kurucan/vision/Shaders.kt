@@ -361,6 +361,19 @@ float rectMask(vec2 p, vec2 lo, vec2 hi) {
   vec2 b=1.0-smoothstep(hi-vec2(0.008),hi+vec2(0.008),p);
   return a.x*a.y*b.x*b.y;
 }
+// Analytic solid boxes baked into the loft panorama, with shaded faces.
+void loftBox(vec3 ro,vec3 rd,vec3 lo,vec3 hi,vec3 material,inout float depth,inout vec3 color){
+  vec3 a=(lo-ro)/rd,b=(hi-ro)/rd;
+  vec3 nearT=min(a,b),farT=max(a,b);
+  float t=max(nearT.x,max(nearT.y,nearT.z));
+  float end=min(farT.x,min(farT.y,farT.z));
+  if(t>0.0 && t<end && t<depth){
+    depth=t;
+    vec3 p=ro+rd*t;
+    float light=nearT.y>=max(nearT.x,nearT.z)?1.0:(nearT.x>nearT.z?0.72:0.86);
+    color=material*light*(0.95+0.10*noise(p*19.0));
+  }
+}
 vec3 interior(vec3 d, bool theater){
   vec3 ro=vec3(0.0,1.55,0.0);
   vec3 boxLo=vec3(-5.5,0.0,-7.5), boxHi=vec3(5.5,3.6,5.0);
@@ -427,6 +440,25 @@ vec3 interior(vec3 d, bool theater){
         float panel=rectMask(uv,vec2(-5.0,0.3),vec2(4.6,3.22));
         c=mix(c,vec3(0.30,0.22,0.16)*(0.76+0.24*slat),panel);
       }
+    }
+  }
+  if(!theater){
+    float depth=hit;
+    // Sofa base, backrest, arms and cushions on the left.
+    loftBox(ro,safeD,vec3(-4.5,0.12,-4.9),vec3(-1.4,0.52,-3.8),vec3(0.53,0.45,0.35),depth,c);
+    loftBox(ro,safeD,vec3(-4.5,0.52,-4.95),vec3(-1.4,1.12,-4.62),vec3(0.69,0.60,0.49),depth,c);
+    loftBox(ro,safeD,vec3(-4.5,0.52,-4.62),vec3(-4.17,0.82,-3.8),vec3(0.62,0.53,0.43),depth,c);
+    loftBox(ro,safeD,vec3(-1.73,0.52,-4.62),vec3(-1.4,0.82,-3.8),vec3(0.62,0.53,0.43),depth,c);
+    for(int i=0;i<3;i++){
+      float x=-4.12+float(i)*0.79;
+      loftBox(ro,safeD,vec3(x,0.52,-4.57),vec3(x+0.75,0.65,-3.83),vec3(0.74,0.66,0.55),depth,c);
+    }
+    // Low wood table on the right, with four legs.
+    loftBox(ro,safeD,vec3(1.55,0.52,-4.85),vec3(3.65,0.65,-3.9),vec3(0.49,0.30,0.16),depth,c);
+    for(int i=0;i<4;i++){
+      float x=1.67+float(i%2)*1.73;
+      float z=-4.73+float(i/2)*0.58;
+      loftBox(ro,safeD,vec3(x,0.0,z),vec3(x+0.12,0.52,z+0.12),vec3(0.22,0.15,0.10),depth,c);
     }
   }
   return c;
