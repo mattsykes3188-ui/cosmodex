@@ -988,9 +988,9 @@ class Scene(
         ))
     }
 
-    private fun saveWorkspace(slot:Int) {
-        if(windows.none { !it.closed }) { toast("Abra uma janela primeiro"); return }
-        exitCinema(true)
+    private val sessionRecovery=V9Recovery()
+    private fun captureWorkspace():WorkspaceSnapshot? {
+        if(windows.none { !it.closed })return null
         val anchor=home.yaw
         val entries=windows.filterNot { it.closed }.sortedBy { it.monitorSlot }.map { w ->
             val to=FloatArray(3) { w.panel.targetPos[it]-eye[it] }
@@ -1003,10 +1003,15 @@ class Scene(
         }
         val selected=focused?.takeIf { !it.minimized && !it.closed }?.monitorSlot ?: 0
         val snapshot=WorkspaceSnapshot(entries,selected,arcMode,angle(arcYaw-anchor),arcPitch.coerceIn(-30f,30f),arcBend,arcTilt)
-        if(!snapshot.valid()) { toast("Layout fora dos limites; não foi salvo"); return }
+        return snapshot.takeIf{it.valid()}
+    }
+    private fun saveWorkspace(slot:Int) {
+        if(windows.none { !it.closed }) { toast("Abra uma janela primeiro"); return }
+        exitCinema(true)
+        val snapshot=captureWorkspace()?:run{toast("Layout fora dos limites; não foi salvo");return}
         prefs.saveWorkspaceSnapshot(slot,snapshot)
         if(homeVisible) buildHome()
-        toast((if(slot==3)"Sessão salva" else "Espaço salvo")+" · "+entries.size+" telas")
+        toast((if(slot==3)"Sessão salva" else "Espaço salvo")+" · "+snapshot.monitors.size+" telas")
     }
 
     private fun applyPlacement(w: AppWindow, entry: WindowPlacement, anchor: Float) {
@@ -1020,8 +1025,8 @@ class Scene(
         dockDirty = true
     }
 
-    private fun restoreWorkspace(slot:Int) {
-        val snapshot=prefs.workspaceSnapshot(slot)
+    private fun restoreWorkspace(slot:Int)=restoreSnapshot(prefs.workspaceSnapshot(slot))
+    private fun restoreSnapshot(snapshot:WorkspaceSnapshot?) {
         val available=apps.map { it.component }.toMutableSet()
         if(DesktopProfile.supported(android.os.Build.VERSION.SDK_INT)) available.add(DesktopProfile.COMPONENT)
         if(snapshot==null || !snapshot.canRestore(available,windows.map { it.app.component }.toSet())) {
@@ -2632,6 +2637,23 @@ class Scene(
         else if (homeVisible && tab == Tab.APPS) buildHome()
     }
 
+    fun onShellLost(){
+        sessionRecovery.capture(captureWorkspace())
+        waiting=null
+        closeAll()
+        toast(if(sessionRecovery.snapshot!=null)"Shizuku desconectado · sessão recuperável" else "Shizuku desconectado")
+    }
+    private fun buildRecoveryOptions(){
+        val saved=sessionRecovery.snapshot
+        if(saved==null){toast("Nenhuma sessão interrompida");return}
+        optionRows("RECUPERAÇÃO · Sessão",listOf(
+            "Reabrir "+saved.monitors.size+" telas" to {
+                if(shell.service==null)toast("Reconecte o Shizuku primeiro") else restoreSnapshot(saved)
+            },
+            "Reconectar Shizuku" to {host.reconnect()},
+            "Descartar recuperação" to {sessionRecovery.clear();buildSessionDiagnostics()}
+        ),::buildSessionDiagnostics)
+    }
     fun closeAll() {
         windows.toList().forEach(::close)
     }
@@ -3727,6 +3749,7 @@ class Scene(
             ("Fila · "+inputResets+" cancelamentos") to { buildSessionDiagnostics() },
             ("Telas prontas · "+ready+"/"+windows.size) to { buildSessionDiagnostics() },
             ("Shizuku · "+connected) to { buildSessionDiagnostics() },
+            (if(sessionRecovery.snapshot!=null)"Recuperar sessão interrompida" else "Recuperação · nenhuma sessão") to {buildRecoveryOptions()},
             "Atualizar leituras" to { buildSessionDiagnostics() }
         ),::buildPerformanceOptions)
     }

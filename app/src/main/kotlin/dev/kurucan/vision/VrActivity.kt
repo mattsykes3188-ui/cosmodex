@@ -378,8 +378,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         volumeControlStream = AudioManager.STREAM_MUSIC
         shell = ShellClient(this, onReady = { post { it.onShellReady() } }) {
             post {
-                it.closeAll()
-                it.toast("Lost connection to Shizuku")
+                it.onShellLost()
             }
         }
         shell.bind()
