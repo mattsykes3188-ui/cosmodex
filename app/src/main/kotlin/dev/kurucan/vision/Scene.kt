@@ -611,6 +611,11 @@ class Scene(
             VoiceCommand.Kind.CINEMA -> withWindow { toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_ON -> withWindow { if (cinema !== it) toggleCinema(it) }
             VoiceCommand.Kind.CINEMA_OFF -> { exitCinema(true); toast("Modo cinema desativado") }
+            VoiceCommand.Kind.SAVE_CHECKPOINT -> saveWorkspace(3)
+            VoiceCommand.Kind.RESTORE_CHECKPOINT -> {
+                if(prefs.workspaceSnapshot(3)==null)host.commandFeedback("Nenhuma sessão salva. Diga: salve minha sessão.")
+                else restoreWorkspace(3)
+            }
             VoiceCommand.Kind.APPLY_PRESET -> {
                 val preset=SpatialPresets.Kind.entries.firstOrNull{it.name==command.argument}
                 if(preset==null)toast("Layout não reconhecido") else applyPreset(preset)
@@ -956,7 +961,7 @@ class Scene(
         if(!snapshot.valid()) { toast("Layout fora dos limites; não foi salvo"); return }
         prefs.saveWorkspaceSnapshot(slot,snapshot)
         if(homeVisible) buildHome()
-        toast("Espaço salvo · "+entries.size+" telas")
+        toast((if(slot==3)"Sessão salva" else "Espaço salvo")+" · "+entries.size+" telas")
     }
 
     private fun applyPlacement(w: AppWindow, entry: WindowPlacement, anchor: Float) {
@@ -3214,6 +3219,7 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Salve minha sessão / continue de onde paramos" to {dismissOptions();host.requestVoice()},
             "Modo leitura / modo programação" to {dismissOptions();host.requestVoice()},
             "Modo entretenimento / desfaça o layout" to {dismissOptions();host.requestVoice()},
             "Vamos trabalhar / vamos produzir" to {dismissOptions();host.requestVoice()},

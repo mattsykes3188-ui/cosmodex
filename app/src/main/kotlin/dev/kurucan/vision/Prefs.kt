@@ -73,14 +73,16 @@ class Prefs(context: Context) {
         store.edit().putString("workspace_" + slot.coerceIn(0, 1), WorkspaceCodec.encode(entries)).apply()
     }
     fun workspaceSnapshot(slot:Int):WorkspaceSnapshot? {
+        if(slot==3)return store.getString("workspace_checkpoint",null)?.let{WorkspaceSnapshotCodec.decode(it)}
         if(slot !in 0..2) return null
         val raw=store.getString("workspace_v2_"+slot,null)
         if(raw!=null) return WorkspaceSnapshotCodec.decode(raw)
         return if(slot<2) WorkspaceSnapshot.legacy(workspace(slot)) else null
     }
     fun saveWorkspaceSnapshot(slot:Int,snapshot:WorkspaceSnapshot) {
-        require(slot in 0..2 && snapshot.valid())
-        store.edit().putString("workspace_v2_"+slot,WorkspaceSnapshotCodec.encode(snapshot)).apply()
+        require(slot in 0..3 && snapshot.valid())
+        val key=if(slot==3)"workspace_checkpoint" else "workspace_v2_"+slot
+        store.edit().putString(key,WorkspaceSnapshotCodec.encode(snapshot)).apply()
     }
     var ambientLevel by int("ambientLevel", 100, 40..100)
     /** Small menu that opens when the palm faces the user. */
