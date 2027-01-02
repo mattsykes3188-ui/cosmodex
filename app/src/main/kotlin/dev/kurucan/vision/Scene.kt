@@ -616,6 +616,18 @@ class Scene(
                 if(prefs.workspaceSnapshot(3)==null)host.commandFeedback("Nenhuma sessão salva. Diga: salve minha sessão.")
                 else restoreWorkspace(3)
             }
+            VoiceCommand.Kind.APP_GUIDANCE -> {
+                val active=focused?.takeIf{!it.closed&&!it.minimized}
+                if(active==null)host.commandFeedback("Selecione uma janela primeiro.")
+                else{
+                    val suggestions=V9AppAdvisor.commands(active.app.component.substringBefore('/'))
+                    openOptions()
+                    optionRows("MINERVA · "+active.app.label,suggestions.map{phrase->
+                        phrase to {dismissOptions();host.requestVoice()}
+                    }+listOf("Voltar" to {dismissOptions()}))
+                    host.commandFeedback("Comandos disponíveis para "+active.app.label+".")
+                }
+            }
             VoiceCommand.Kind.SUGGEST_LAYOUT,VoiceCommand.Kind.SMART_LAYOUT -> {
                 val visible=windows.filterNot{it.closed||it.minimized}
                 val active=focused?.takeIf{it in visible}?:visible.lastOrNull()
@@ -3233,6 +3245,7 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Ajuda com este aplicativo" to {dismissOptions();host.requestVoice()},
             "Sugira um layout / layout inteligente" to {dismissOptions();host.requestVoice()},
             "Salve minha sessão / continue de onde paramos" to {dismissOptions();host.requestVoice()},
             "Modo leitura / modo programação" to {dismissOptions();host.requestVoice()},

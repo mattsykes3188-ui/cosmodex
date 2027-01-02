@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Offline, deterministic intent engine. No arbitrary execution or cloud requests. */
 data class VoiceCommand(val kind: Kind, val argument: String = "") {
-    enum class Kind { OPEN, SUGGEST_LAYOUT, SMART_LAYOUT, SAVE_CHECKPOINT, RESTORE_CHECKPOINT, APPLY_PRESET, UNDO_PRESET, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
+    enum class Kind { OPEN, APP_GUIDANCE, SUGGEST_LAYOUT, SMART_LAYOUT, SAVE_CHECKPOINT, RESTORE_CHECKPOINT, APPLY_PRESET, UNDO_PRESET, RESTORE_ROUTINE, SAVE_ROUTINE, WEB_SEARCH, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_NEXT, MEDIA_PREVIOUS, DEVICE_STATUS, BATTERY_STATUS, HEAT_STATUS, LOCATE_APP, LIST_WINDOWS, RECALL_MONITOR, RECALL_APP, FOCUS_ON, FOCUS_OFF, GROUP_ON, GROUP_OFF, RECALL_DOCK, RECALL_WINDOW, FOCUS_MONITOR, MINIMIZE_MONITOR, MINIMIZE, FOCUS_APP, HOME, SETTINGS, ENVIRONMENTS, GATHER, RECENTER, BACK, CINEMA, CINEMA_ON, CINEMA_OFF, VOLUME_UP, VOLUME_DOWN, NEXT, PREVIOUS, BIGGER, SMALLER, NEARER, FARTHER, ENVIRONMENT, HELP, UNKNOWN }
     companion object {
         fun normalize(value: String): String =
             Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -18,6 +18,7 @@ data class VoiceCommand(val kind: Kind, val argument: String = "") {
         )
         fun appName(name: String): String = aliases[name] ?: name
         private val commands = mapOf(
+            Kind.APP_GUIDANCE to listOf("ajuda com este aplicativo","o que posso fazer neste aplicativo","comandos do aplicativo atual","ajuda com a janela atual"),
             Kind.SUGGEST_LAYOUT to listOf("sugira um layout","qual o melhor layout","recomende um layout"),
             Kind.SMART_LAYOUT to listOf("organize o espaco automaticamente","organize para mim","layout inteligente"),
             Kind.SAVE_CHECKPOINT to listOf("salve minha sessao","salve meu progresso","salve a sessao atual"),
