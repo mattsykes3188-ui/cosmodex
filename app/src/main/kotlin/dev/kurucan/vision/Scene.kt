@@ -616,6 +616,20 @@ class Scene(
                 if(prefs.workspaceSnapshot(3)==null)host.commandFeedback("Nenhuma sessão salva. Diga: salve minha sessão.")
                 else restoreWorkspace(3)
             }
+            VoiceCommand.Kind.SUGGEST_LAYOUT,VoiceCommand.Kind.SMART_LAYOUT -> {
+                val visible=windows.filterNot{it.closed||it.minimized}
+                val active=focused?.takeIf{it in visible}?:visible.lastOrNull()
+                val suggestion=V9LayoutAdvisor.suggest(active?.app?.component?.substringBefore('/'),visible.size)
+                if(suggestion==null)host.commandFeedback("Abra ou restaure uma janela primeiro.")
+                else if(command.kind==VoiceCommand.Kind.SMART_LAYOUT)applyPreset(suggestion.kind)
+                else {
+                    openOptions()
+                    optionRows("MINERVA · "+suggestion.reason,listOf(
+                        ("Aplicar · "+suggestion.kind.title) to {applyPreset(suggestion.kind)},
+                        "Manter organização atual" to {dismissOptions()}
+                    ))
+                }
+            }
             VoiceCommand.Kind.APPLY_PRESET -> {
                 val preset=SpatialPresets.Kind.entries.firstOrNull{it.name==command.argument}
                 if(preset==null)toast("Layout não reconhecido") else applyPreset(preset)
@@ -3219,6 +3233,7 @@ class Scene(
     }
     private fun buildMascotVoiceHelp(){
         optionRows("MINERVA · Comandos de voz",listOf(
+            "Sugira um layout / layout inteligente" to {dismissOptions();host.requestVoice()},
             "Salve minha sessão / continue de onde paramos" to {dismissOptions();host.requestVoice()},
             "Modo leitura / modo programação" to {dismissOptions();host.requestVoice()},
             "Modo entretenimento / desfaça o layout" to {dismissOptions();host.requestVoice()},
